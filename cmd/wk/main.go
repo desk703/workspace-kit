@@ -3,122 +3,330 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 
 	"github.com/desk703/workspace-kit/internal/workspace"
 )
 
-const version = "0.2.0"
-const usage = `Workspace Kit · wk [command] [--root DIR] [--json]
+const version = workspace.Version
+const usage = `Workspace Kit · wk COMMAND [--root DIR] [--json]
+  prime | inspect | init | version
+  workflow [task|skill|review]
+  task list [--status STATE] [--query TEXT]
+  task new ID | task show [ID] | task prime [ID] [--handoff]
+  task update [ID] [--status STATE] [--next TEXT] [--if-match REV] [--dry-run] [--add-fields]
+  skill list | skill new NAME | skill show NAME | skill check
+  repo list | repo path NAME | repo status [NAME]
+  check run ID    Execute one trusted check (no --json)
 
-  prime          Counts and up to five open tasks
-  task list      All task cards, including done and unknown
-  inspect        Show workflow, guide, repositories, skill paths and check commands
-  init           Create workspace-kit.json in an existing directory
-  task new ID    Create a new task directory and TASK.md
-  check run ID   Execute a trusted check from configuration (no --json)
-  version        Print CLI version
-
-Defaults to the current directory. Reading needs no setup.
+Without --root, find the nearest workspace-kit.json up to the Git boundary.
+Omit a task ID only inside its directory. Use wk workflow for guidance.
 `
 
+type options struct {
+	command, id, root, status, query string
+	json, handoff                    bool
+	change                           workspace.Change
+}
+
 func run(args []string, out, errOut io.Writer) int {
-	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprint(out, usage)
 		return 0
 	}
-	command, args := args[0], args[1:]
-	if (command == "task" || command == "check") && len(args) > 0 {
-		command += " " + args[0]
-		args = args[1:]
-	}
-	var id string
-	switch command {
-	case "task new", "check run":
-		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
-			fmt.Fprint(errOut, usage)
-			return 2
+	o := options{command: args[0]}
+	args = args[1:]
+	switch o.command {
+	case "task", "check", "repo", "skill":
+		if len(args) > 0 {
+			o.command += " " + args[0]
+			args = args[1:]
 		}
-		id, args = args[0], args[1:]
-	case "prime", "task list", "inspect", "version", "init":
+	}
+	invalid := func() int { fmt.Fprint(errOut, usage); return 2 }
+	switch o.command {
+	case "task new", "skill new", "skill show", "repo path", "check run":
+		if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+			return invalid()
+		}
+		o.id, args = args[0], args[1:]
+		if o.id == "" {
+			return invalid()
+		}
+	case "task show", "task prime", "task update", "repo status", "workflow":
+		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+			o.id, args = args[0], args[1:]
+		}
+	case "version", "init", "prime", "inspect", "task list", "repo list", "skill list", "skill check":
 	default:
-		fmt.Fprint(errOut, usage)
-		return 2
+		return invalid()
 	}
 	flags := flag.NewFlagSet("wk", flag.ContinueOnError)
 	flags.SetOutput(errOut)
-	root := flags.String("root", ".", "workspace directory")
-	asJSON := flags.Bool("json", false, "emit one JSON object")
+	flags.StringVar(&o.root, "root", "", "explicit workspace directory")
+	flags.BoolVar(&o.json, "json", false, "one JSON object")
+	switch o.command {
+	case "task list":
+		flags.StringVar(&o.status, "status", "", "filter state")
+		flags.StringVar(&o.query, "query", "", "match ID or title")
+	case "task prime":
+		flags.BoolVar(&o.handoff, "handoff", false, "include handoff checklist")
+	case "task update":
+		flags.Func("status", "planned, active, blocked, review or done", func(v string) error { o.change.Status = &v; return nil })
+		flags.Func("next", "next action (empty clears it)", func(v string) error { o.change.Next = &v; return nil })
+		flags.StringVar(&o.change.IfMatch, "if-match", "", "expected card revision")
+		flags.BoolVar(&o.change.DryRun, "dry-run", false, "preview entire proposed card")
+		flags.BoolVar(&o.change.AddFields, "add-fields", false, "explicitly add missing header fields")
+	}
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
 	}
-	if flags.NArg() != 0 || *root == "" || (command == "check run" && *asJSON) {
-		fmt.Fprint(errOut, usage)
-		return 2
+	explicit := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "root" {
+			explicit = true
+		}
+	})
+	if flags.NArg() != 0 || explicit && o.root == "" || o.command == "check run" && o.json {
+		return invalid()
 	}
-	if err := execute(command, id, *root, *asJSON, out, errOut); err != nil {
+	if err := o.execute(out, errOut); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() > 0 {
+			return exit.ExitCode()
+		}
 		fmt.Fprintln(errOut, "wk:", err)
 		return 1
 	}
 	return 0
 }
 
-func execute(command, id, root string, asJSON bool, out, errOut io.Writer) error {
-	printResult := func(data any, text string) error {
-		if asJSON {
+func (o options) execute(out, errOut io.Writer) error {
+	emit := func(data any, text string) error {
+		if o.json {
 			return json.NewEncoder(out).Encode(data)
 		}
 		_, err := io.WriteString(out, text)
 		return err
 	}
-	switch command {
-	case "version":
-		return printResult(map[string]any{"schemaVersion": 1, "version": version}, "wk "+version+"\n")
-	case "init":
-		if err := workspace.Init(root); err != nil {
+	if o.command == "version" {
+		return emit(map[string]any{"schemaVersion": 1, "version": version}, "wk "+version+"\n")
+	}
+	if o.command == "init" {
+		if o.root == "" {
+			o.root = "."
+		}
+		if err := workspace.Init(o.root); err != nil {
 			return err
 		}
-		return printResult(map[string]any{"schemaVersion": 1, "path": "workspace-kit.json"}, "Created workspace-kit.json\n")
+		return emit(map[string]any{"schemaVersion": 1, "path": "workspace-kit.json"}, "Created workspace-kit.json\n")
 	}
-	w, err := workspace.Open(root)
+	if o.root == "" {
+		root, err := workspace.Discover(".")
+		if err != nil {
+			return err
+		}
+		o.root = root
+	} else if o.id == "" && (o.command == "task prime" || o.command == "task show" || o.command == "task update") {
+		return errors.New("specify a task ID with an explicit --root")
+	}
+	w, err := workspace.Open(o.root)
 	if err != nil {
 		return err
 	}
 	defer w.Close()
-	switch command {
+	id := o.id
+	switch o.command {
+	case "check run":
+		return w.RunCheck(id, out, errOut)
+	case "workflow":
+		body, err := workspace.Workflow(id)
+		if err != nil {
+			return err
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "wk %s · %s\n%s\n", version, w.Root(), body)
+		if w.Guide != "" {
+			fmt.Fprintf(&b, "本仓指南 %s\n", w.Guide)
+		}
+		for _, s := range w.Routes() {
+			fmt.Fprintf(&b, "Skill 入口 %s\n", s)
+		}
+		return emit(map[string]any{"schemaVersion": 1, "version": version, "root": w.Root(), "topic": id, "instructions": body, "guide": w.Guide, "routes": w.Routes(), "workflow": w.Workflow}, b.String())
 	case "inspect":
 		inv, err := w.Inspect()
 		if err != nil {
 			return err
 		}
-		return printResult(inv, formatInventory(inv))
-	case "check run":
-		return w.RunCheck(id, out, errOut)
+		data := struct {
+			workspace.Inventory
+			Root      string   `json:"root"`
+			Version   string   `json:"version"`
+			Config    string   `json:"config"`
+			Routes    []string `json:"routes"`
+			SkillsDir string   `json:"skillsDir"`
+		}{inv, w.Root(), version, w.ConfigSource(), w.Routes(), w.SkillsDir}
+		text := fmt.Sprintf("wk %s · %s · %s\n", version, w.Root(), data.Config) + formatInventory(inv)
+		for _, route := range data.Routes {
+			text += "Skill guide  " + route + "\n"
+		}
+		return emit(data, text)
 	case "task new":
 		task, err := w.NewTask(id)
 		if err != nil {
 			return err
 		}
-		return printResult(map[string]any{"schemaVersion": 1, "task": task}, fmt.Sprintf("Created %q\n", task.Path))
+		local := strings.TrimSuffix(task.Path, "TASK.md") + "local"
+		return emit(map[string]any{"schemaVersion": 1, "root": w.Root(), "task": task, "local": local}, fmt.Sprintf("Created %s/%s\nMaterials %s\n", w.Root(), task.Path, local))
+	case "task show", "task prime", "task update":
+		if id == "" {
+			id, err = w.TaskID(".")
+			if err != nil {
+				return err
+			}
+		}
+		var d workspace.Detail
+		if o.command == "task update" {
+			d, err = w.Update(id, o.change)
+		} else {
+			d, err = w.Detail(id, o.command == "task show", o.handoff)
+		}
+		if err != nil {
+			return err
+		}
+		if o.command == "task show" || o.change.DryRun {
+			return emit(d, d.Body)
+		}
+		return emit(d, formatDetail(d))
+	case "skill new", "skill show":
+		var s workspace.Skill
+		if o.command == "skill new" {
+			s, err = w.NewSkill(id)
+		} else {
+			s, err = w.Skill(id, true)
+		}
+		if err != nil {
+			return err
+		}
+		text := s.Body
+		if o.command == "skill new" {
+			text = fmt.Sprintf("Created %s/%s\n", w.Root(), s.Path)
+		}
+		return emit(map[string]any{"schemaVersion": 1, "root": w.Root(), "skill": s}, text)
+	case "skill list", "skill check":
+		skills, err := w.Skills()
+		if err != nil {
+			return err
+		}
+		var b strings.Builder
+		issues := 0
+		for _, route := range w.Routes() {
+			fmt.Fprintf(&b, "Guide  %s\n", route)
+		}
+		for _, s := range skills {
+			if s.Problem != "" {
+				issues++
+				fmt.Fprintf(&b, "%s  %s\n", s.Path, s.Problem)
+			} else if o.command == "skill list" {
+				fmt.Fprintf(&b, "%s  %s  %s\n", s.Name, s.Path, s.Description)
+			}
+		}
+		fmt.Fprintf(&b, "%d skills · %d issues\n", len(skills), issues)
+		if err := emit(map[string]any{"schemaVersion": 1, "root": w.Root(), "routes": w.Routes(), "skills": skills, "issues": issues}, b.String()); err != nil {
+			return err
+		}
+		if o.command == "skill check" && issues > 0 {
+			return errors.New("invalid Skill metadata")
+		}
+		return nil
+	case "repo list", "repo status", "repo path":
+		repos, err := w.Repos(id, o.command == "repo status")
+		if err != nil {
+			return err
+		}
+		var b strings.Builder
+		if o.command == "repo status" {
+			fmt.Fprintln(&b, "Local refs only · no fetch")
+		}
+		for _, r := range repos {
+			if o.command == "repo path" {
+				return emit(map[string]any{"schemaVersion": 1, "root": w.Root(), "path": r.Path, "repository": r}, r.Path+"\n")
+			}
+			fmt.Fprintf(&b, "%s  %s → %s", r.Name, r.Declared, r.Path)
+			if r.State != "" {
+				fmt.Fprintf(&b, "  %s %s %s %s %s %s", r.State, r.Branch, r.Commit, r.Upstream, r.Difference, r.Warning)
+			}
+			fmt.Fprintln(&b)
+		}
+		return emit(map[string]any{"schemaVersion": 1, "root": w.Root(), "repositories": repos}, b.String())
 	default:
 		report, err := w.Tasks()
 		if err != nil {
 			return err
 		}
-		if command == "prime" {
+		startup := ""
+		if o.command == "prime" {
 			report = report.Prime()
+			startup = workspace.Startup
+		} else {
+			report, err = report.Filter(o.status, o.query)
+			if err != nil {
+				return err
+			}
 		}
-		return printResult(report, formatReport(report, command == "prime"))
+		data := struct {
+			workspace.Report
+			Root    string `json:"root"`
+			Version string `json:"version"`
+			Startup string `json:"startup,omitempty"`
+		}{report, w.Root(), version, startup}
+		text := fmt.Sprintf("wk %s · %s\n", version, w.Root()) + formatReport(report, o.command == "prime")
+		if startup != "" {
+			text += startup + "\n"
+		}
+		return emit(data, text)
 	}
+}
+
+func formatDetail(d workspace.Detail) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s [%s] · %s\n\nRoot  %s\nTask  %s\nLocal  %s\nRevision  %s\n", d.Task.ID, d.Task.Status, d.Task.Title, d.Root, d.Task.Path, d.Local, d.Revision)
+	if d.Resume != "" {
+		fmt.Fprintln(&b, "Resume ", d.Resume)
+	}
+	if d.Header != "" {
+		fmt.Fprintf(&b, "\n%s\n", d.Header)
+	}
+	if d.Current != "" {
+		fmt.Fprintf(&b, "\n## 本轮工作\n%s\n", d.Current)
+	}
+	if len(d.Sections) > 0 {
+		fmt.Fprintln(&b, "\n原卡章节", strings.Join(d.Sections, " · "))
+	}
+	if len(d.Related) > 0 {
+		fmt.Fprintln(&b, "关联任务", strings.Join(d.Related, " · "))
+	}
+	for _, v := range d.Warnings {
+		fmt.Fprintln(&b, "Warning:", v)
+	}
+	if len(d.Handoff) > 0 {
+		fmt.Fprintln(&b, "\n## 交接核对")
+		for _, v := range d.Handoff {
+			fmt.Fprintln(&b, "- "+v)
+		}
+	}
+	return b.String()
 }
 
 func formatInventory(inv workspace.Inventory) string {

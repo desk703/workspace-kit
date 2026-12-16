@@ -40,7 +40,15 @@ wk inspect --root "Example Studio" --json
 - `inspect` 返回 `workspace`、`tasksDir`、可选的 `workflow`、`guide`、`taskTemplate`、`repositoryManifest` 和 `exclude`，`skills` 路径数组、`repositories` 和 `checks` 映射。检查只代表可选操作，不应自动执行。
 - `version` 返回 `version` 字符串。`init` 和 `task new` 分别返回 `path` 和 `task`。所有 JSON 响应都带 `schemaVersion`，与 CLI 版本分别演进。忽略新增字段，遇到不支持的协议版本时保留原视图并提示。
 
-## 图形客户端
+## 1.0 新增字段与命令
+
+查询仍使用 schemaVersion 1。prime、task list 和 inspect 增加 root 和 version。prime 增加 startup，inspect 标明 config、skillsDir、routes。workflow 返回 topic、instructions 与本仓入口。筛选只影响 tasks，不改变 counts。
+
+task prime、show 和 update 均返回 root、task、local 与 revision（原始字节的 SHA-256）。prime 按需返回 header、current、related、sections、resume、handoff 和 warnings。show 返回 body。update 提交时返回新 revision，预览时返回原 revision 与候选 body。提交传 --if-match 防止覆盖旧快照。
+
+skill list 和 check 提供 skills、routes 和 issues，校验存在问题时返回报告并以 1 退出。skill new 和 show 提供 skill 对象。repo list 和 status 提供 repositories 数组，包含 declared、path、mapped 及可选的现场字段。repo path 提供 path 与 repository。check run 透传程序的标准输出、错误与正常退出码，不支持 --json。
+
+## 客户端
 
 以工作区根和卡片相对路径匹配当前会话。目录名是当前检出中的查找键，不能代替客户端的稳定会话 ID。工作进度取自任务卡。置顶、归档、会话恢复、Worktree 修复和本机授权继续由客户端管理。完成任务不触发目录搬移。
 

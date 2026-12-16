@@ -10,7 +10,7 @@ import (
 
 // Only direct repositories use paths relative to this workspace. Other fields
 // (such as a parent registry's child workspaces) belong to the manifest owner.
-func (w *Workspace) repositories() (map[string]string, error) {
+func (w *Workspace) repositories(identities map[string]string) (map[string]string, error) {
 	repos := map[string]string{}
 	if w.RepositoryManifest != "" {
 		data, err := readSmall(w.root, w.RepositoryManifest)
@@ -39,6 +39,9 @@ func (w *Workspace) repositories() (map[string]string, error) {
 				return nil, fmt.Errorf("%s: duplicate repository name %q", w.RepositoryManifest, name)
 			}
 			repos[name] = repo.Path
+			if identities != nil {
+				identities[name] = repo.ID
+			}
 		}
 	}
 	return overlay(repos, w.Repositories), nil
@@ -46,7 +49,7 @@ func (w *Workspace) repositories() (map[string]string, error) {
 
 // Render the two common header prompts without changing professional sections.
 func (w *Workspace) newCard(id string) (string, Task, error) {
-	body := "# " + id + "\n\n- Status: planned\n- Next:\n\n## Goal\n\n## Acceptance\n\n## Evidence\n"
+	body := "# " + id + "\n\n- Status: planned\n- Next:\n\n## Current work\n\n## Goal\n\n## Acceptance\n\n## Evidence\n"
 	if w.TaskTemplate != "" {
 		data, err := readSmall(w.root, w.TaskTemplate)
 		if err != nil {

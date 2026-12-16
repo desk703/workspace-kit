@@ -31,7 +31,7 @@ func (w *Workspace) Inspect() (Inventory, error) {
 		TasksDir: w.taskDir(), Skills: []string{}, Checks: w.Checks,
 		TaskTemplate: w.TaskTemplate, RepositoryManifest: w.RepositoryManifest, Exclude: w.Exclude,
 	}
-	repos, err := w.repositories()
+	repos, err := w.repositories(nil)
 	if err != nil {
 		return inv, err
 	}
@@ -43,6 +43,12 @@ func (w *Workspace) Inspect() (Inventory, error) {
 	}
 	if inv.Checks == nil {
 		inv.Checks = map[string]Check{}
+	}
+	if err := w.directory(w.SkillsDir, false); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return inv, nil
+		}
+		return inv, err
 	}
 	dirs, err := fs.ReadDir(w.root.FS(), w.SkillsDir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -70,7 +76,7 @@ func (w *Workspace) Inspect() (Inventory, error) {
 	return inv, nil
 }
 
-// RunCheck is the sole execution path. The user selects one trusted local command.
+// RunCheck executes one explicitly selected local check.
 func (w *Workspace) RunCheck(id string, stdout, stderr io.Writer) error {
 	check, ok := w.Checks[id]
 	if !ok {
@@ -109,21 +115,21 @@ func (w *Workspace) NewTask(id string) (Task, error) {
 	if err != nil {
 		return Task{}, err
 	}
-	if err := w.root.MkdirAll(w.taskDir(), 0755); err != nil {
+	if err := w.directory(w.taskDir(), true); err != nil {
 		return Task{}, err
-	}
-	info, err := w.root.Lstat(w.taskDir())
-	if err != nil {
-		return Task{}, err
-	}
-	if !info.IsDir() {
-		return Task{}, fmt.Errorf("%s: expected task directory", w.taskDir())
 	}
 	dir := path.Join(w.taskDir(), id)
 	if err := w.root.Mkdir(dir, 0755); err != nil {
 		return Task{}, err
 	}
+	local := path.Join(dir, "local")
+	if err := w.root.Mkdir(local, 0755); err != nil {
+		w.root.Remove(dir)
+		return Task{}, err
+	}
 	if err := createFile(w.root, task.Path, body); err != nil {
+		w.root.Remove(local)
+		w.root.Remove(dir)
 		return Task{}, err
 	}
 	return task, nil

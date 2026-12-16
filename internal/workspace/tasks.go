@@ -160,7 +160,7 @@ func (w *Workspace) Tasks() (Report, error) {
 	for _, s := range States {
 		out.Counts[s] = 0
 	}
-	info, err := root.Lstat(out.TasksDir)
+	err := w.directory(out.TasksDir, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		if c.TasksDir != "" {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("configured task directory %q does not exist", c.TasksDir))
@@ -169,9 +169,6 @@ func (w *Workspace) Tasks() (Report, error) {
 	}
 	if err != nil {
 		return out, err
-	}
-	if !info.IsDir() {
-		return out, fmt.Errorf("%s: expected a directory, not a link or file", out.TasksDir)
 	}
 	entries, err := fs.ReadDir(root.FS(), out.TasksDir)
 	if err != nil {
