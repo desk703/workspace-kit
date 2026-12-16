@@ -35,8 +35,9 @@ wk inspect --root "Example Studio" --json
 ```
 
 - `counts` 总是覆盖全部已发现卡片。`prime` 最多展示五条可跟进项，`task list` 包含全部摘要。空数组可能表示所有任务都已完成或需核对。
+- 0.2 起，成功查询也可能附带 `warnings` 字符串数组。单卡错误保留卡片路径并计入 `unknown`，显式配置的目录缺失时提示检查路径。客户端应显示警告并保留其余结果。
 - 按需字段包括 `guide` 和 `next`。完成或无法判断状态时省略下一步。状态定义见[配置与命令](usage.md)。
-- `inspect` 返回 `workspace`、`tasksDir`、可选的 `workflow` 和 `guide`、`skills` 路径数组、`repositories` 和 `checks` 映射。检查只代表可选操作，不应自动执行。
+- `inspect` 返回 `workspace`、`tasksDir`、可选的 `workflow`、`guide`、`taskTemplate`、`repositoryManifest` 和 `exclude`，`skills` 路径数组、`repositories` 和 `checks` 映射。检查只代表可选操作，不应自动执行。
 - `version` 返回 `version` 字符串。`init` 和 `task new` 分别返回 `path` 和 `task`。所有 JSON 响应都带 `schemaVersion`，与 CLI 版本分别演进。忽略新增字段，遇到不支持的协议版本时保留原视图并提示。
 
 ## 图形客户端

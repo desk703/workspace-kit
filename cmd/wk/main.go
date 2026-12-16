@@ -14,7 +14,7 @@ import (
 	"github.com/desk703/workspace-kit/internal/workspace"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 const usage = `Workspace Kit · wk [command] [--root DIR] [--json]
 
   prime          Counts and up to five open tasks
@@ -117,7 +117,7 @@ func execute(command, id, root string, asJSON bool, out, errOut io.Writer) error
 		if command == "prime" {
 			report = report.Prime()
 		}
-		return printResult(report, formatReport(report))
+		return printResult(report, formatReport(report, command == "prime"))
 	}
 }
 
@@ -129,6 +129,15 @@ func formatInventory(inv workspace.Inventory) string {
 	}
 	if inv.Guide != "" {
 		fmt.Fprintf(&text, "Guide  %q\n", inv.Guide)
+	}
+	if inv.TaskTemplate != "" {
+		fmt.Fprintf(&text, "Template  %q\n", inv.TaskTemplate)
+	}
+	if inv.RepositoryManifest != "" {
+		fmt.Fprintf(&text, "Manifest  %q\n", inv.RepositoryManifest)
+	}
+	if len(inv.Exclude) > 0 {
+		fmt.Fprintf(&text, "Exclude  %q\n", inv.Exclude)
 	}
 	for _, name := range slices.Sorted(maps.Keys(inv.Repositories)) {
 		fmt.Fprintf(&text, "Repo  %q  %q\n", name, inv.Repositories[name])
@@ -143,7 +152,7 @@ func formatInventory(inv workspace.Inventory) string {
 	return text.String()
 }
 
-func formatReport(report workspace.Report) string {
+func formatReport(report workspace.Report, prime bool) string {
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s  ·  %q\n", report.Workspace, report.TasksDir)
 	if report.Guide != "" {
@@ -154,6 +163,12 @@ func formatReport(report workspace.Report) string {
 		counts = append(counts, fmt.Sprintf("%s %d", state, report.Counts[state]))
 	}
 	fmt.Fprintln(&text, strings.Join(counts, " · "))
+	for _, warning := range report.Warnings {
+		fmt.Fprintln(&text, "Warning:", warning)
+	}
+	if report.Counts["unknown"] > 0 && prime {
+		fmt.Fprintln(&text, "Review unknown cards with wk task list.")
+	}
 	for _, task := range report.Tasks {
 		fmt.Fprintf(&text, "[%s] %q  %s", task.Status, task.Path, task.Title)
 		if task.Next != "" {

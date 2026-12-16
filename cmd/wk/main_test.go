@@ -63,3 +63,19 @@ func TestExplicitRun(t *testing.T) {
 		}
 	}
 }
+
+func TestExampleWorkflow(t *testing.T) {
+	var out, stderr bytes.Buffer
+	example := filepath.Join("..", "..", "examples", "team")
+	if run([]string{"inspect", "--root", example, "--json"}, &out, &stderr) != 0 {
+		t.Fatal(stderr.String())
+	}
+	var inv struct {
+		Repositories map[string]string
+		TaskTemplate string
+		Exclude      []string
+	}
+	if err := json.Unmarshal(out.Bytes(), &inv); err != nil || inv.Repositories["editor"] != "repos/editor" || inv.TaskTemplate == "" || len(inv.Exclude) != 1 {
+		t.Fatal(out.String(), err)
+	}
+}

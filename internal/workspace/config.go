@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -23,13 +24,16 @@ type Check struct {
 }
 
 type Settings struct {
-	SkillsDir     string            `json:"skillsDir,omitempty"`
-	Checks        map[string]Check  `json:"checks,omitempty"`
-	Repositories  map[string]string `json:"repositories,omitempty"`
-	SchemaVersion int               `json:"schemaVersion"`
-	TasksDir      string            `json:"tasksDir,omitempty"`
-	Guide         string            `json:"guide,omitempty"`
-	StatusAliases map[string]string `json:"statusAliases,omitempty"`
+	TaskTemplate       string            `json:"taskTemplate,omitempty"`
+	RepositoryManifest string            `json:"repositoryManifest,omitempty"`
+	Exclude            []string          `json:"exclude,omitempty"`
+	SkillsDir          string            `json:"skillsDir,omitempty"`
+	Checks             map[string]Check  `json:"checks,omitempty"`
+	Repositories       map[string]string `json:"repositories,omitempty"`
+	SchemaVersion      int               `json:"schemaVersion"`
+	TasksDir           string            `json:"tasksDir,omitempty"`
+	Guide              string            `json:"guide,omitempty"`
+	StatusAliases      map[string]string `json:"statusAliases,omitempty"`
 }
 
 type config struct {
@@ -38,26 +42,34 @@ type config struct {
 	Workflow string `json:"workflow,omitempty"`
 }
 
-func readJSON(root *os.Root, name string, v any) error {
+func readSmall(root *os.Root, name string) ([]byte, error) {
 	info, err := root.Stat(name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s: expected regular file", name)
+		return nil, fmt.Errorf("%s: expected regular file", name)
 	}
 	f, err := root.Open(name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close()
 	const limit = 64 << 10
 	data, err := io.ReadAll(io.LimitReader(f, limit+1))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(data) > limit {
-		return fmt.Errorf("%s: configuration exceeds 64 KiB", name)
+		return nil, fmt.Errorf("%s: file exceeds 64 KiB", name)
+	}
+	return data, nil
+}
+
+func readJSON(root *os.Root, name string, v any) error {
+	data, err := readSmall(root, name)
+	if err != nil {
+		return err
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -114,6 +126,13 @@ func load(root *os.Root) (config, error) {
 		if base.SchemaVersion != 1 {
 			return c, fmt.Errorf("%s: expected schemaVersion 1", c.Workflow)
 		}
+		if c.TaskTemplate == "" {
+			c.TaskTemplate = base.TaskTemplate
+		}
+		if c.RepositoryManifest == "" {
+			c.RepositoryManifest = base.RepositoryManifest
+		}
+		c.Exclude = append(base.Exclude, c.Exclude...)
 		if c.TasksDir == "" {
 			c.TasksDir = base.TasksDir
 		}
@@ -126,6 +145,18 @@ func load(root *os.Root) (config, error) {
 		c.StatusAliases = overlay(base.StatusAliases, c.StatusAliases)
 		c.Checks = overlay(base.Checks, c.Checks)
 		c.Repositories = overlay(base.Repositories, c.Repositories)
+	}
+	for _, name := range []string{c.TaskTemplate, c.RepositoryManifest} {
+		if name != "" {
+			if err := validatePath(name); err != nil {
+				return c, err
+			}
+		}
+	}
+	for _, pattern := range c.Exclude {
+		if _, err := path.Match(pattern, ""); err != nil || pattern == "" || strings.ContainsAny(pattern, "/\\") {
+			return c, fmt.Errorf("invalid directory name pattern %q", pattern)
+		}
 	}
 	if c.SkillsDir == "" {
 		c.SkillsDir = "skills"
@@ -146,11 +177,10 @@ func load(root *os.Root) (config, error) {
 			return c, fmt.Errorf("invalid check %q: expected a valid id, description and command array", id)
 		}
 	}
-	if c.TasksDir == "" {
-		c.TasksDir = "task"
-	}
-	if err := validatePath(c.TasksDir); err != nil {
-		return c, err
+	if c.TasksDir != "" {
+		if err := validatePath(c.TasksDir); err != nil {
+			return c, err
+		}
 	}
 	if c.Guide != "" {
 		if err := validatePath(c.Guide); err != nil {
@@ -170,4 +200,20 @@ func load(root *os.Root) (config, error) {
 		}
 	}
 	return c, nil
+}
+
+func (c config) taskDir() string {
+	if c.TasksDir == "" {
+		return "task"
+	}
+	return c.TasksDir
+}
+
+func (c config) excluded(name string) bool {
+	for _, pattern := range c.Exclude {
+		if ok, _ := path.Match(pattern, name); ok {
+			return true
+		}
+	}
+	return false
 }

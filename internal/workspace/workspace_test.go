@@ -102,6 +102,10 @@ func TestInvalidConfig(t *testing.T) {
 		`{"schemaVersion":1,"workflow":"missing"}`, `{"schemaVersion":1,"skillsDir":"/etc"}`,
 		`{"schemaVersion":1,"statusAliases":{"planned":"done"}}`,
 		`{"schemaVersion":1,"checks":{"test":{"command":[]}}}`,
+		`{"schemaVersion":1,"taskTemplate":"../other.md"}`,
+		`{"schemaVersion":1,"repositoryManifest":"/somewhere.json"}`,
+		`{"schemaVersion":1,"exclude":["["]}`,
+		`{"schemaVersion":1,"exclude":["nested/*"]}`,
 	} {
 		dir := t.TempDir()
 		put(t, dir, configFile, config)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -29,6 +30,7 @@ type Task struct {
 	Next   string `json:"next,omitempty"`
 }
 type Report struct {
+	Warnings      []string       `json:"warnings,omitempty"`
 	SchemaVersion int            `json:"schemaVersion"`
 	Workspace     string         `json:"workspace"`
 	TasksDir      string         `json:"tasksDir"`
@@ -51,6 +53,15 @@ func brief(s string) string {
 	return string(r)
 }
 
+func endOfHeader(line string) bool {
+	return strings.HasPrefix(line, "##") || strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~")
+}
+
+// Older cards use bold labels, ideographic spaces and Chinese full stops.
+var fieldLine = regexp.MustCompile(`(?i)^-\s+\*{0,2}(当前状态|状态|status|下一步|next)\*{0,2}[ \t]*[：:。　](.*)$`)
+
+var conflictingState = regexp.MustCompile(`待评审|进行中|受阻|计划中|未完成`)
+
 func parse(r io.Reader, aliases map[string]string) (Task, error) {
 	var t Task
 	var fields int
@@ -67,20 +78,15 @@ func parse(r io.Reader, aliases map[string]string) (Task, error) {
 		if !utf8.ValidString(line) {
 			return t, errors.New("expected UTF-8")
 		}
-		if strings.HasPrefix(line, "##") || strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") {
+		if endOfHeader(line) {
 			break
 		}
 		if strings.HasPrefix(line, "# ") && t.Title == "" {
 			t.Title = brief(line[2:])
 		}
 		var k, v string
-		if strings.HasPrefix(line, "- ") {
-			i := strings.IndexAny(line, ":：")
-			if i < 2 {
-				continue
-			}
-			_, size := utf8.DecodeRuneInString(line[i:])
-			k, v = line[2:i], line[i+size:]
+		if m := fieldLine.FindStringSubmatch(line); m != nil {
+			k, v = m[1], m[2]
 		} else if strings.HasPrefix(line, "|") {
 			k, v, _ = strings.Cut(strings.Trim(line, "|"), "|")
 		} else {
@@ -88,11 +94,16 @@ func parse(r io.Reader, aliases map[string]string) (Task, error) {
 		}
 		v = strings.TrimSpace(v)
 		switch strings.ToLower(strings.TrimSpace(k)) {
-		case "status", "当前状态":
+		case "status", "当前状态", "状态":
 			fields++
 			t.Status = standard[v]
 			if t.Status == "" {
 				t.Status = aliases[v]
+			}
+			// Accept a standalone completion sentence, never a partial
+			// milestone such as "已完成初步验证" or conflicting state.
+			if strings.HasPrefix(v, "已完成。") && t.Status == "" && !conflictingState.MatchString(v) {
+				t.Status = "done"
 			}
 		case "next", "下一步":
 			t.Next = brief(v)
@@ -133,50 +144,55 @@ type Workspace struct {
 
 func (w *Workspace) Close() error { return w.root.Close() }
 
+func (w *Workspace) readCard(name string) (Task, error) {
+	f, err := w.root.Open(name)
+	if err != nil {
+		return Task{}, err
+	}
+	defer f.Close()
+	return parse(f, w.StatusAliases)
+}
+
 // Tasks scans immediate task directories only.
 func (w *Workspace) Tasks() (Report, error) {
 	c, root := w.config, w.root
-	out := Report{SchemaVersion: 1, Workspace: brief(c.Name), TasksDir: c.TasksDir, Guide: c.Guide, Counts: map[string]int{}, Tasks: []Task{}}
+	out := Report{SchemaVersion: 1, Workspace: brief(c.Name), TasksDir: c.taskDir(), Guide: c.Guide, Counts: map[string]int{}, Tasks: []Task{}}
 	for _, s := range States {
 		out.Counts[s] = 0
 	}
-	info, err := root.Lstat(c.TasksDir)
+	info, err := root.Lstat(out.TasksDir)
 	if errors.Is(err, fs.ErrNotExist) {
+		if c.TasksDir != "" {
+			out.Warnings = append(out.Warnings, fmt.Sprintf("configured task directory %q does not exist", c.TasksDir))
+		}
 		return out, nil
 	}
 	if err != nil {
 		return out, err
 	}
 	if !info.IsDir() {
-		return out, fmt.Errorf("%s: expected a directory, not a link or file", c.TasksDir)
+		return out, fmt.Errorf("%s: expected a directory, not a link or file", out.TasksDir)
 	}
-	entries, err := fs.ReadDir(root.FS(), c.TasksDir)
+	entries, err := fs.ReadDir(root.FS(), out.TasksDir)
 	if err != nil {
 		return out, err
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+		if c.excluded(entry.Name()) || !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		p := path.Join(c.TasksDir, entry.Name(), "TASK.md")
+		p := path.Join(out.TasksDir, entry.Name(), "TASK.md")
 		fi, err := root.Lstat(p)
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()) {
 			continue
 		}
-		if err != nil {
-			return out, err
+		var t Task
+		if err == nil {
+			t, err = w.readCard(p)
 		}
-		if !fi.Mode().IsRegular() {
-			continue
-		}
-		file, err := root.Open(p)
 		if err != nil {
-			return out, err
-		}
-		t, err := parse(file, c.StatusAliases)
-		file.Close()
-		if err != nil {
-			return out, fmt.Errorf("%s: %w", p, err)
+			t = Task{Status: "unknown"}
+			out.Warnings = append(out.Warnings, fmt.Sprintf("%q: %v", p, err))
 		}
 		t.ID, t.Path = entry.Name(), p
 		out.Counts[t.Status]++

@@ -12,22 +12,34 @@ import (
 )
 
 type Inventory struct {
-	SchemaVersion int               `json:"schemaVersion"`
-	Workspace     string            `json:"workspace"`
-	Workflow      string            `json:"workflow,omitempty"`
-	Guide         string            `json:"guide,omitempty"`
-	TasksDir      string            `json:"tasksDir"`
-	Skills        []string          `json:"skills"`
-	Repositories  map[string]string `json:"repositories"`
-	Checks        map[string]Check  `json:"checks"`
+	TaskTemplate       string            `json:"taskTemplate,omitempty"`
+	RepositoryManifest string            `json:"repositoryManifest,omitempty"`
+	Exclude            []string          `json:"exclude,omitempty"`
+	SchemaVersion      int               `json:"schemaVersion"`
+	Workspace          string            `json:"workspace"`
+	Workflow           string            `json:"workflow,omitempty"`
+	Guide              string            `json:"guide,omitempty"`
+	TasksDir           string            `json:"tasksDir"`
+	Skills             []string          `json:"skills"`
+	Repositories       map[string]string `json:"repositories"`
+	Checks             map[string]Check  `json:"checks"`
 }
 
 // Inspect lists entry files, without loading instructions or running checks.
 func (w *Workspace) Inspect() (Inventory, error) {
 	inv := Inventory{SchemaVersion: 1, Workspace: brief(w.Name), Workflow: w.Workflow, Guide: w.Guide,
-		TasksDir: w.TasksDir, Skills: []string{}, Repositories: w.Repositories, Checks: w.Checks}
-	if inv.Repositories == nil {
-		inv.Repositories = map[string]string{}
+		TasksDir: w.taskDir(), Skills: []string{}, Checks: w.Checks,
+		TaskTemplate: w.TaskTemplate, RepositoryManifest: w.RepositoryManifest, Exclude: w.Exclude,
+	}
+	repos, err := w.repositories()
+	if err != nil {
+		return inv, err
+	}
+	inv.Repositories = repos
+	if w.TaskTemplate != "" {
+		if _, _, err := w.newCard("preview"); err != nil {
+			return inv, err
+		}
 	}
 	if inv.Checks == nil {
 		inv.Checks = map[string]Check{}
@@ -40,7 +52,7 @@ func (w *Workspace) Inspect() (Inventory, error) {
 		return inv, err
 	}
 	for _, d := range dirs {
-		if !d.IsDir() || d.Name()[0] == '.' {
+		if w.excluded(d.Name()) || !d.IsDir() || d.Name()[0] == '.' {
 			continue
 		}
 		name := path.Join(w.SkillsDir, d.Name(), "SKILL.md")
@@ -90,27 +102,29 @@ func Init(dir string) error {
 }
 
 func (w *Workspace) NewTask(id string) (Task, error) {
-	if !validID.MatchString(id) || !filepath.IsLocal(id) {
+	if !validID.MatchString(id) || !filepath.IsLocal(id) || w.excluded(id) {
 		return Task{}, fmt.Errorf("invalid task id %q", id)
 	}
-	if err := w.root.MkdirAll(w.TasksDir, 0755); err != nil {
+	body, task, err := w.newCard(id)
+	if err != nil {
 		return Task{}, err
 	}
-	info, err := w.root.Lstat(w.TasksDir)
+	if err := w.root.MkdirAll(w.taskDir(), 0755); err != nil {
+		return Task{}, err
+	}
+	info, err := w.root.Lstat(w.taskDir())
 	if err != nil {
 		return Task{}, err
 	}
 	if !info.IsDir() {
-		return Task{}, fmt.Errorf("%s: expected task directory", w.TasksDir)
+		return Task{}, fmt.Errorf("%s: expected task directory", w.taskDir())
 	}
-	dir := path.Join(w.TasksDir, id)
+	dir := path.Join(w.taskDir(), id)
 	if err := w.root.Mkdir(dir, 0755); err != nil {
 		return Task{}, err
 	}
-	name := path.Join(dir, "TASK.md")
-	body := "# " + id + "\n\n- Status: planned\n- Next: \n\n## Goal\n\n## Acceptance\n\n## Evidence\n"
-	if err := createFile(w.root, name, body); err != nil {
+	if err := createFile(w.root, task.Path, body); err != nil {
 		return Task{}, err
 	}
-	return Task{ID: id, Path: name, Title: id, Status: "planned"}, nil
+	return task, nil
 }

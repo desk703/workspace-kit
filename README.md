@@ -44,7 +44,22 @@ Windows PowerShell 在仓库根目录运行
 
 同一个工具可以用于多个互相独立的工作区。每个项目只维护自己的配置和工作方法。公共工具的修复与升级统一回到本仓。
 
-## 0.1 的边界
+## 复用现有目录
+
+已有模板和直属仓清单时，在根目录的 `workspace-kit.json` 或共用工作流文件中指定路径。按需保留字段。
+
+```json
+{
+  "schemaVersion": 1,
+  "taskTemplate": "templates/task/TASK.md",
+  "repositoryManifest": "workspace.json",
+  "exclude": ["tmp*"]
+}
+```
+
+先用 `wk inspect` 核对模板、仓库和排除规则，再用 `wk task list` 看待核对的旧卡。两条命令都只读。之后 `wk task new first-review` 会沿用模板，初始状态为计划中。[示例](examples/team/workflow/team.json) 演示了在共享配置中一次声明这些字段的做法。
+
+## 0.2 的边界
 
 - 支持查询、显式创建配置和任务、列出 Skill 文件与声明的仓库、运行单个指定检查。
 - 修改进度时直接编辑原卡。旧卡状态不明确时显示 `unknown`，保留原文等待核对。
