@@ -82,7 +82,13 @@ func run(args []string, out, errOut io.Writer) int {
 	case "task update":
 		flags.Func("status", "planned, active, blocked, review or done", func(v string) error { o.change.Status = &v; return nil })
 		flags.Func("next", "next action (empty clears it)", func(v string) error { o.change.Next = &v; return nil })
-		flags.StringVar(&o.change.IfMatch, "if-match", "", "expected card revision")
+		flags.Func("if-match", "expected card revision", func(v string) error {
+			if v == "" {
+				return errors.New("missing revision")
+			}
+			o.change.IfMatch = v
+			return nil
+		})
 		flags.BoolVar(&o.change.DryRun, "dry-run", false, "preview entire proposed card")
 		flags.BoolVar(&o.change.AddFields, "add-fields", false, "explicitly add missing header fields")
 	}
@@ -307,6 +313,8 @@ func formatDetail(d workspace.Detail) string {
 	}
 	if d.Header != "" {
 		fmt.Fprintf(&b, "\n%s\n", d.Header)
+	} else if d.Task.Next != "" {
+		fmt.Fprintln(&b, "下一步", d.Task.Next)
 	}
 	if d.Current != "" {
 		fmt.Fprintf(&b, "\n## 本轮工作\n%s\n", d.Current)

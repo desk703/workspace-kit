@@ -243,3 +243,12 @@ func TestRepositoryMapping(t *testing.T) {
 		t.Fatal("unknown repo")
 	}
 }
+
+func TestHandoffDoesNotAdoptTemplateHintsOrHistoricalDecisions(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "task/demo/TASK.md", "# Demo\n- Status: review\n## 本轮工作\n<!-- candidate pending -->\n## History\nApproved A\n[peer](../peer/TASK.md)")
+	d, err := openTemp(t, dir).Detail("demo", false, true)
+	if err != nil || d.Current != "" || len(d.Warnings) < 2 || len(d.Related) != 1 || strings.Contains(d.Header, "Approved A") {
+		t.Fatal(d, err)
+	}
+}

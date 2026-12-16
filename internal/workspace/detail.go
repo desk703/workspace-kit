@@ -125,6 +125,10 @@ func (d *Detail) context(body string) {
 	fence := ""
 	for raw := range strings.Lines(body) {
 		s := strings.TrimSpace(raw)
+		// A one-line template hint does not count as handoff evidence.
+		if strings.HasPrefix(s, "<!--") && strings.HasSuffix(s, "-->") {
+			continue
+		}
 		if fence != "" {
 			if strings.HasPrefix(s, fence) {
 				fence = ""
