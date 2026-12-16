@@ -1,0 +1,173 @@
+// Package workspace reads a single local workspace. Inspection never executes project code.
+package workspace
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+const configFile = "workspace-kit.json"
+
+type Check struct {
+	Description string   `json:"description"`
+	Command     []string `json:"command"`
+}
+
+type Settings struct {
+	SkillsDir     string            `json:"skillsDir,omitempty"`
+	Checks        map[string]Check  `json:"checks,omitempty"`
+	Repositories  map[string]string `json:"repositories,omitempty"`
+	SchemaVersion int               `json:"schemaVersion"`
+	TasksDir      string            `json:"tasksDir,omitempty"`
+	Guide         string            `json:"guide,omitempty"`
+	StatusAliases map[string]string `json:"statusAliases,omitempty"`
+}
+
+type config struct {
+	Settings
+	Name     string `json:"name,omitempty"`
+	Workflow string `json:"workflow,omitempty"`
+}
+
+func readJSON(root *os.Root, name string, v any) error {
+	info, err := root.Stat(name)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s: expected regular file", name)
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	const limit = 64 << 10
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > limit {
+		return fmt.Errorf("%s: configuration exceeds 64 KiB", name)
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return fmt.Errorf("%s: unexpected trailing data", name)
+	}
+	return nil
+}
+
+// Use the same portable relative paths on Windows and Unix.
+func validatePath(name string) error {
+	if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, ":\\") || !filepath.IsLocal(name) {
+		return fmt.Errorf("expected a workspace-relative path with / separators: %q", name)
+	}
+	return nil
+}
+
+var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,79}$`)
+
+func overlay[T any](base, override map[string]T) map[string]T {
+	if base == nil {
+		return override
+	}
+	maps.Copy(base, override)
+	return base
+}
+
+func load(root *os.Root) (config, error) {
+	var c config
+	if _, err := root.Lstat(configFile); errors.Is(err, fs.ErrNotExist) {
+		c.SchemaVersion = 1
+	} else if err != nil {
+		return c, err
+	} else if err := readJSON(root, configFile, &c); err != nil {
+		return c, err
+	}
+	if c.SchemaVersion != 1 {
+		return c, fmt.Errorf("%s: expected schemaVersion 1", configFile)
+	}
+	if c.Name == "" {
+		c.Name = filepath.Base(root.Name())
+	}
+	if c.Workflow != "" {
+		if err := validatePath(c.Workflow); err != nil {
+			return c, err
+		}
+		var base Settings
+		if err := readJSON(root, c.Workflow, &base); err != nil {
+			return c, err
+		}
+		if base.SchemaVersion != 1 {
+			return c, fmt.Errorf("%s: expected schemaVersion 1", c.Workflow)
+		}
+		if c.TasksDir == "" {
+			c.TasksDir = base.TasksDir
+		}
+		if c.Guide == "" {
+			c.Guide = base.Guide
+		}
+		if c.SkillsDir == "" {
+			c.SkillsDir = base.SkillsDir
+		}
+		c.StatusAliases = overlay(base.StatusAliases, c.StatusAliases)
+		c.Checks = overlay(base.Checks, c.Checks)
+		c.Repositories = overlay(base.Repositories, c.Repositories)
+	}
+	if c.SkillsDir == "" {
+		c.SkillsDir = "skills"
+	}
+	if err := validatePath(c.SkillsDir); err != nil {
+		return c, err
+	}
+	for k, v := range c.Repositories {
+		if strings.TrimSpace(k) == "" {
+			return c, errors.New("empty repository name")
+		}
+		if err := validatePath(v); err != nil {
+			return c, err
+		}
+	}
+	for id, check := range c.Checks {
+		if !validID.MatchString(id) || len(check.Command) == 0 || strings.TrimSpace(check.Command[0]) == "" || strings.TrimSpace(check.Description) == "" {
+			return c, fmt.Errorf("invalid check %q: expected a valid id, description and command array", id)
+		}
+	}
+	if c.TasksDir == "" {
+		c.TasksDir = "task"
+	}
+	if err := validatePath(c.TasksDir); err != nil {
+		return c, err
+	}
+	if c.Guide != "" {
+		if err := validatePath(c.Guide); err != nil {
+			return c, err
+		}
+		info, err := root.Stat(c.Guide)
+		if err != nil {
+			return c, err
+		}
+		if !info.Mode().IsRegular() {
+			return c, fmt.Errorf("%s: expected a guide file", c.Guide)
+		}
+	}
+	for k, v := range c.StatusAliases {
+		if strings.TrimSpace(k) == "" || standard[k] != "" || standard[v] != v || v == "" {
+			return c, fmt.Errorf("invalid status alias %q -> %q", k, v)
+		}
+	}
+	return c, nil
+}

@@ -1,0 +1,116 @@
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+)
+
+type Inventory struct {
+	SchemaVersion int               `json:"schemaVersion"`
+	Workspace     string            `json:"workspace"`
+	Workflow      string            `json:"workflow,omitempty"`
+	Guide         string            `json:"guide,omitempty"`
+	TasksDir      string            `json:"tasksDir"`
+	Skills        []string          `json:"skills"`
+	Repositories  map[string]string `json:"repositories"`
+	Checks        map[string]Check  `json:"checks"`
+}
+
+// Inspect lists entry files, without loading instructions or running checks.
+func (w *Workspace) Inspect() (Inventory, error) {
+	inv := Inventory{SchemaVersion: 1, Workspace: brief(w.Name), Workflow: w.Workflow, Guide: w.Guide,
+		TasksDir: w.TasksDir, Skills: []string{}, Repositories: w.Repositories, Checks: w.Checks}
+	if inv.Repositories == nil {
+		inv.Repositories = map[string]string{}
+	}
+	if inv.Checks == nil {
+		inv.Checks = map[string]Check{}
+	}
+	dirs, err := fs.ReadDir(w.root.FS(), w.SkillsDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return inv, nil
+	}
+	if err != nil {
+		return inv, err
+	}
+	for _, d := range dirs {
+		if !d.IsDir() || d.Name()[0] == '.' {
+			continue
+		}
+		name := path.Join(w.SkillsDir, d.Name(), "SKILL.md")
+		info, err := w.root.Lstat(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return inv, err
+		}
+		if info.Mode().IsRegular() {
+			inv.Skills = append(inv.Skills, name)
+		}
+	}
+	return inv, nil
+}
+
+// RunCheck is the sole execution path. The user selects one trusted local command.
+func (w *Workspace) RunCheck(id string, stdout, stderr io.Writer) error {
+	check, ok := w.Checks[id]
+	if !ok {
+		return fmt.Errorf("unknown check %q", id)
+	}
+	cmd := exec.Command(check.Command[0], check.Command[1:]...)
+	cmd.Dir = w.root.Name()
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	return cmd.Run()
+}
+
+func createFile(root *os.Root, name, content string) error {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+	if err != nil {
+		return err
+	}
+	_, writeErr := io.WriteString(f, content)
+	return errors.Join(writeErr, f.Close())
+}
+
+// Init never modifies an existing agent file or workspace configuration.
+func Init(dir string) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return createFile(root, configFile, "{\n  \"schemaVersion\": 1\n}\n")
+}
+
+func (w *Workspace) NewTask(id string) (Task, error) {
+	if !validID.MatchString(id) || !filepath.IsLocal(id) {
+		return Task{}, fmt.Errorf("invalid task id %q", id)
+	}
+	if err := w.root.MkdirAll(w.TasksDir, 0755); err != nil {
+		return Task{}, err
+	}
+	info, err := w.root.Lstat(w.TasksDir)
+	if err != nil {
+		return Task{}, err
+	}
+	if !info.IsDir() {
+		return Task{}, fmt.Errorf("%s: expected task directory", w.TasksDir)
+	}
+	dir := path.Join(w.TasksDir, id)
+	if err := w.root.Mkdir(dir, 0755); err != nil {
+		return Task{}, err
+	}
+	name := path.Join(dir, "TASK.md")
+	body := "# " + id + "\n\n- Status: planned\n- Next: \n\n## Goal\n\n## Acceptance\n\n## Evidence\n"
+	if err := createFile(w.root, name, body); err != nil {
+		return Task{}, err
+	}
+	return Task{ID: id, Path: name, Title: id, Status: "planned"}, nil
+}
