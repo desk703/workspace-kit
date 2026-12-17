@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run on macOS or Linux from the repository root.
 set -eu
+go run ./scripts/check.go
 export CGO_ENABLED=0
 # Avoid AppleDouble sidecars when archiving binaries on macOS.
 export COPYFILE_DISABLE=1
@@ -23,4 +24,10 @@ for platform in darwin linux windows; do
     fi
   done
 done
-(cd dist && shasum -a 256 wk-darwin-*.tar.gz wk-linux-*.tar.gz wk-windows-*.zip > SHA256SUMS)
+(
+  cd dist
+  shasum -a 256 wk-darwin-amd64.tar.gz wk-darwin-arm64.tar.gz \
+    wk-linux-amd64.tar.gz wk-linux-arm64.tar.gz \
+    wk-windows-amd64.zip wk-windows-arm64.zip > SHA256SUMS
+  shasum -a 256 -c SHA256SUMS
+)

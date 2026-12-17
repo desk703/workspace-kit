@@ -8,7 +8,7 @@ Desk 703 维护的跨平台命令行工具。人和 AI Agent 可以在同一个�
 
 ## 先试一次
 
-从本仓克隆构建需要 Go 1.25 或更高版本。已下载可执行文件时跳过构建步骤。仓库为私有，获取源码及 CI 构建包需要仓库读取权限。
+从本仓克隆构建需要 Go 1.25 或更高版本。已下载可执行文件时跳过构建步骤。
 
 ```sh
 git clone https://github.com/desk703/workspace-kit.git
@@ -36,7 +36,7 @@ Windows PowerShell 在仓库根目录运行
 
 ## 让一个项目使用 wk
 
-1. 选定同一版本的 `wk`，放到 PATH 或在本项目明确指定可执行文件的位置。可从 [Actions](https://github.com/desk703/workspace-kit/actions/workflows/test.yml) 的成功推送记录下载对应提交的构建包。核对 [校验和与平台](docs/maintenance.md)。
+1. 选定同一版本的 `wk`，放到 PATH 或在本项目明确指定可执行文件的位置。可以按上面的步骤在本机编译，或使用维护者[本地打包并校验](docs/maintenance.md)的对应平台版本。
 2. 在目标目录运行 `wk prime`。默认读取 `task/<id>/TASK.md`。要换目录、沿用本地状态名或声明检查命令，参考 [workspace-kit.json](examples/team/workspace-kit.json)。
 3. 在项目的 `AGENTS.md` 加一段简短约定。启动时 Agent 通过该指令发现 wk。
 
