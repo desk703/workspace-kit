@@ -48,7 +48,7 @@ func (w *Workspace) repositories(identities map[string]string) (map[string]strin
 }
 
 // Render the two common header prompts without changing professional sections.
-func (w *Workspace) newCard(id string) (string, Task, error) {
+func (w *Workspace) newCard(id string, kind *string) (string, Task, error) {
 	body := "# " + id + "\n\n- Status: planned\n- Next:\n\n## Current work\n\n## Goal\n\n## Acceptance\n\n## Evidence\n"
 	if w.TaskTemplate != "" {
 		data, err := readSmall(w.root, w.TaskTemplate)
@@ -75,6 +75,13 @@ func (w *Workspace) newCard(id string) (string, Task, error) {
 		}
 		body = strings.Join(lines, "\n")
 	}
+	if kind != nil {
+		var err error
+		body, err = w.edit(body, Change{Kind: kind, AddFields: true})
+		if err != nil {
+			return "", Task{}, err
+		}
+	}
 	t, err := parse(strings.NewReader(body), w.StatusAliases)
 	if err != nil {
 		return "", Task{}, err
@@ -82,7 +89,5 @@ func (w *Workspace) newCard(id string) (string, Task, error) {
 	if t.Status != "planned" {
 		return "", Task{}, fmt.Errorf("%s: template must start with one planned status", w.TaskTemplate)
 	}
-	t.ID = id
-	t.Path = path.Join(w.taskDir(), id, "TASK.md")
 	return body, t, nil
 }

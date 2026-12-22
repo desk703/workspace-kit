@@ -4,16 +4,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
 type Change struct {
-	Status, Next      *string
-	IfMatch           string
-	AddFields, DryRun bool
+	Status, Next, Kind, Owner *string
+	IfMatch                   string
+	AddFields, DryRun         bool
 }
 
 type slot struct {
@@ -25,7 +24,7 @@ type slot struct {
 
 // Only replace the value span. Preserve indentation, bold labels, table
 // delimiters, trailing whitespace, mixed newline styles and the entire body.
-func slots(lines []string) (map[string]slot, int, error) {
+func slots(lines []string, c Change) (map[string]slot, int, error) {
 	result := map[string]slot{}
 	boundary := len(lines)
 	for i, line := range lines {
@@ -52,6 +51,16 @@ func slots(lines []string) (map[string]slot, int, error) {
 		switch key {
 		case "当前状态", "状态", "status":
 			field = "status"
+		case "kind":
+			if c.Kind == nil {
+				continue
+			}
+			field = "kind"
+		case "owner", "负责人":
+			if c.Owner == nil {
+				continue
+			}
+			field = "owner"
 		case "下一步", "next":
 			field = "next"
 		default:
@@ -77,14 +86,16 @@ func slots(lines []string) (map[string]slot, int, error) {
 var chineseStatus = map[string]string{"planned": "计划中", "active": "进行中", "review": "待评审", "blocked": "受阻", "done": "已完成"}
 
 func (w *Workspace) edit(body string, c Change) (string, error) {
-	if c.Status == nil && c.Next == nil {
-		return "", errors.New("provide --status or --next")
+	if c.Status == nil && c.Next == nil && c.Kind == nil && c.Owner == nil {
+		return "", errors.New("provide --status, --next, --kind or --owner")
 	}
 	if c.Status != nil && chineseStatus[*c.Status] == "" {
 		return "", errors.New("invalid status; choose planned, active, blocked, review or done")
 	}
-	if c.Next != nil && (!utf8.ValidString(*c.Next) || strings.ContainsAny(*c.Next, "\r\n\x00")) {
-		return "", errors.New("next must be a single UTF-8 line")
+	for key, value := range map[string]*string{"next": c.Next, "kind": c.Kind, "owner": c.Owner} {
+		if value != nil && (!utf8.ValidString(*value) || strings.ContainsAny(*value, "\r\n\x00")) {
+			return "", fmt.Errorf("%s must be a single UTF-8 line", key)
+		}
 	}
 	old, err := parse(strings.NewReader(body), w.StatusAliases)
 	if err != nil {
@@ -96,7 +107,7 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 		body = strings.TrimPrefix(body, bom)
 	}
 	lines := strings.SplitAfter(body, "\n")
-	fields, boundary, err := slots(lines)
+	fields, boundary, err := slots(lines, c)
 	if err != nil {
 		return "", err
 	}
@@ -111,11 +122,16 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 		eol = "\r\n"
 	}
 	var add strings.Builder
-	for _, key := range []string{"status", "next"} {
-		value := c.Status
-		if key == "next" {
-			value = c.Next
-		}
+	for _, item := range []struct {
+		key, label string
+		value      *string
+	}{
+		{"status", "- 当前状态：", c.Status},
+		{"next", "- 下一步：", c.Next},
+		{"kind", "- Kind: ", c.Kind},
+		{"owner", "- Owner: ", c.Owner},
+	} {
+		key, value := item.key, item.value
 		if value == nil {
 			continue
 		}
@@ -126,10 +142,9 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 				return "", fmt.Errorf("missing %s; preview with --dry-run, confirm with --add-fields", key)
 			}
 			if key == "status" {
-				fmt.Fprint(&add, "- 当前状态："+chineseStatus[val]+eol)
-			} else {
-				fmt.Fprint(&add, "- 下一步："+val+eol)
+				val = chineseStatus[val]
 			}
+			fmt.Fprint(&add, item.label+val+eol)
 			continue
 		}
 		if v.chinese && key == "status" {
@@ -156,18 +171,20 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if c.Status != nil && updated.Status != *c.Status {
+	if c.Status != nil && updated.Status != *c.Status ||
+		c.Kind != nil && updated.Kind != strings.TrimSpace(*c.Kind) ||
+		c.Owner != nil && updated.Owner != strings.TrimSpace(*c.Owner) {
 		return "", errors.New("updated header did not round-trip")
 	}
 	return result, nil
 }
 
 func (w *Workspace) Update(id string, c Change) (Detail, error) {
-	if !w.accept(id) {
-		return Detail{}, errors.New("invalid or excluded task")
+	dir, err := w.taskPath(id)
+	if err != nil {
+		return Detail{}, err
 	}
-	dir := path.Join(w.taskDir(), id)
-	if err := w.directory(dir, false); err != nil {
+	if err := w.checkFile(dir + "/TASK.md"); err != nil {
 		return Detail{}, err
 	}
 	// The exclusive, same-directory staging file doubles as a per-task lock.
@@ -201,7 +218,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	t.ID, t.Path = id, d.Task.Path
+	t.locate(id, dir)
 	d.Task = t
 	if c.DryRun {
 		d.Body = result

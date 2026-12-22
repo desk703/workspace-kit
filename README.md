@@ -59,7 +59,20 @@ Windows PowerShell 在仓库根目录运行
 
 先用 `wk inspect` 核对模板、仓库和排除规则，再用 `wk task list` 看待核对的旧卡。两条命令都只读。之后 `wk task new first-review` 会沿用模板，初始状态为计划中。[示例](examples/team/workflow/team.json) 演示了在共享配置中一次声明这些字段的做法。
 
-## 1.0 日常操作
+## 主任务和子任务
+
+根目录的摘要仍然只统计主任务。示例中的 `first-review` 有两项可独立交接的工作。运行下面的只读命令，查看各自的状态和下一步。
+
+```sh
+./bin/wk task list --root examples/team --parent first-review
+./bin/wk task prime first-review/sources --root examples/team --handoff
+```
+
+从已配置工作区的子任务或资料目录启动，先用 `wk prime` 核对当前 ID、任务卡、父任务和规则入口。定位成功后可用 `wk task prime` 查看本轮工作。新建子任务用 `wk task new 父ID/子ID --kind research`。类型由工作区自行定义。详见[定位和写入规则](docs/usage.md#任务定位和子任务)。
+
+使用子任务前先把会省略任务 ID 的写入端升级到 1.1。旧版在子目录可能把父任务当作当前任务。
+
+## 日常操作
 
 ```sh
 wk workflow task

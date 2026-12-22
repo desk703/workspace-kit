@@ -23,13 +23,17 @@ var standard = map[string]string{
 }
 
 type Task struct {
-	ID     string `json:"id"`
-	Path   string `json:"path"`
-	Title  string `json:"title"`
-	Status string `json:"status"`
-	Next   string `json:"next,omitempty"`
+	ID       string `json:"id"`
+	ParentID string `json:"parentId,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	Owner    string `json:"owner,omitempty"`
+	Path     string `json:"path"`
+	Title    string `json:"title"`
+	Status   string `json:"status"`
+	Next     string `json:"next,omitempty"`
 }
 type Report struct {
+	ParentID      string         `json:"parentId,omitempty"`
 	Warnings      []string       `json:"warnings,omitempty"`
 	SchemaVersion int            `json:"schemaVersion"`
 	Workspace     string         `json:"workspace"`
@@ -58,13 +62,13 @@ func endOfHeader(line string) bool {
 }
 
 // Older cards use bold labels, ideographic spaces and Chinese full stops.
-var fieldLine = regexp.MustCompile(`(?i)^-\s+\*{0,2}(当前状态|状态|status|下一步|next)\*{0,2}[ \t]*[：:。　](.*)$`)
+var fieldLine = regexp.MustCompile(`(?i)^-\s+\*{0,2}(当前状态|状态|status|下一步|next|kind|owner|负责人)\*{0,2}[ \t]*[：:。　](.*)$`)
 
 var conflictingState = regexp.MustCompile(`待评审|进行中|受阻|计划中|未完成`)
 
 func parse(r io.Reader, aliases map[string]string) (Task, error) {
 	var t Task
-	var fields int
+	var fields, kinds, owners int
 	const limit = 64 << 10
 	scan := bufio.NewScanner(io.LimitReader(r, limit+1))
 	var consumed int
@@ -105,9 +109,22 @@ func parse(r io.Reader, aliases map[string]string) (Task, error) {
 			if strings.HasPrefix(v, "已完成。") && t.Status == "" && !conflictingState.MatchString(v) {
 				t.Status = "done"
 			}
+		case "kind":
+			kinds++
+			t.Kind = v
+		case "owner", "负责人":
+			owners++
+			t.Owner = v
 		case "next", "下一步":
 			t.Next = brief(v)
 		}
+	}
+	// Never pick one of several conflicting metadata lines.
+	if kinds != 1 {
+		t.Kind = ""
+	}
+	if owners != 1 {
+		t.Owner = ""
 	}
 	if fields != 1 || t.Status == "" {
 		t.Status = "unknown"
@@ -155,14 +172,26 @@ func (w *Workspace) readCard(name string) (Task, error) {
 
 // Tasks scans immediate task directories only.
 func (w *Workspace) Tasks() (Report, error) {
+	return w.scanTasks("", w.taskDir())
+}
+
+func (w *Workspace) Children(parent string) (Report, error) {
+	dir, err := w.childDir(parent)
+	if err != nil {
+		return Report{}, err
+	}
+	return w.scanTasks(parent, dir)
+}
+
+func (w *Workspace) scanTasks(parent, dir string) (Report, error) {
 	c, root := w.config, w.root
-	out := Report{SchemaVersion: 1, Workspace: brief(c.Name), TasksDir: c.taskDir(), Guide: c.Guide, Counts: map[string]int{}, Tasks: []Task{}}
+	out := Report{ParentID: parent, SchemaVersion: 1, Workspace: brief(c.Name), TasksDir: c.taskDir(), Guide: c.Guide, Counts: map[string]int{}, Tasks: []Task{}}
 	for _, s := range States {
 		out.Counts[s] = 0
 	}
-	err := w.directory(out.TasksDir, false)
+	err := w.directory(dir, false)
 	if errors.Is(err, fs.ErrNotExist) {
-		if c.TasksDir != "" {
+		if parent == "" && c.TasksDir != "" {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("configured task directory %q does not exist", c.TasksDir))
 		}
 		return out, nil
@@ -170,15 +199,15 @@ func (w *Workspace) Tasks() (Report, error) {
 	if err != nil {
 		return out, err
 	}
-	entries, err := fs.ReadDir(root.FS(), out.TasksDir)
+	entries, err := fs.ReadDir(root.FS(), dir)
 	if err != nil {
 		return out, err
 	}
 	for _, entry := range entries {
-		if c.excluded(entry.Name()) || !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+		if !entry.IsDir() || !w.accept(entry.Name()) {
 			continue
 		}
-		p := path.Join(out.TasksDir, entry.Name(), "TASK.md")
+		p := path.Join(dir, entry.Name(), "TASK.md")
 		fi, err := root.Lstat(p)
 		if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()) {
 			continue
@@ -191,7 +220,7 @@ func (w *Workspace) Tasks() (Report, error) {
 			t = Task{Status: "unknown"}
 			out.Warnings = append(out.Warnings, fmt.Sprintf("%q: %v", p, err))
 		}
-		t.ID, t.Path = entry.Name(), p
+		t.locate(path.Join(parent, entry.Name()), path.Dir(p))
 		out.Counts[t.Status]++
 		out.Tasks = append(out.Tasks, t)
 	}
