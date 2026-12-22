@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 // Discover stops even at a worktree .git file or a broken configuration.
@@ -41,29 +42,9 @@ func Discover(dir string) (string, error) {
 
 func (w *Workspace) Root() string { return w.root.Name() }
 
-func (w *Workspace) TaskID(dir string) (string, error) {
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return "", err
-	}
-	at, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return "", err
-	}
-	rel, err := filepath.Rel(w.Root(), at)
-	if err == nil {
-		if tail, ok := strings.CutPrefix(filepath.ToSlash(rel), w.taskDir()+"/"); ok {
-			id, _, _ := strings.Cut(tail, "/")
-			if w.accept(id) {
-				return id, nil
-			}
-		}
-	}
-	return "", errors.New("provide a task ID or run inside its directory")
-}
-
 func (w *Workspace) accept(id string) bool {
-	return id != "" && !strings.HasPrefix(id, ".") && !strings.ContainsAny(id, "/\\:") && filepath.IsLocal(id) && !w.excluded(id)
+	return id != "" && utf8.ValidString(id) && !strings.HasPrefix(id, ".") &&
+		!strings.ContainsAny(id, "/\\:\r\n\x00") && filepath.IsLocal(id) && !w.excluded(id)
 }
 
 // Check each component before any traversal, including custom nested paths.

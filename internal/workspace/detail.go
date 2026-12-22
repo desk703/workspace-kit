@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -12,14 +11,17 @@ import (
 	"unicode/utf8"
 )
 
-func (r Report) Filter(state, query string) (Report, error) {
+func (r Report) Filter(state, query, kind string) (Report, error) {
 	if state != "" && !slices.Contains(States, state) {
 		return r, fmt.Errorf("unrecognized state %q", state)
 	}
 	query = strings.ToLower(query)
 	filtered := []Task{}
 	for _, t := range r.Tasks {
-		if (state == "" || t.Status == state) && (strings.Contains(strings.ToLower(t.Title), query) || strings.Contains(strings.ToLower(t.ID), query)) {
+		if kind != "" && t.Kind != kind || state != "" && t.Status != state {
+			continue
+		}
+		if strings.Contains(strings.ToLower(t.Title), query) || strings.Contains(strings.ToLower(t.ID), query) {
 			filtered = append(filtered, t)
 		}
 	}
@@ -28,6 +30,8 @@ func (r Report) Filter(state, query string) (Report, error) {
 }
 
 type Detail struct {
+	*Entries
+	ParentPath    string   `json:"parentPath,omitempty"`
 	SchemaVersion int      `json:"schemaVersion"`
 	Root          string   `json:"root"`
 	Task          Task     `json:"task"`
@@ -43,17 +47,24 @@ type Detail struct {
 	Body          string   `json:"body,omitempty"`
 }
 
-// Only individual explicit reads open the body. Never follow Markdown links.
-func (w *Workspace) document(name string) (string, error) {
+// Check every ancestor and reject linked cards.
+func (w *Workspace) checkFile(name string) error {
 	if err := w.directory(path.Dir(name), false); err != nil {
-		return "", err
+		return err
 	}
 	info, err := w.root.Lstat(name)
 	if err != nil {
-		return "", err
+		return err
 	}
 	if !info.Mode().IsRegular() {
-		return "", fmt.Errorf("%s: expected a regular file", name)
+		return fmt.Errorf("%s: expected a regular file", name)
+	}
+	return nil
+}
+
+func (w *Workspace) document(name string) (string, error) {
+	if err := w.checkFile(name); err != nil {
+		return "", err
 	}
 	f, err := w.root.Open(name)
 	if err != nil {
@@ -77,10 +88,10 @@ var taskLink = regexp.MustCompile(`\]\(([^)\n]*TASK\.md(?:#[^)\n]*)?)\)`)
 
 func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
 	var d Detail
-	if !w.accept(id) {
-		return d, errors.New("invalid or excluded task")
+	dir, err := w.taskPath(id)
+	if err != nil {
+		return d, err
 	}
-	dir := path.Join(w.taskDir(), id)
 	name := dir + "/TASK.md"
 	body, err := w.document(name)
 	if err != nil {
@@ -88,18 +99,23 @@ func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
 	}
 	t, err := parse(strings.NewReader(body), w.StatusAliases)
 	if err != nil {
-		t.Status = "unknown"
+		t = Task{Status: "unknown"}
 		d.Warnings = append(d.Warnings, err.Error())
 	}
-	t.ID, t.Path = id, name
+	t.locate(id, dir)
 	d.SchemaVersion, d.Root, d.Task, d.Local, d.Revision = 1, w.Root(), t, dir+"/local", revision(body)
-	if full {
-		d.Body = body
-		return d, nil
+	if t.ParentID != "" {
+		d.ParentPath = path.Join(w.taskDir(), t.ParentID, "TASK.md")
 	}
 	if st, err := w.root.Lstat(dir + "/NEXT.md"); err == nil && st.Mode().IsRegular() {
 		d.Resume = dir + "/NEXT.md"
 	}
+	if full {
+		d.Body = body
+		return d, nil
+	}
+	entries := w.entries(dir)
+	d.Entries = &entries
 	d.context(body)
 	if t.Status == "unknown" {
 		d.Warnings = append(d.Warnings, "核对原卡状态，不从历史记录推断进度。")

@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"path/filepath"
 )
 
 type Inventory struct {
@@ -37,7 +36,7 @@ func (w *Workspace) Inspect() (Inventory, error) {
 	}
 	inv.Repositories = repos
 	if w.TaskTemplate != "" {
-		if _, _, err := w.newCard("preview"); err != nil {
+		if _, _, err := w.newCard("preview", nil); err != nil {
 			return inv, err
 		}
 	}
@@ -108,17 +107,31 @@ func Init(dir string) error {
 }
 
 func (w *Workspace) NewTask(id string) (Task, error) {
-	if !validID.MatchString(id) || !filepath.IsLocal(id) || w.excluded(id) {
-		return Task{}, fmt.Errorf("invalid task id %q", id)
-	}
-	body, task, err := w.newCard(id)
+	return w.NewTaskWithKind(id, nil)
+}
+
+func (w *Workspace) NewTaskWithKind(id string, kind *string) (Task, error) {
+	dir, err := w.taskPath(id)
 	if err != nil {
 		return Task{}, err
 	}
-	if err := w.directory(w.taskDir(), true); err != nil {
+	if !validID.MatchString(path.Base(id)) {
+		return Task{}, fmt.Errorf("invalid task id %q", id)
+	}
+	body, task, err := w.newCard(id, kind)
+	if err != nil {
 		return Task{}, err
 	}
-	dir := path.Join(w.taskDir(), id)
+	task.locate(id, dir)
+	if task.ParentID != "" {
+		// Never re-create a missing parent while making the child container.
+		if err := w.root.Mkdir(path.Dir(dir), 0755); err != nil && !errors.Is(err, fs.ErrExist) {
+			return Task{}, err
+		}
+	}
+	if err := w.directory(path.Dir(dir), task.ParentID == ""); err != nil {
+		return Task{}, err
+	}
 	if err := w.root.Mkdir(dir, 0755); err != nil {
 		return Task{}, err
 	}

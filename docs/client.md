@@ -34,7 +34,7 @@ wk inspect --root "Example Studio" --json
 }
 ```
 
-- `counts` 总是覆盖全部已发现卡片。`prime` 最多展示五条可跟进项，`task list` 包含全部摘要。空数组可能表示所有任务都已完成或需核对。
+- `counts` 覆盖当前扫描范围的全部卡片。`prime` 最多展示五条可跟进项，`task list` 包含全部摘要。空数组可能表示所有任务都已完成或需核对。
 - 0.2 起，成功查询也可能附带 `warnings` 字符串数组。单卡错误保留卡片路径并计入 `unknown`，显式配置的目录缺失时提示检查路径。客户端应显示警告并保留其余结果。
 - 按需字段包括 `guide` 和 `next`。完成或无法判断状态时省略下一步。状态定义见[配置与命令](usage.md)。
 - `inspect` 返回 `workspace`、`tasksDir`、可选的 `workflow`、`guide`、`taskTemplate`、`repositoryManifest` 和 `exclude`，`skills` 路径数组、`repositories` 和 `checks` 映射。检查只代表可选操作，不应自动执行。
@@ -47,6 +47,39 @@ wk inspect --root "Example Studio" --json
 task prime、show 和 update 均返回 root、task、local 与 revision（原始字节的 SHA-256）。prime 按需返回 header、current、related、sections、resume、handoff 和 warnings。show 返回 body。update 提交时返回新 revision，预览时返回原 revision 与候选 body。提交传 --if-match 防止覆盖旧快照。
 
 skill list 和 check 提供 skills、routes 和 issues，校验存在问题时返回报告并以 1 退出。skill new 和 show 提供 skill 对象。repo list 和 status 提供 repositories 数组，包含 declared、path、mapped 及可选的现场字段。repo path 提供 path 与 repository。check run 透传程序的标准输出、错误与正常退出码，不支持 --json。
+
+## 1.1 任务定位与子任务
+
+保持 `schemaVersion: 1`。默认 `prime` 和 `task list` 的 `tasks` 与 `counts` 仍只覆盖主任务。用 `task list --parent first-review` 取直属子任务，响应额外带 `parentId`，计数仅覆盖这个父任务下的子卡。`tasksDir` 仍为工作区配置的目录。筛选不改变计数。
+
+任务对象可附带字符串 `parentId`、`kind`、`owner`。子任务的 `id` 是完整查找键。在示例工作区的 `work/first-review/subtask/sources` 目录运行 `wk prime --json`，返回的 `context` 包含以下字段（节选）。
+
+```json
+{
+  "state": "resolved",
+  "config": "workspace-kit.json",
+  "workflow": "workflow/team.json",
+  "guide": "workflow/guide.md",
+  "rules": ["AGENTS.md"],
+  "task": {
+    "id": "first-review/sources",
+    "parentId": "first-review",
+    "path": "work/first-review/subtask/sources/TASK.md",
+    "title": "核对选题来源",
+    "kind": "research",
+    "owner": "资料编辑",
+    "status": "active",
+    "next": "补齐第二项的出处"
+  },
+  "parentPath": "work/first-review/TASK.md",
+  "local": "work/first-review/subtask/sources/local"
+}
+```
+
+- `resolved` 同时带原卡 `revision`。当前任务独立于前五条摘要，即使已完成也可定位。`none` 表示没有当前任务，`unresolved` 附带 `reason` 表示无法安全定位。后两者都没有 `task`，不要从摘要列表猜测目标。
+- `config` 为配置文件名或 `defaults`。`rules` 按从根到当前目录的顺序列出，`routes` 为 Skill 选择表。单卡 `task prime` 在响应顶层提供同类入口，规则以目标卡目录为准。可选的 `resume` 指向同目录 NEXT.md，`local` 是约定的资料路径，手工建卡时可能尚不存在。
+- 按 `root` 和 `task.path` 区分对象，用完整 `task.id` 作为命令参数，勿用 ID 拼文件路径或只传末段。子卡详情另附 `parentPath`。提交时同时传工作区、完整 ID 和该卡的 revision。内容相同的两张卡可能具有相同 revision。
+- 原有主任务和配置无需迁移。旧版不能解析复合 ID，且可能从子任务目录推断出父任务。启用子任务前升级写入端到 1.1 或更高版本。旧版 `prime` 缺少 `context` 时按无法定位处理。
 
 ## 客户端
 

@@ -20,21 +20,21 @@ const version = workspace.Version
 const usage = `Workspace Kit · wk COMMAND [--root DIR] [--json]
   prime | inspect | init | version
   workflow [task|skill|review]
-  task list [--status STATE] [--query TEXT]
-  task new ID | task show [ID] | task prime [ID] [--handoff]
-  task update [ID] [--status STATE] [--next TEXT] [--if-match REV] [--dry-run] [--add-fields]
+  task list [--parent ID] [--kind KIND] [--status STATE] [--query TEXT]
+  task new ID [--kind KIND] | task show [ID] | task prime [ID] [--handoff]
+  task update [ID] [--status STATE] [--next TEXT] [--kind KIND] [--owner NAME] [--if-match REV] [--dry-run] [--add-fields]
   skill list | skill new NAME | skill show NAME | skill check
   repo list | repo path NAME | repo status [NAME]
   check run ID    Execute one trusted check (no --json)
 
 Without --root, find the nearest workspace-kit.json up to the Git boundary.
-Omit a task ID only inside its directory. Use wk workflow for guidance.
+Use ID or PARENT/CHILD for tasks. Omit a task ID only inside its directory. Use wk workflow for guidance.
 `
 
 type options struct {
-	command, id, root, status, query string
-	json, handoff                    bool
-	change                           workspace.Change
+	command, id, root, status, query, parent, kind string
+	json, handoff                                  bool
+	change                                         workspace.Change
 }
 
 func run(args []string, out, errOut io.Writer) int {
@@ -64,6 +64,9 @@ func run(args []string, out, errOut io.Writer) int {
 	case "task show", "task prime", "task update", "repo status", "workflow":
 		if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 			o.id, args = args[0], args[1:]
+			if o.id == "" {
+				return invalid()
+			}
 		}
 	case "version", "init", "prime", "inspect", "task list", "repo list", "skill list", "skill check":
 	default:
@@ -74,12 +77,24 @@ func run(args []string, out, errOut io.Writer) int {
 	flags.StringVar(&o.root, "root", "", "explicit workspace directory")
 	flags.BoolVar(&o.json, "json", false, "one JSON object")
 	switch o.command {
+	case "task new":
+		flags.Func("kind", "task kind", func(v string) error { o.change.Kind = &v; return nil })
 	case "task list":
+		flags.Func("parent", "list direct children", func(v string) error {
+			if v == "" {
+				return errors.New("missing parent ID")
+			}
+			o.parent = v
+			return nil
+		})
+		flags.StringVar(&o.kind, "kind", "", "match exact kind")
 		flags.StringVar(&o.status, "status", "", "filter state")
 		flags.StringVar(&o.query, "query", "", "match ID or title")
 	case "task prime":
 		flags.BoolVar(&o.handoff, "handoff", false, "include handoff checklist")
 	case "task update":
+		flags.Func("kind", "task kind", func(v string) error { o.change.Kind = &v; return nil })
+		flags.Func("owner", "task owner", func(v string) error { o.change.Owner = &v; return nil })
 		flags.Func("status", "planned, active, blocked, review or done", func(v string) error { o.change.Status = &v; return nil })
 		flags.Func("next", "next action (empty clears it)", func(v string) error { o.change.Next = &v; return nil })
 		flags.Func("if-match", "expected card revision", func(v string) error {
@@ -138,7 +153,8 @@ func (o options) execute(out, errOut io.Writer) error {
 		}
 		return emit(map[string]any{"schemaVersion": 1, "path": "workspace-kit.json"}, "Created workspace-kit.json\n")
 	}
-	if o.root == "" {
+	explicitRoot := o.root != ""
+	if !explicitRoot {
 		root, err := workspace.Discover(".")
 		if err != nil {
 			return err
@@ -189,7 +205,7 @@ func (o options) execute(out, errOut io.Writer) error {
 		}
 		return emit(data, text)
 	case "task new":
-		task, err := w.NewTask(id)
+		task, err := w.NewTaskWithKind(id, o.change.Kind)
 		if err != nil {
 			return err
 		}
@@ -277,29 +293,42 @@ func (o options) execute(out, errOut io.Writer) error {
 		}
 		return emit(map[string]any{"schemaVersion": 1, "root": w.Root(), "repositories": repos}, b.String())
 	default:
-		report, err := w.Tasks()
+		var report workspace.Report
+		if o.parent != "" {
+			report, err = w.Children(o.parent)
+		} else {
+			report, err = w.Tasks()
+		}
 		if err != nil {
 			return err
 		}
+		var context *workspace.Context
 		startup := ""
 		if o.command == "prime" {
 			report = report.Prime()
 			startup = workspace.Startup
+			dir := "."
+			if explicitRoot {
+				dir = w.Root()
+			}
+			current := w.Context(dir)
+			context = &current
 		} else {
-			report, err = report.Filter(o.status, o.query)
+			report, err = report.Filter(o.status, o.query, o.kind)
 			if err != nil {
 				return err
 			}
 		}
 		data := struct {
 			workspace.Report
-			Root    string `json:"root"`
-			Version string `json:"version"`
-			Startup string `json:"startup,omitempty"`
-		}{report, w.Root(), version, startup}
+			Root    string             `json:"root"`
+			Version string             `json:"version"`
+			Startup string             `json:"startup,omitempty"`
+			Context *workspace.Context `json:"context,omitempty"`
+		}{report, w.Root(), version, startup, context}
 		text := fmt.Sprintf("wk %s · %s\n", version, w.Root()) + formatReport(report, o.command == "prime")
 		if startup != "" {
-			text += startup + "\n"
+			text += formatContext(*context) + startup + "\n"
 		}
 		return emit(data, text)
 	}
@@ -308,6 +337,12 @@ func (o options) execute(out, errOut io.Writer) error {
 func formatDetail(d workspace.Detail) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s [%s] · %s\n\nRoot  %s\nTask  %s\nLocal  %s\nRevision  %s\n", d.Task.ID, d.Task.Status, d.Task.Title, d.Root, d.Task.Path, d.Local, d.Revision)
+	if d.Entries != nil {
+		formatEntries(&b, *d.Entries)
+	}
+	if d.ParentPath != "" {
+		fmt.Fprintln(&b, "Parent ", d.Task.ParentID, d.ParentPath)
+	}
 	if d.Resume != "" {
 		fmt.Fprintln(&b, "Resume ", d.Resume)
 	}
@@ -371,8 +406,11 @@ func formatInventory(inv workspace.Inventory) string {
 func formatReport(report workspace.Report, prime bool) string {
 	var text strings.Builder
 	fmt.Fprintf(&text, "%s  ·  %q\n", report.Workspace, report.TasksDir)
-	if report.Guide != "" {
+	if !prime && report.Guide != "" {
 		fmt.Fprintf(&text, "Guide  %q\n", report.Guide)
+	}
+	if report.ParentID != "" {
+		fmt.Fprintln(&text, "Parent ", report.ParentID)
 	}
 	var counts []string
 	for _, state := range workspace.States {
@@ -387,6 +425,10 @@ func formatReport(report workspace.Report, prime bool) string {
 	}
 	for _, task := range report.Tasks {
 		fmt.Fprintf(&text, "[%s] %q  %s", task.Status, task.Path, task.Title)
+		if task.ParentID != "" {
+			fmt.Fprintf(&text, "  ID %q", task.ID)
+		}
+		formatMetadata(&text, task)
 		if task.Next != "" {
 			fmt.Fprintf(&text, "  → %s", task.Next)
 		}
@@ -394,4 +436,56 @@ func formatReport(report workspace.Report, prime bool) string {
 	}
 	return text.String()
 }
+
+func formatEntries(b *strings.Builder, e workspace.Entries) {
+	fmt.Fprintln(b, "Config ", e.Config)
+	if e.Workflow != "" {
+		fmt.Fprintln(b, "Workflow ", e.Workflow)
+	}
+	if e.Guide != "" {
+		fmt.Fprintln(b, "Guide ", e.Guide)
+	}
+	for _, rule := range e.Rules {
+		fmt.Fprintln(b, "Rules ", rule)
+	}
+	for _, route := range e.Routes {
+		fmt.Fprintln(b, "Skill guide ", route)
+	}
+}
+
+func formatContext(c workspace.Context) string {
+	var b strings.Builder
+	fmt.Fprintln(&b, "Context ", c.State)
+	if c.Reason != "" {
+		fmt.Fprintln(&b, "Warning:", c.Reason)
+	}
+	if t := c.Task; t != nil {
+		fmt.Fprintf(&b, "Current  %q [%s] %s\nTask  %s\nLocal  %s\nRevision  %s\n", t.ID, t.Status, t.Title, t.Path, c.Local, c.Revision)
+		if t.Kind != "" || t.Owner != "" {
+			formatMetadata(&b, *t)
+			fmt.Fprintln(&b)
+		}
+		if t.Next != "" {
+			fmt.Fprintln(&b, "Next ", t.Next)
+		}
+		if c.ParentPath != "" {
+			fmt.Fprintln(&b, "Parent ", t.ParentID, c.ParentPath)
+		}
+		if c.Resume != "" {
+			fmt.Fprintln(&b, "Resume ", c.Resume)
+		}
+	}
+	formatEntries(&b, c.Entries)
+	return b.String()
+}
+
+func formatMetadata(b *strings.Builder, t workspace.Task) {
+	if t.Kind != "" {
+		fmt.Fprintf(b, "  Kind %q", t.Kind)
+	}
+	if t.Owner != "" {
+		fmt.Fprintf(b, "  Owner %q", t.Owner)
+	}
+}
+
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }

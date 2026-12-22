@@ -5,19 +5,55 @@
 | 命令 | 行为 |
 | --- | --- |
 | `wk version` | 显示 CLI 版本 |
-| `wk prime` | 统计所有任务，最多展示五张未完成且状态明确的卡 |
-| `wk task list` | 所有任务摘要，含已完成和状态不明的卡 |
+| `wk prime` | 定位当前工作对象，统计主任务，最多展示五张未完成且状态明确的卡 |
+| `wk task list` | 所有主任务摘要，含已完成和状态不明的卡 |
 | `wk inspect` | 查看合并后的工作流入口、Skill 路径、已声明仓库及检查 |
 | `wk init` | 在已有目录创建最小配置，已有文件时停止 |
 | `wk task new first-review` | 创建新的任务目录和计划中任务卡，遇到同名目录停止 |
 | `wk check run tools` | 在工作区根运行一个已声明的外部检查 |
 
-除 `check run` 外，均可在命令末尾加 `--json`。新任务 ID 由小写英文字母、数字、连字符、下划线组成，首位为字母或数字，最多 80 个字符。避开操作系统保留名称。
+除 `check run` 外，均可在命令末尾加 `--json`。新建任务的每段 ID 由小写英文字母、数字、连字符、下划线组成，首位为字母或数字，最多 80 个字符。避开操作系统保留名称。
+
+## 任务定位和子任务
+
+```text
+task/
+  survey/
+    TASK.md
+    local/
+    subtask/
+      sources/
+        TASK.md
+        local/
+      outline/
+        TASK.md
+        local/
+```
+
+一张卡对应一个 Task，目录决定父子关系。配置了 `tasksDir` 时用它替换上图的 `task`。主任务 ID 是 `survey`，子任务完整 ID 是 `survey/sources`。输入完整 ID 即可从任意目录指向同一张卡。单段 ID 始终指主任务。不同父任务下可以重用子任务名。以下命令可在空目录试用。
+
+```sh
+wk init
+wk task new survey
+wk task new survey/sources --kind research
+wk task new survey/outline
+wk task list --parent survey
+wk task list --parent survey --kind research
+wk task prime survey/sources --json
+wk task update survey/sources --status active --owner "资料编辑" --next "核对原稿" --add-fields --dry-run
+```
+
+确认预览后去掉 `--dry-run` 并带上 `--if-match REV`。进入 `task/survey/subtask/sources/local` 后，执行 `wk prime` 检查当前对象，再用 `wk task prime --handoff` 交接。父任务可通过 `wk task prime survey` 单独读取。每张卡独立维护状态、负责人、下一步和正文中的验收结论。父子关系不改变授权、写入范围或其他卡的状态。
+
+- `wk prime` 保留工作区摘要，另列当前对象、任务卡、版本、父卡、资料目录以及从根到当前目录的普通 `AGENTS.md` 文件。配置、工作流、指南和 Skill 选择表只给入口。用 `wk task prime ID` 查看到目标卡目录的规则入口、当前段落和已有 `NEXT.md`。其他材料可在本轮工作中用 Markdown 链接指明，工具不自动加载。
+- 根目录和任务目录外没有当前任务。遇到 `subtask/` 容器、缺卡、排除的目录、第二层子任务或资料目录中意外的 `TASK.md`，定位失败并给出原因。此时省略 ID 的读写会失败，不会回退到上一级。需要操作已知任务时核对根目录并指定完整 ID。
+- 保持原有工作区发现规则。没有配置时可以在根目录直接操作，或同时传入 `--root` 和完整 ID。需要跨目录自动定位时在工作区根执行一次 `wk init`。显式 `wk prime --root DIR` 只查看该根。嵌套 Git 仓内可用 `wk task prime survey/sources --root DIR` 选择外层任务。
+- `task list --parent ID` 仅扫描指定主任务的直属子卡。父卡必须是普通文件，暂无子任务时返回空列表。父、子目录名分别应用排除规则。子任务沿用工作区模板，模板中的 ID 替换为完整 ID。没有额外的登记文件。
 
 ## 恢复与交接
 
 - `wk workflow [task|skill|review]` 读取工具内置方法和当前仓入口。`wk inspect` 标明版本、根目录、配置文件、指南及选择表。
-- `wk task list --query 关键词 --status review` 对 ID 和标题摘要做不区分大小写的子串匹配，筛选条件可单独使用。计数仍覆盖全部卡片。
+- `wk task list --query 关键词 --status review` 对 ID 和标题摘要做不区分大小写的子串匹配，筛选条件可单独使用。计数仍覆盖本次列表范围内的全部卡片。
 - `wk task new ID` 同时创建 `local/`。`wk task show ID` 输出 UTF-8 原文。`wk task prime ID` 输出路径、版本摘要、卡头和唯一的 `## 本轮工作` 或 `## Current work` 段，各段最多 1600 字符。列出至多 12 个章节标题、12 个显式任务链接和已有 NEXT.md 入口，不自动读取链接目标或历史正文作为当前决定。单卡显式读取上限 16 MiB。
 - `wk task prime ID --handoff` 在同一摘要后附交接核对项。标出当前输入和排除的候选、复现条件、证据、未验范围与接收决定，避免推断授权。跨机器使用时另给可访问的取件引用。
 - 当前目录位于已配置仓的任务目录内时，show、prime 和 update 可以省略 ID。不会根据时间、分支或其他会话自动选择。
@@ -51,6 +87,8 @@
 
 摘要位于文件开头，支持 UTF-8、BOM 和 CRLF。只取二级及更深标题或代码围栏前的内容。建议把目标、历史和证据放在二级标题下。标题和下一步在摘要中各最多展示 100 个字符。正文保留原样。摘要区应小于 64 KiB。
 
+- 可选的 `- Kind: research` 和 `- Owner: 编辑`（或 `- 负责人：编辑`）使用单行文本，也支持双列表格。取去掉首尾空白的原值。空字段或重复字段不输出该项，更新其他字段时保留其原文。Kind 无内置枚举、默认值或流程含义。
+- `task new ID --kind 值` 可设置或覆盖模板类型，`task list --kind 值` 按大小写精确匹配，可与其他筛选组合。`task update ID --kind 值 --owner 名称` 可单独或同时修改，传空字符串清空。缺字段和条件更新规则同下一步，重复字段需人工消歧。
 - 状态字段支持 `- Status: active`、`- 当前状态：进行中` 或 Markdown 双列表格 `| 当前状态 | 进行中 |`。下一步对应 `Next` 或 `下一步`。
 - 只保留一个当前状态，值独占字段。缺失、重复或未映射的值计为 `unknown`，不依据文件时间、提交、归档或任意正文判断进度。
 - 同一状态按任务目录名排序。读取直属非隐藏任务目录内的普通 `TASK.md` 文件，跳过链接卡片、链接任务目录和嵌套的过程文件。默认目录不存在时返回空列表。显式指定的任务目录不存在时另附警告。单卡读取或编码错误会报告路径并计入 `unknown`，其他卡照常返回。整个目录无法读取时命令失败。

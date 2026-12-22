@@ -2,7 +2,7 @@ package workspace
 
 import "fmt"
 
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 const Startup = "按本仓规则工作。续做用 wk task prime <id>，查历史用 wk task list，专业入口见 wk inspect 和 wk skill list。建卡、交接和评审前按需读 wk workflow。"
 
@@ -14,6 +14,8 @@ var topics = map[string]string{
 4. 结束时更新原卡，给出证据和下一步。按需查看 wk workflow task、skill 或 review。
 公共方法不扩大授权。遇到本仓限制或权限冲突时遵守更严格的边界。`,
 	"task": `用 wk task list --query 关键词 找到任务。新任务用 wk task new <id>，材料留在任务的 local/。
+直属子任务用 wk task new <父ID>/<子ID> 创建，wk task list --parent <父ID> 查询。状态、负责人、验收及授权分别核对。
+在任务目录用 wk prime 核对当前 ID、卡片和规则入口。定位不明时先确认工作区和完整 ID。Kind 由本仓定义。
 用 wk task prime <id> 恢复，按需用 wk task show <id> 核对原文。确认输入版本、保留范围和实际检出。
 当前状态只保留一处。planned 计划中，active 进行中，blocked 受阻，review 待评审，done 已完成。unknown 需读原卡。
 用 wk task update <id> --status active --next "下一步" --if-match <revision> 更新。并发变化时重读。旧卡先用 --dry-run 预览。

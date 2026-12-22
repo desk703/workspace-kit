@@ -87,33 +87,43 @@ func TestLegacyUpdate(t *testing.T) {
 }
 
 func TestConcurrentTaskUpdates(t *testing.T) {
-	dir := t.TempDir()
-	w := openTemp(t, dir)
-	if _, err := w.NewTask("a"); err != nil {
-		t.Fatal(err)
-	}
-	d, err := w.Detail("a", false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var wg sync.WaitGroup
-	successes := make(chan bool, 8)
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			status := "blocked"
-			if _, err := w.Update("a", Change{Status: &status, IfMatch: d.Revision}); err == nil {
-				successes <- true
+	for _, id := range []string{"a", "a/c"} {
+		t.Run(id, func(t *testing.T) {
+			dir := t.TempDir()
+			w := openTemp(t, dir)
+			if _, err := w.NewTask("a"); err != nil {
+				t.Fatal(err)
 			}
-		}()
-	}
-	wg.Wait()
-	if len(successes) != 1 {
-		t.Fatal(len(successes))
-	}
-	if _, err := os.Stat(filepath.Join(dir, "task", "a", ".wk-update.lock")); !os.IsNotExist(err) {
-		t.Fatal("lock left behind")
+			if id != "a" {
+				if _, err := w.NewTask(id); err != nil {
+					t.Fatal(err)
+				}
+				put(t, dir, "task/a/.wk-update.lock", "parent writer")
+			}
+			d, err := w.Detail(id, false, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wg sync.WaitGroup
+			successes := make(chan bool, 8)
+			for i := 0; i < 8; i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					status := "blocked"
+					if _, err := w.Update(id, Change{Status: &status, IfMatch: d.Revision}); err == nil {
+						successes <- true
+					}
+				}()
+			}
+			wg.Wait()
+			if len(successes) != 1 {
+				t.Fatal(len(successes))
+			}
+			if _, err := os.Stat(filepath.Join(dir, filepath.Dir(d.Task.Path), ".wk-update.lock")); !os.IsNotExist(err) {
+				t.Fatal("lock left behind")
+			}
+		})
 	}
 }
 
