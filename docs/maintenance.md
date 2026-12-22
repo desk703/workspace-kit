@@ -42,4 +42,4 @@ Go 核心保持标准库依赖，便于构建独立文件。工作流通过 JSON
 
 拿到全部六份包时，在 macOS 或 Linux 的包目录运行 `shasum -a 256 -c SHA256SUMS`。只有单个包时，在 macOS 或 Linux 中运行 `shasum -a 256 wk-darwin-arm64.tar.gz`，或在 Windows PowerShell 中运行 `Get-FileHash .\wk-windows-amd64.zip -Algorithm SHA256`。请按实际文件名替换示例，并与同批清单对应行核对。解压所选平台文件后运行 `wk version`。归档文件的校验和只针对同一批构建。
 
-当前分发范围为源码和本地构建包。构建包没有做平台发行签名或公证。公开发行、组织权限调整与开源许可单独决定。
+本仓公开源码，当前版本从 `main` 构建。打包脚本仅生成本地文件，不执行平台发行签名、公证或上传。仓库尚未指定开源许可证。

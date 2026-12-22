@@ -1,14 +1,14 @@
 # Workspace Kit
 
-Desk 703 维护的跨平台命令行工具。人和 AI Agent 可以在同一个目录启动工作，通过 `wk prime` 了解有哪些任务正在进行、被什么阻塞、下一步做什么。图形客户端可读取同一份 JSON 结果。
+**让人和 AI Agent 从同一份任务记录接着工作。** Workspace Kit 是 [Desk 703](https://github.com/desk703) 维护的跨平台命令行工具。换一个会话，进入项目目录运行 `wk prime`，就能看到哪些任务还在进行、卡在哪里、下一步由谁做什么。图形客户端可读取同一份 JSON 结果。
 
 适用于普通文件夹和 Git 仓库。任务保留为本地 Markdown 文件，配置可选。任务和指南查询可离线运行。仅仓库现场查询需要 Git，外部检查沿用项目自己的环境。
 
-[配置与命令](docs/usage.md) · [客户端接入](docs/client.md) · [团队示例](examples/team) · [Desk 703 维护与版本](docs/maintenance.md)
+[配置与命令](docs/usage.md) · [客户端接入](docs/client.md) · [团队示例](examples/team) · [升级说明](docs/changes.md) · [维护指南](docs/maintenance.md)
 
 ## 先试一次
 
-从本仓克隆构建需要 Go 1.25 或更高版本。已下载可执行文件时跳过构建步骤。
+使用 Go 1.25 或更高版本。以下命令从 `main` 构建，示例使用仓库自带的虚构任务。
 
 ```sh
 git clone https://github.com/desk703/workspace-kit.git
@@ -32,7 +32,13 @@ Windows PowerShell 在仓库根目录运行
 .\bin\wk.exe task list --root examples/team --json
 ```
 
-示例中有一项等确认、一项已交付。`prime` 输出状态统计及待办摘要，`task list` 展开全部任务。`inspect` 列出指南、仓库路径、自定义 Skill 入口和检查命令。
+示例中有一项等确认、一项已交付。你会在 `prime` 的摘要里看到这条待办。
+
+```text
+[review] "work/first-review/TASK.md"  确认第一期选题  → 编辑确认选题范围
+```
+
+这行来自[选题任务卡](examples/team/work/first-review/TASK.md)。团队把「等确认」映射成了 `review`。用 `task list` 查看全部主任务，用 `inspect` 找到指南、仓库路径、自定义 Skill 入口和检查命令。
 
 ## 让一个项目使用 wk
 
