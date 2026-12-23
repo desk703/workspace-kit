@@ -1,14 +1,16 @@
 # Workspace Kit
 
-**让人和 AI Agent 从同一份任务记录接着工作。** Workspace Kit 是 [Desk 703](https://github.com/desk703) 维护的跨平台命令行工具。换一个会话，进入项目目录运行 `wk prime`，就能看到哪些任务还在进行、卡在哪里、下一步由谁做什么。图形客户端可读取同一份 JSON 结果。
+**English** · [简体中文](README.zh-CN.md)
 
-适用于普通文件夹和 Git 仓库。任务保留为本地 Markdown 文件，配置可选。任务和指南查询可离线运行。仅仓库现场查询需要 Git，外部检查沿用项目自己的环境。
+**Pick up a task where the last session left off.** Workspace Kit is a cross-platform CLI from [Desk 703](https://github.com/desk703). People and AI agents share the same local Markdown task files. Run `wk prime` to see what's in progress, what's blocked, and what to do next.
 
-[配置与命令](docs/usage.md) · [客户端接入](docs/client.md) · [团队示例](examples/team) · [升级说明](docs/changes.md) · [维护指南](docs/maintenance.md)
+It works offline in a regular folder or a Git repository. You can start without a configuration file. Desktop apps and other tools can read the same records with `--json`.
 
-## 先试一次
+[Commands and configuration](docs/usage.md) · [Client integration](docs/client.md) · [Example workspace](examples/team-en) · [Upgrade notes](docs/changes.md) · [Maintenance](docs/maintenance.md)
 
-使用 Go 1.25 或更高版本。以下命令从 `main` 构建，示例使用仓库自带的虚构任务。
+## Quick start
+
+Build from `main` with Go 1.25 or later. The following commands use the fictional editorial team included in this repository.
 
 ```sh
 git clone https://github.com/desk703/workspace-kit.git
@@ -16,43 +18,45 @@ cd workspace-kit
 go build -o bin/ ./cmd/wk
 ```
 
-macOS 或 Linux 在仓库根目录运行
+On macOS or Linux, run these commands from the repository root.
 
 ```sh
-./bin/wk prime --root examples/team
-./bin/wk inspect --root examples/team
-./bin/wk task list --root examples/team --json
+./bin/wk prime --root examples/team-en
+./bin/wk inspect --root examples/team-en
+./bin/wk task list --root examples/team-en --json
 ```
 
-Windows PowerShell 在仓库根目录运行
+On Windows, use PowerShell.
 
 ```powershell
-.\bin\wk.exe prime --root examples/team
-.\bin\wk.exe inspect --root examples/team
-.\bin\wk.exe task list --root examples/team --json
+.\bin\wk.exe prime --root examples/team-en
+.\bin\wk.exe inspect --root examples/team-en
+.\bin\wk.exe task list --root examples/team-en --json
 ```
 
-示例中有一项等确认、一项已交付。你会在 `prime` 的摘要里看到这条待办。
+One task is done and another needs review. Look for this line in the `prime` summary.
 
 ```text
-[review] "work/first-review/TASK.md"  确认第一期选题  → 编辑确认选题范围
+[review] "work/first-review/TASK.md"  Choose topics for the first issue  → Editor to approve the shortlist
 ```
 
-这行来自[选题任务卡](examples/team/work/first-review/TASK.md)。团队把「等确认」映射成了 `review`。用 `task list` 查看全部主任务，用 `inspect` 找到指南、仓库路径、自定义 Skill 入口和检查命令。
+Open the [task card](examples/team-en/work/first-review/TASK.md) to see where that line came from. The team maps its own status, `awaiting approval`, to `review`. Use `task list` to see all top-level tasks and `inspect` to find the guide, repository paths, skills, and available checks.
 
-## 让一个项目使用 wk
+The [Chinese example](examples/team) uses the same task IDs. Switching documentation languages leaves your task files unchanged. Some built-in instructions and handoff prompts in the CLI are in Chinese.
 
-1. 选定同一版本的 `wk`，放到 PATH 或在本项目明确指定可执行文件的位置。可以按上面的步骤在本机编译，或使用维护者[本地打包并校验](docs/maintenance.md)的对应平台版本。
-2. 在目标目录运行 `wk prime`。默认读取 `task/<id>/TASK.md`。要换目录、沿用本地状态名或声明检查命令，参考 [workspace-kit.json](examples/team/workspace-kit.json)。
-3. 在项目的 `AGENTS.md` 加一段简短约定。启动时 Agent 通过该指令发现 wk。
+## Use wk in a project
 
-> 从本仓运行 `wk prime`，按需查看 `wk workflow` 的公共方法。遵守本仓专业规则与操作限制。工具不可用时直接读任务卡与本仓指南。
+1. Put the same version of `wk` on each machine's `PATH`, or tell the project where to find it. Build it above or use a [locally built and verified package](docs/maintenance.md) for your platform.
+2. Run `wk prime` in the project directory. By default, it reads `task/<id>/TASK.md`. See the sample [workspace-kit.json](examples/team-en/workspace-kit.json) to change the directory or map your own status names.
+3. Give your agent a starting point in the project's `AGENTS.md`. For example, add the following paragraph.
 
-同一个工具可以用于多个互相独立的工作区。每个项目只维护自己的配置和工作方法。公共工具的修复与升级统一回到本仓。
+> Run `wk prime` in this repository before resuming work. Read `wk workflow` when you need the shared instructions. Follow this project's rules and permission limits. If wk is unavailable, open the relevant task card and project guide directly.
 
-## 复用现有目录
+One executable can serve several independent workspaces. Each project owns its configuration, templates, and working practices.
 
-已有模板和直属仓清单时，在根目录的 `workspace-kit.json` 或共用工作流文件中指定路径。按需保留字段。
+## Keep your existing layout
+
+If you already have a task template or repository manifest, point to it in `workspace-kit.json` or a shared [workflow file](examples/team-en/workflow/team.json). Omit any fields you don't need.
 
 ```json
 {
@@ -63,32 +67,32 @@ Windows PowerShell 在仓库根目录运行
 }
 ```
 
-先用 `wk inspect` 核对模板、仓库和排除规则，再用 `wk task list` 看待核对的旧卡。两条命令都只读。之后 `wk task new first-review` 会沿用模板，初始状态为计划中。[示例](examples/team/workflow/team.json) 演示了在共享配置中一次声明这些字段的做法。
+Check the paths and exclusions with `wk inspect`, then run `wk task list` to find older cards that need attention. Both commands are read-only. When you're ready, `wk task new first-review` creates a card from your template with status `planned`.
 
-## 主任务和子任务
+## Tasks and subtasks
 
-根目录的摘要仍然只统计主任务。示例中的 `first-review` 有两项可独立交接的工作。运行下面的只读命令，查看各自的状态和下一步。
+The workspace summary counts top-level tasks. The example's `first-review` task has two subtasks that can be handed off separately. List both, then read the handoff for the person checking sources.
 
 ```sh
-./bin/wk task list --root examples/team --parent first-review
-./bin/wk task prime first-review/sources --root examples/team --handoff
+./bin/wk task list --root examples/team-en --parent first-review
+./bin/wk task prime first-review/sources --root examples/team-en --handoff
 ```
 
-从已配置工作区的子任务或资料目录启动，先用 `wk prime` 核对当前 ID、任务卡、父任务和规则入口。定位成功后可用 `wk task prime` 查看本轮工作。新建子任务用 `wk task new 父ID/子ID --kind research`。类型由工作区自行定义。详见[定位和写入规则](docs/usage.md#任务定位和子任务)。
+Inside a configured subtask directory, run `wk prime` to confirm the current ID, parent, and rules. Then run `wk task prime --handoff`. To add a research subtask to an existing task named `survey`, use `wk task new survey/sources --kind research`. Each project defines its own kinds.
 
-使用子任务前先把会省略任务 ID 的写入端升级到 1.1。旧版在子目录可能把父任务当作当前任务。
+**Upgrade clients that write task files to 1.1 or later before using subtasks.** Older versions can select the parent by mistake. See [task resolution and subtasks](docs/usage.md#task-resolution-and-subtasks).
 
-## 日常操作
+## Everyday commands
 
 ```sh
 wk workflow task
 wk task list --status review
 wk task prime first-review --handoff
-wk task update first-review --status active --next "复核交付件" --dry-run
+wk task update first-review --status active --next "Review the shortlist" --dry-run
 wk skill list
 wk repo status
 ```
 
-在已配置的工作区或其子目录执行，试用可给每条命令加 `--root examples/team`。先核对输出的根路径。确认更新时去掉 `--dry-run`，用 `--if-match` 传入刚读取的 revision。业务内容直接维护原卡。交接只输出摘要，不复制材料或创建会话。
+With `wk` on your `PATH`, run these commands in a configured workspace or append `--root examples/team-en` from this repository. Check the reported root first. To save an update, remove `--dry-run` and pass the card's latest revision with `--if-match`. Edit the body in Markdown. A handoff prints a summary and leaves files and sessions in place.
 
-`wk workflow`、`wk workflow task`、`wk workflow skill` 和 `wk workflow review` 随二进制交付。采用方共用同一可执行文件时，替换它即可更新通用方法。每台机器独立选版本，建议保留上一版以便回退。升级不会改动用户配置、业务模板、旧卡或专业限制。原有 v0.2 配置可直接使用。
+The executable includes `wk workflow` and its `task`, `skill`, and `review` topics. Replacing the executable updates these instructions without changing project files, templates, or local rules. Existing v0.2 configurations still work. Keep the previous executable if you need to roll back.

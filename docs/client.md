@@ -1,6 +1,8 @@
-# 客户端接入 · JSON v1
+# Client integration · JSON v1
 
-CLI 是 Agent 和图形客户端的公共接口。客户端选定工具版本，直接启动进程并逐项传入参数。指定当前工作区根，保留带空格或非 ASCII 字符的路径。
+**English** · [简体中文](client.zh-CN.md) · [Home](../README.md)
+
+Agents and desktop apps use the same CLI. Choose a version of `wk`, launch the executable directly, and pass each argument separately. Include the workspace root and preserve spaces and non-ASCII characters in paths.
 
 ```sh
 wk version --json
@@ -9,11 +11,11 @@ wk task list --root "Example Studio" --json
 wk inspect --root "Example Studio" --json
 ```
 
-成功时退出码为 0，标准输出是一个 UTF-8 JSON 对象。工作区读取、写入或外部命令失败返回 1，参数错误返回 2。失败诊断写标准错误。只在成功时解码 JSON。检查命令直接转发子进程输出，不提供 JSON 模式。
+A successful JSON command exits with code 0 and writes one UTF-8 JSON object to stdout. Invalid arguments return 2. Workspace errors normally return 1. Read diagnostics from stderr. A failed `skill check` can also return a structured report. The separate `check run` command forwards the child process's output and exit status and has no JSON mode.
 
-## 任务数据
+## Task data
 
-在仓库根运行 `wk prime --root examples/team --json` 可得到以下数据，字段顺序可变。
+Run `wk prime --root examples/team-en --json` from the repository root. Here is an excerpt. Field order may vary.
 
 ```json
 {
@@ -26,33 +28,39 @@ wk inspect --root "Example Studio" --json
     {
       "id": "first-review",
       "path": "work/first-review/TASK.md",
-      "title": "确认第一期选题",
+      "title": "Choose topics for the first issue",
       "status": "review",
-      "next": "编辑确认选题范围"
+      "next": "Editor to approve the shortlist"
     }
   ]
 }
 ```
 
-- `counts` 覆盖当前扫描范围的全部卡片。`prime` 最多展示五条可跟进项，`task list` 包含全部摘要。空数组可能表示所有任务都已完成或需核对。
-- 0.2 起，成功查询也可能附带 `warnings` 字符串数组。单卡错误保留卡片路径并计入 `unknown`，显式配置的目录缺失时提示检查路径。客户端应显示警告并保留其余结果。
-- 按需字段包括 `guide` 和 `next`。完成或无法判断状态时省略下一步。状态定义见[配置与命令](usage.md)。
-- `inspect` 返回 `workspace`、`tasksDir`、可选的 `workflow`、`guide`、`taskTemplate`、`repositoryManifest` 和 `exclude`，`skills` 路径数组、`repositories` 和 `checks` 映射。检查只代表可选操作，不应自动执行。
-- `version` 返回 `version` 字符串。`init` 和 `task new` 分别返回 `path` 和 `task`。所有 JSON 响应都带 `schemaVersion`，与 CLI 版本分别演进。忽略新增字段，遇到不支持的协议版本时保留原视图并提示。
+- `counts` covers every card in the current scope. `prime` shows up to five tasks that need attention. `task list` returns all summaries by default. An empty `tasks` array in `prime` can mean that every task is done or has an unknown status.
+- Since 0.2, successful responses can include a `warnings` array of strings. An unreadable card keeps its path and counts as `unknown`. A missing explicitly configured task directory also generates a warning. Show warnings alongside the remaining results.
+- `guide` and `next` are optional. Summaries omit the next step for completed tasks and tasks with unknown status. See [task cards](usage.md#task-cards).
+- `inspect` returns `workspace`, `tasksDir`, a `skills` array of paths, and maps for `repositories` and `checks`. Optional fields include `workflow`, `guide`, `taskTemplate`, `repositoryManifest`, and `exclude`. Wait for an explicit request before running any check.
+- `version` returns a version string. `init` returns `path` and `task new` returns `task`. The protocol's `schemaVersion` evolves independently of the CLI version. Ignore unrecognized fields. If the schema version is unsupported, keep the previous view and notify the user.
 
-## 1.0 新增字段与命令
+## Commands and fields added in 1.0
 
-查询仍使用 schemaVersion 1。prime、task list 和 inspect 增加 root 和 version。prime 增加 startup，inspect 标明 config、skillsDir、routes。workflow 返回 topic、instructions 与本仓入口。筛选只影响 tasks，不改变 counts。
+The schema version remains 1. The `prime`, `task list`, and `inspect` responses include `root` and `version`. The `prime` response adds `startup`. The `inspect` response identifies `config`, `skillsDir`, and `routes`. The `workflow` response provides `topic`, `instructions`, and project entry points. Filters affect `tasks` while leaving `counts` unchanged.
 
-task prime、show 和 update 均返回 root、task、local 与 revision（原始字节的 SHA-256）。prime 按需返回 header、current、related、sections、resume、handoff 和 warnings。show 返回 body。update 提交时返回新 revision，预览时返回原 revision 与候选 body。提交传 --if-match 防止覆盖旧快照。
+The `task prime`, `task show`, and `task update` commands return `root`, `task`, `local`, and `revision`. The revision is the SHA-256 digest of the card's raw bytes.
 
-skill list 和 check 提供 skills、routes 和 issues，校验存在问题时返回报告并以 1 退出。skill new 和 show 提供 skill 对象。repo list 和 status 提供 repositories 数组，包含 declared、path、mapped 及可选的现场字段。repo path 提供 path 与 repository。check run 透传程序的标准输出、错误与正常退出码，不支持 --json。
+- `task prime` can include `header`, `current`, `related`, `sections`, `resume`, `handoff`, and `warnings`.
+- `task show` includes `body`.
+- `task update --dry-run` returns the original revision and the proposed body. To save, pass the original revision with `--if-match`. A successful write returns the new revision.
 
-## 1.1 任务定位与子任务
+The `skill list` and `skill check` commands provide `skills`, `routes`, and `issues`. A validation failure returns a report and exits with code 1. The `skill new` and `skill show` commands provide a `skill` object.
 
-保持 `schemaVersion: 1`。默认 `prime` 和 `task list` 的 `tasks` 与 `counts` 仍只覆盖主任务。用 `task list --parent first-review` 取直属子任务，响应额外带 `parentId`，计数仅覆盖这个父任务下的子卡。`tasksDir` 仍为工作区配置的目录。筛选不改变计数。
+Both `repo list` and `repo status` return a `repositories` array with `declared`, `path`, `mapped`, and any available local status fields. The `repo path` command provides `path` and `repository`.
 
-任务对象可附带字符串 `parentId`、`kind`、`owner`。子任务的 `id` 是完整查找键。在示例工作区的 `work/first-review/subtask/sources` 目录运行 `wk prime --json`，返回的 `context` 包含以下字段（节选）。
+## Task resolution and subtasks in 1.1
+
+The protocol still uses `schemaVersion: 1`. By default, `prime` and `task list` count and return only top-level tasks. Use `task list --parent first-review` to select the direct subtasks of one parent. The response includes `parentId`. Counts cover that parent's subtasks before filtering. The `tasksDir` field still names the workspace's task directory.
+
+A task can include `parentId`, `kind`, and `owner` strings. A subtask's `id` is its full lookup key. Run `wk prime --json` inside `examples/team-en/work/first-review/subtask/sources` to get a response with the following `context` fields.
 
 ```json
 {
@@ -65,26 +73,31 @@ skill list 和 check 提供 skills、routes 和 issues，校验存在问题时�
     "id": "first-review/sources",
     "parentId": "first-review",
     "path": "work/first-review/subtask/sources/TASK.md",
-    "title": "核对选题来源",
+    "title": "Check the sources",
     "kind": "research",
-    "owner": "资料编辑",
+    "owner": "Research editor",
     "status": "active",
-    "next": "补齐第二项的出处"
+    "next": "Find the original link for the second topic"
   },
   "parentPath": "work/first-review/TASK.md",
   "local": "work/first-review/subtask/sources/local"
 }
 ```
 
-- `resolved` 同时带原卡 `revision`。当前任务独立于前五条摘要，即使已完成也可定位。`none` 表示没有当前任务，`unresolved` 附带 `reason` 表示无法安全定位。后两者都没有 `task`，不要从摘要列表猜测目标。
-- `config` 为配置文件名或 `defaults`。`rules` 按从根到当前目录的顺序列出，`routes` 为 Skill 选择表。单卡 `task prime` 在响应顶层提供同类入口，规则以目标卡目录为准。可选的 `resume` 指向同目录 NEXT.md，`local` 是约定的资料路径，手工建卡时可能尚不存在。
-- 按 `root` 和 `task.path` 区分对象，用完整 `task.id` 作为命令参数，勿用 ID 拼文件路径或只传末段。子卡详情另附 `parentPath`。提交时同时传工作区、完整 ID 和该卡的 revision。内容相同的两张卡可能具有相同 revision。
-- 原有主任务和配置无需迁移。旧版不能解析复合 ID，且可能从子任务目录推断出父任务。启用子任务前升级写入端到 1.1 或更高版本。旧版 `prime` 缺少 `context` 时按无法定位处理。
+| `context.state` | Client behavior |
+| --- | --- |
+| `resolved` | Use the supplied `task` and `revision`. The current task can be complete or absent from the five-item summary. |
+| `none` | No task is selected. Ask for a task ID before editing. |
+| `unresolved` | Show `reason`. The CLI could not safely identify a task. |
 
-## 客户端
+The last two states omit `task`. Never guess the target from the summary. Treat a missing `context` from an older CLI as unresolved.
 
-以工作区根和卡片相对路径匹配当前会话。目录名是当前检出中的查找键，不能代替客户端的稳定会话 ID。工作进度取自任务卡。置顶、归档、会话恢复、Worktree 修复和本机授权继续由客户端管理。完成任务不触发目录搬移。
+- `config` is the filename or `defaults`. The `rules` list runs from the root to the current directory. The `routes` list points to skill selection guides. For `task prime`, these fields are at the top level and rules follow the selected card's directory. Optional `resume` points to a sibling `NEXT.md`. The `local` path may be absent on disk for a manually created task.
+- Identify a card by `root` and `task.path`. Pass the full `task.id` to the CLI and use the path it returns. Subtask details include `parentPath`. Send the root, full ID, and revision together for updates. Two cards with identical contents can have the same revision.
+- Existing top-level tasks and configurations need no migration. Upgrade writers to 1.1 or later before using subtasks. Earlier clients cannot parse compound IDs and can select the parent by mistake.
 
-切换工作区后丢弃上个根的迟到响应。执行失败时保留上次成功数据并标注过期，避免把读取故障显示成任务清空。客户端应保留直接打开原文件的能力。
+## Desktop clients
 
-此文定义调用方式。客户端实际集成和体验验收由各自项目完成。
+Match sessions by workspace root and relative card path. Keep a separate, stable session ID because directory names can change between checkouts. Read progress from the card. The client manages pinning, archiving, session restoration, worktree repair, and local permissions. Completing a task leaves its directory in place.
+
+Discard late responses after switching workspaces. On failure, mark the previous result as stale and let the user open the original file. Each client project is responsible for its integration and user experience tests.

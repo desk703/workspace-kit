@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "repos": [
+    {"id": "example/editor", "path": "repos/editor"}
+  ]
+}

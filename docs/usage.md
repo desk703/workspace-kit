@@ -1,20 +1,24 @@
-# 配置与命令
+# Commands and configuration
 
-显式 `--root DIR` 只使用指定目录。否则从当前位置向上查找最近的 `workspace-kit.json`，到 Git 仓库或 worktree 的 `.git` 边界为止。未匹配时沿用当前目录，坏配置直接报错。`init` 只初始化显式目录或当前目录。进入嵌套业务仓后，操作外部工作区请同时传目录和任务 ID。启动、配置、任务和 Skill 查询不会执行已声明的检查。
+**English** · [简体中文](usage.zh-CN.md) · [Home](../README.md)
 
-| 命令 | 行为 |
+Use `--root DIR` to select a workspace explicitly. Otherwise, wk searches upward for the nearest `workspace-kit.json` and stops at a Git repository or worktree boundary (`.git`). If it finds no configuration, it uses the current directory. Invalid configuration produces an error. The `init` command always uses the specified directory or the current one.
+
+From a nested repository, pass both the outer workspace root and the full task ID when working on an outer task. Reading configuration, tasks, or skills does not run external checks.
+
+| Command | What it does |
 | --- | --- |
-| `wk version` | 显示 CLI 版本 |
-| `wk prime` | 定位当前工作对象，统计主任务，最多展示五张未完成且状态明确的卡 |
-| `wk task list` | 所有主任务摘要，含已完成和状态不明的卡 |
-| `wk inspect` | 查看合并后的工作流入口、Skill 路径、已声明仓库及检查 |
-| `wk init` | 在已有目录创建最小配置，已有文件时停止 |
-| `wk task new first-review` | 创建新的任务目录和计划中任务卡，遇到同名目录停止 |
-| `wk check run tools` | 在工作区根运行一个已声明的外部检查 |
+| `wk version` | Print the CLI version. |
+| `wk prime` | Identify the current task, count top-level tasks, and show up to five unfinished tasks with known status. |
+| `wk task list` | List all top-level summaries, including completed tasks and tasks with unknown status. |
+| `wk inspect` | Show the merged configuration, skill paths, declared repositories, and checks. |
+| `wk init` | Create a minimal configuration in an existing directory. Stop if the file already exists. |
+| `wk task new first-review` | Create a task directory and a planned task card. Stop if the directory already exists. |
+| `wk check run tools` | Run a declared external check at the workspace root. |
 
-除 `check run` 外，均可在命令末尾加 `--json`。新建任务的每段 ID 由小写英文字母、数字、连字符、下划线组成，首位为字母或数字，最多 80 个字符。避开操作系统保留名称。
+Append `--json` to any of these commands except `check run`. Each part of a new task ID must start with a lowercase ASCII letter or digit. Use up to 80 lowercase ASCII letters, digits, hyphens, or underscores per part. Avoid names reserved by the operating system.
 
-## 任务定位和子任务
+## Task resolution and subtasks
 
 ```text
 task/
@@ -30,7 +34,9 @@ task/
         local/
 ```
 
-一张卡对应一个 Task，目录决定父子关系。配置了 `tasksDir` 时用它替换上图的 `task`。主任务 ID 是 `survey`，子任务完整 ID 是 `survey/sources`。输入完整 ID 即可从任意目录指向同一张卡。单段 ID 始终指主任务。不同父任务下可以重用子任务名。以下命令可在空目录试用。
+Each task has one card. The directory layout defines the parent and child relationship. If you set `tasksDir`, it replaces `task` in this layout. The top-level ID is `survey` and the full subtask ID is `survey/sources`. A single ID segment always selects a top-level task. Different parents can reuse the same subtask name.
+
+Try the following in an empty directory with `wk` on your `PATH`.
 
 ```sh
 wk init
@@ -40,72 +46,74 @@ wk task new survey/outline
 wk task list --parent survey
 wk task list --parent survey --kind research
 wk task prime survey/sources --json
-wk task update survey/sources --status active --owner "资料编辑" --next "核对原稿" --add-fields --dry-run
+wk task update survey/sources --status active --owner "Research editor" --next "Check the original" --add-fields --dry-run
 ```
 
-确认预览后去掉 `--dry-run` 并带上 `--if-match REV`。进入 `task/survey/subtask/sources/local` 后，执行 `wk prime` 检查当前对象，再用 `wk task prime --handoff` 交接。父任务可通过 `wk task prime survey` 单独读取。每张卡独立维护状态、负责人、下一步和正文中的验收结论。父子关系不改变授权、写入范围或其他卡的状态。
+To save the preview, remove `--dry-run` and pass the revision you read with `--if-match REV`. In `task/survey/subtask/sources/local`, run `wk prime` to check the current task, then `wk task prime --handoff`. Read the parent with `wk task prime survey`. Each card has its own status, owner, next step, and acceptance notes. Creating a subtask leaves permissions, write access, and other cards unchanged.
 
-- `wk prime` 保留工作区摘要，另列当前对象、任务卡、版本、父卡、资料目录以及从根到当前目录的普通 `AGENTS.md` 文件。配置、工作流、指南和 Skill 选择表只给入口。用 `wk task prime ID` 查看到目标卡目录的规则入口、当前段落和已有 `NEXT.md`。其他材料可在本轮工作中用 Markdown 链接指明，工具不自动加载。
-- 根目录和任务目录外没有当前任务。遇到 `subtask/` 容器、缺卡、排除的目录、第二层子任务或资料目录中意外的 `TASK.md`，定位失败并给出原因。此时省略 ID 的读写会失败，不会回退到上一级。需要操作已知任务时核对根目录并指定完整 ID。
-- 保持原有工作区发现规则。没有配置时可以在根目录直接操作，或同时传入 `--root` 和完整 ID。需要跨目录自动定位时在工作区根执行一次 `wk init`。显式 `wk prime --root DIR` 只查看该根。嵌套 Git 仓内可用 `wk task prime survey/sources --root DIR` 选择外层任务。
-- `task list --parent ID` 仅扫描指定主任务的直属子卡。父卡必须是普通文件，暂无子任务时返回空列表。父、子目录名分别应用排除规则。子任务沿用工作区模板，模板中的 ID 替换为完整 ID。没有额外的登记文件。
+- `wk prime` reports workspace progress and the current context. It lists the card, revision, parent, materials directory, and regular `AGENTS.md` files from the root to the current directory. It also points to the configuration, workflow, guide, and skill selection files. Use `wk task prime ID` for the rules along the path to a specific card, its current work, and a sibling `NEXT.md` if present. You can link other materials in the card. The CLI does not open those links.
+- At the root or outside the task tree, no task is selected. Inside a `subtask/` container, an excluded folder, a second level of subtasks, or a directory with a missing or misplaced card, resolution can fail. The CLI reports why and refuses implicit reads and writes. Check the root and give the full task ID to select a known card.
+- Without a configuration file, work from the root or supply `--root` and a full ID. To enable automatic discovery from subdirectories, run `wk init` once at the workspace root. An explicit `wk prime --root DIR` inspects only that root. From a nested Git repository, use `wk task prime survey/sources --root DIR` to select an outer task.
+- `wk task list --parent ID` scans only the parent's direct subtasks. The parent card must be a regular file. No subtasks means an empty list. Exclusions apply separately to parent and child names. Subtasks reuse the workspace template with their full ID. The directory layout is the only registry.
 
-## 恢复与交接
+## Resuming work and handing it off
 
-- `wk workflow [task|skill|review]` 读取工具内置方法和当前仓入口。`wk inspect` 标明版本、根目录、配置文件、指南及选择表。
-- `wk task list --query 关键词 --status review` 对 ID 和标题摘要做不区分大小写的子串匹配，筛选条件可单独使用。计数仍覆盖本次列表范围内的全部卡片。
-- `wk task new ID` 同时创建 `local/`。`wk task show ID` 输出 UTF-8 原文。`wk task prime ID` 输出路径、版本摘要、卡头和唯一的 `## 本轮工作` 或 `## Current work` 段，各段最多 1600 字符。列出至多 12 个章节标题、12 个显式任务链接和已有 NEXT.md 入口，不自动读取链接目标或历史正文作为当前决定。单卡显式读取上限 16 MiB。
-- `wk task prime ID --handoff` 在同一摘要后附交接核对项。标出当前输入和排除的候选、复现条件、证据、未验范围与接收决定，避免推断授权。跨机器使用时另给可访问的取件引用。
-- 当前目录位于已配置仓的任务目录内时，show、prime 和 update 可以省略 ID。不会根据时间、分支或其他会话自动选择。
-- `wk task update ID --status active --next "复验" --if-match REV` 用读取结果的 revision 保护编辑。状态和下一步可单独更新，`--next ""` 清空下一步。状态仅接受五个内置英文值。保留原卡正文和格式，复合说明、重复或冲突字段需先人工核对。旧卡缺字段时用 `--dry-run` 只读预览，再用 `--add-fields` 明确添加所给字段。JSON 预览的 revision 对应原文件。
-- 任务写入用同目录独占 `.wk-update.lock` 暂存、复查后替换。若写入进程被强制终止，先确认无人写入并核对残留文件。外部编辑器不共享此锁，写入前请重读。保留旧版可读的任务标题和状态格式。
+- `wk workflow [task|skill|review]` prints the built-in guidance and project entry points. `wk inspect` reports the version, workspace root, configuration, guide, and skill selection files.
+- `wk task list --query topic --status review` searches IDs and summary titles by case-insensitive substring. You can use each filter on its own. Counts include every card in the selected scope.
+- `wk task new ID` also creates a `local/` directory. `wk task show ID` prints the original UTF-8 text. `wk task prime ID` reports the path, revision, header, and a single `## Current work` or `## 本轮工作` section. The header and current work each have a 1,600-character limit. The summary lists up to 12 section titles, up to 12 explicit task links, and an existing `NEXT.md` path. It leaves linked material and historical decisions for the reader to check. The limit for an explicit single-card read is 16 MiB.
+- `wk task prime ID --handoff` adds a checklist. Record the inputs you used, alternatives you ruled out, steps to reproduce the result, evidence, unverified work, and the recipient's decision. Include an accessible reference when handing work to someone on another machine.
+- Inside a configured task directory, you can omit the ID for `task show`, `task prime`, and `task update`. Selection follows the directory. Branch names, timestamps, and other sessions have no effect.
+- `wk task update ID --status active --next "Recheck the draft" --if-match REV` guards an edit with the revision you read. Change either field on its own or both together. Use `--next ""` to clear the next step. Supply one of the five built-in English status values. Updates preserve the body and formatting. Resolve duplicate, conflicting, or narrative fields manually. Preview missing fields with `--dry-run` and confirm additions with `--add-fields`. The preview's JSON revision belongs to the original file.
+- A write uses an exclusive `.wk-update.lock` beside the card, rechecks the file, then replaces it. After an interrupted write, verify that no writer is active before examining any leftover lock. External editors do not share the lock. Reread the card before writing.
 
-## 本地 Skill
+## Local skills
 
-`wk skill list` 列出名称、描述和路径，提示已有 AGENTS.md 或 SKILLS.md。`wk skill show NAME` 显示原文。用 `wk skill new NAME` 在本仓创建骨架，名称为至多 64 个小写字母、数字和单连字符，首尾不带连字符。填好描述再用 `wk skill check` 检查。只检查含 SKILL.md 的直属目录，跳过纯资源目录。检查 front matter 的 name 与 description，支持简单标量和常用缩进多行文本，不提供完整 YAML 校验。Skill 选择和宿主启用仍由项目与 Agent 决定。
+Run `wk skill list` to see names, descriptions, paths, and available `AGENTS.md` or `SKILLS.md` guides. Use `wk skill show NAME` for the complete text. Create a skeleton with `wk skill new NAME`, add a description, then run `wk skill check`.
 
-## 直属仓库
+Names can contain up to 64 lowercase letters, digits, and single hyphens. Start and end with a letter or digit. Validation checks direct child directories containing `SKILL.md` and skips resource-only directories. It checks the front matter's `name` and `description`, including simple scalars and common indented multiline values. It does not implement full YAML validation. The project and agent decide which skills to use.
 
-`wk repo list` 和 `wk repo path NAME` 只解析声明和路径，不保证检出有效。本机 `local_repo_map.json` 若存在，按已声明短名覆盖默认路径，允许本机绝对路径及相对工作区根的路径。先检查本机映射，避免指向不受信任的目录。工具不读取其他工作区的清单。
+## Repositories
 
-`wk repo status [NAME]` 对选中的本地 Git 检出核对仓根与清单的 owner/repo 后缀，报告实际分支、提交、修改和已知上游差异。缺失、身份不符或命令失败时显示 unavailable。仅读取本地引用，不抓取远端，不同步工作树，不检查嵌套子模块。应对照任务卡里的实际工作副本与版本另行核对。
+`wk repo list` and `wk repo path NAME` resolve declared paths. Use `wk repo status` to check actual checkouts. An optional `local_repo_map.json` overrides paths by declared short name. It accepts absolute local paths and paths relative to the workspace root. Review local mappings before following them. The CLI does not read other workspaces' manifests.
 
-## 任务卡
+`wk repo status [NAME]` checks the local Git root and the remote's `owner/repo` suffix against the manifest. It reports the branch, commit, modifications, and any known difference from the local upstream reference. Missing repositories, mismatches, and Git errors show as `unavailable`. The command reads local references only. It does not fetch, synchronize worktrees, or check nested submodules. Compare the results with the checkout and version recorded on the task card.
 
-每个任务使用独立的目录。把下面的内容保存为 `task/first-review/TASK.md` 即可被发现。
+## Task cards
+
+Save the following as `task/first-review/TASK.md` in a workspace that uses the default task directory.
 
 ```markdown
-# 确认首批交付范围
+# Agree on the first delivery
 
-- 当前状态：进行中
-- 下一步：编辑核对清单，确认缺少的输入
+- Status: active
+- Next: Check the list for missing inputs
 
-## 本轮工作
+## Current work
 
-本轮以签收稿 A 为准。交付后记录接收人、采用范围、复测项和证据入口。
+Use draft A for this round. After delivery, record the recipient, what they accepted, any retests, and links to the evidence.
 ```
 
-摘要位于文件开头，支持 UTF-8、BOM 和 CRLF。只取二级及更深标题或代码围栏前的内容。建议把目标、历史和证据放在二级标题下。标题和下一步在摘要中各最多展示 100 个字符。正文保留原样。摘要区应小于 64 KiB。
+The summary comes from the header before the first level-two or deeper heading or code fence. UTF-8, a byte order mark, and CRLF are supported. Keep the header under 64 KiB and put goals, history, and evidence under headings. The summary shows up to 100 characters each for the title and next step. The full text stays in the file.
 
-- 可选的 `- Kind: research` 和 `- Owner: 编辑`（或 `- 负责人：编辑`）使用单行文本，也支持双列表格。取去掉首尾空白的原值。空字段或重复字段不输出该项，更新其他字段时保留其原文。Kind 无内置枚举、默认值或流程含义。
-- `task new ID --kind 值` 可设置或覆盖模板类型，`task list --kind 值` 按大小写精确匹配，可与其他筛选组合。`task update ID --kind 值 --owner 名称` 可单独或同时修改，传空字符串清空。缺字段和条件更新规则同下一步，重复字段需人工消歧。
-- 状态字段支持 `- Status: active`、`- 当前状态：进行中` 或 Markdown 双列表格 `| 当前状态 | 进行中 |`。下一步对应 `Next` 或 `下一步`。
-- 只保留一个当前状态，值独占字段。缺失、重复或未映射的值计为 `unknown`，不依据文件时间、提交、归档或任意正文判断进度。
-- 同一状态按任务目录名排序。读取直属非隐藏任务目录内的普通 `TASK.md` 文件，跳过链接卡片、链接任务目录和嵌套的过程文件。默认目录不存在时返回空列表。显式指定的任务目录不存在时另附警告。单卡读取或编码错误会报告路径并计入 `unknown`，其他卡照常返回。整个目录无法读取时命令失败。
-- 旧卡支持「状态」、加粗字段名、全角空格和句号分隔。状态值以完整一句「已完成。」开头且没有冲突状态时可识别为完成。「已完成初步验证」和「已合并」仍需核对。只在续做或复查时更新原卡即可。
+- Optional `- Kind: research` and `- Owner: Editor` fields accept single-line text. Two-column tables also work. The parser trims outer whitespace and omits empty or duplicate values. Unrelated edits preserve the original fields. Projects decide what each kind means.
+- `wk task new ID --kind research` sets or overrides a template's kind. Use `wk task list --kind research` for an exact, case-sensitive match, optionally with other filters. Use `wk task update ID --kind research --owner Editor` to change either or both fields. An empty string clears a value. Missing fields and conditional writes follow the same rules as `--next`. Resolve duplicate fields manually.
+- The parser recognizes `- Status: active`, `- 当前状态：进行中`, and two-column Markdown rows such as `| Status | active |`. The next step uses `Next` or `下一步`. You can also use `负责人` for the owner.
+- Give the current status its own field and use it once. Missing, repeated, or unmapped statuses count as `unknown`. File dates, commits, archived folders, and body text do not determine progress.
+- Within each status, tasks sort by directory name. The scanner reads regular `TASK.md` files in direct, visible task directories and skips symlinks and nested working files. A missing default task directory gives an empty list. A missing explicitly configured directory adds a warning. If one card is unreadable or incorrectly encoded, its path appears with an `unknown` status and the other results remain available. Failure to read the entire directory fails the command.
+- Older Chinese cards can use `状态`, bold field names, full-width spaces, and sentence punctuation. A leading complete sentence such as `已完成。` can indicate completion when no status conflicts. Phrases such as `已完成初步验证` and `已合并` still need review. Update older cards when resuming or reviewing them.
 
-| 输出与排序 | 内置中文值 |
+| Output in sort order | Built-in Chinese value |
 | --- | --- |
-| active | 进行中 |
-| blocked | 受阻 |
-| review | 待评审 |
-| planned | 计划中 |
-| done | 已完成 |
-| unknown | 需核对原卡，不能用作别名目标 |
+| `active` | 进行中 |
+| `blocked` | 受阻 |
+| `review` | 待评审 |
+| `planned` | 计划中 |
+| `done` | 已完成 |
+| `unknown` | Check the original card. This value cannot be an alias target. |
 
-## 配置与业务定制
+## Configuration
 
-`workspace-kit.json` 独立于项目原有的 `workspace.json`。没有配置也可读取默认布局。配置和工作流文件各自使用 `schemaVersion: 1`，大小上限 64 KiB。未知字段、未知版本、缺失的工作流或指南会产生错误。
+`workspace-kit.json` is independent of an existing `workspace.json`. The default layout works without configuration. Workspace and workflow files each use `schemaVersion: 1` and have a 64 KiB size limit. Unknown fields, unsupported versions, and missing workflow or guide files produce errors.
 
 ```json
 {
@@ -115,46 +123,46 @@ wk task update survey/sources --status active --owner "资料编辑" --next "核
   "tasksDir": "work",
   "skillsDir": "skills",
   "repositories": {"editor": "repos/editor"},
-  "statusAliases": {"等确认": "review"}
+  "statusAliases": {"awaiting approval": "review"}
 }
 ```
 
-配置按下列顺序生效。
+The CLI applies settings in this order.
 
-1. 工具默认值为根目录名、`task` 和 `skills`。
-2. 可选的 `workflow` 指向一份本地共享配置，参见 [team.json](../examples/team/workflow/team.json)。允许下表字段以及 `schemaVersion`。仅加载一层，不递归导入。
-3. 工作区配置的非空路径覆盖共享值。别名、检查和仓库映射按键合并，同名检查整体替换。两层的排除规则共同生效。`name` 和 `workflow` 仅可在工作区配置声明。
+1. Defaults use the root directory name, `task`, and `skills`.
+2. The optional `workflow` path selects one local shared configuration file, such as [team.json](../examples/team-en/workflow/team.json). It accepts the fields below and `schemaVersion`. Imports are one level deep.
+3. Nonempty workspace paths override shared paths. Aliases, checks, and repositories merge by key. A workspace check replaces the entire check with the same name. Exclusions from both files apply. Only the workspace file may set `name` and `workflow`.
 
-| 字段 | 含义 |
+| Field | Meaning |
 | --- | --- |
-| tasksDir | 任务父目录 |
-| taskTemplate | 新任务使用的 Markdown 模板，省略时使用内置格式 |
-| repositoryManifest | 从现有 JSON 清单提取直属仓库，由 `repositories` 按短名覆盖 |
-| exclude | 任务和 Skill 父目录下要跳过的直属目录名模式，例如 `["tmp*"]`。禁止创建匹配的任务。按大小写匹配单个名称，不支持带目录分隔符的路径 |
-| skillsDir | 查找直接子目录中的 SKILL.md，只展示入口，不加载正文或判断 Agent 是否启用 |
-| guide | 工作流指南或 Context 索引，输出相对路径 |
-| repositories | 仓库短名到工作区内相对路径的映射，只展示声明，不检出或推断仓库身份 |
-| statusAliases | 将额外状态精确映射到内置英文值，禁止改写内置状态 |
-| checks | 检查 ID 到描述和命令参数数组的映射 |
+| `tasksDir` | Parent directory for tasks. |
+| `taskTemplate` | Markdown template for new tasks. Leave it out to use the built-in format. |
+| `repositoryManifest` | Existing JSON manifest listing repositories. The `repositories` map overrides paths by short name. |
+| `exclude` | Case-sensitive patterns such as `["tmp*"]` for direct child directories of task and skill roots. Patterns match a single name without separators. Matching task names cannot be created. |
+| `skillsDir` | Root for direct child directories with a `SKILL.md` file. Inspection lists paths without loading the full instructions or deciding whether a skill is active. |
+| `guide` | Relative path to the workflow guide or context index. |
+| `repositories` | Short names mapped to paths inside the workspace. Declaring a path does not clone or verify a repository. |
+| `statusAliases` | Exact mappings to built-in English statuses. Built-in meanings are fixed. |
+| `checks` | Check IDs mapped to descriptions and command argument arrays. |
 
-配置中的资料路径相对于所选工作区根，跨平台使用正斜杠。不使用绝对路径、上级目录或远程 URL。共享规则可由团队维护版本化文件，使用方选择要采用的版本放入自己的工作区。CLI 更新不会改写这些文件。
+Use forward slashes and paths relative to the selected workspace root. Avoid absolute paths, parent directory references, and remote URLs in the shared configuration. Teams can version their shared workflow files. Each project chooses a copy to adopt. Updating the CLI leaves those files in place.
 
-## 任务模板和仓库清单
+## Task templates and repository manifests
 
-`wk inspect` 会在内存中试填模板并检查引用的清单。文件大小上限各为 64 KiB。查询任务时无需读取这两个文件。
+`wk inspect` renders a trial task in memory and checks the referenced manifest. Each file has a 64 KiB limit. Task queries can run without reading either file.
 
-- 模板用 UTF-8 保存，开头保留一个计划中状态。创建时将 `<task-id>` 和 `<任务名称>` 替换为任务 ID。旧模板开头的 `- 当前状态（候选值）` 变为 `- 当前状态：计划中`，`- 下一步（说明）` 和 `- 下一步：<说明>` 变为空的下一步。其余专业章节按原模板保留。见[示例任务卡](../examples/team/templates/task/TASK.md)。
-- [仓库清单](../examples/team/workspace.json) 使用 `schemaVersion: 1` 和 `repos` 数组。取每项 `id` 的最后一段作为短名，`path` 为工作区内相对路径。短名冲突时报告错误。仅展示声明，不递归读取其他工作区，也不接管原项目的路径覆盖和 Git 身份检查。
+- Save the [template](../examples/team-en/templates/task/TASK.md) as UTF-8 with a single `planned` status in the header. Task creation replaces `<task-id>` and `<任务名称>` with the full ID. Legacy placeholders such as `- 当前状态（候选值）` become `- 当前状态：计划中`. The placeholders `- 下一步（说明）` and `- 下一步：<说明>` become an empty next step. Other sections are preserved.
+- The [repository manifest](../examples/team-en/workspace.json) uses `schemaVersion: 1` and a `repos` array. The last segment of each `id` is the short name. Each `path` is relative to the workspace root. Duplicate short names are errors. Manifest reading stops at direct declarations. Local path overrides and Git identity checks remain separate.
 
-## 外部检查
+## External checks
 
 ```json
 {
   "schemaVersion": 1,
   "checks": {
-    "tools": {"description": "查看 Git 版本", "command": ["git", "--version"]}
+    "tools": {"description": "Show the installed Git version", "command": ["git", "--version"]}
   }
 }
 ```
 
-检查 ID 遵循任务 ID 的字符规则。先用 `wk inspect` 核对实际命令。命令数组第一项为程序，后续为逐个参数，不自动通过 shell 解释。外部程序以调用者身份运行，继承本机环境，可能写文件或访问网络。仅对可信项目主动运行。命令与参数在 inspect 可见，请勿写入凭据。Windows 使用可执行程序名，脚本应显式指定对应的解释器。
+Check IDs follow the task ID character rules. Review commands with `wk inspect` before running them. The first array element is the executable. The remaining elements are individual arguments, with no implicit shell. A check runs with your permissions and environment and can write files or access the network. Run checks only in trusted projects. Keep credentials out of commands and arguments because `inspect` displays them. On Windows, specify the executable and include the interpreter explicitly for scripts.

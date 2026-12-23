@@ -1,24 +1,26 @@
-# Workspace Kit 升级说明
+# Workspace Kit upgrade notes
 
-运行 `wk version` 核对正在使用的版本。这里按命令行版本记录变化，Git 标签只覆盖早期版本。要试用子任务，请按[构建步骤](../README.md#先试一次)从 `main` 编译。
+**English** · [简体中文](changes.zh-CN.md) · [Home](../README.md)
 
-## 1.1.0 · 在子任务目录里接续
+Run `wk version` to check the installed CLI. These notes follow CLI versions. Only the early versions have Git tags. To try subtasks, [build from main](../README.md#quick-start).
 
-一个主任务可以带一层子任务。主任务列表仍然只统计主任务，子任务各有自己的状态、负责人和下一步。客户端可以继续读取 JSON v1，按需使用新增的类型和负责人字段。
+## 1.1.0 · Resume work in a subtask directory
 
-**先升级所有会写入任务卡的工具，再启用子任务。** 旧版从子目录启动时可能把父卡当作当前任务。升级后可在仓库根目录用自带样例核对。
+Each top-level task can have one level of subtasks. The workspace summary still counts top-level tasks. Each subtask tracks its own status, owner, and next step. Clients can keep using JSON v1 and read the optional `kind` and `owner` fields when useful.
+
+**Upgrade every tool that writes task files before enabling subtasks.** Older versions can mistake the parent for the current task when you work inside a subtask directory. After upgrading, try the example from the repository root.
 
 ```sh
-go run ./cmd/wk task list --root examples/team --parent first-review
-go run ./cmd/wk task prime first-review/sources --root examples/team --handoff
+go run ./cmd/wk task list --root examples/team-en --parent first-review
+go run ./cmd/wk task prime first-review/sources --root examples/team-en --handoff
 ```
 
-第一条命令应列出「核对选题来源」和「校对选题大纲」。第二条只交接「核对选题来源」，下一步是补齐第二项的出处。
+The list should show “Check the sources” and “Proofread the outline”. The handoff should cover only “Check the sources”. The next step is to find the original link for the second topic.
 
-## 1.0.0 · 交接与条件更新
+## 1.0.0 · Handoffs and conditional updates
 
-- 用 `wk task prime <id> --handoff` 查看进度、证据入口和待核对事项。旧卡缺少明确决定时，保留原文并标明需要核对的部分。
-- 用 `wk task update` 修改卡头。写入前可先用 `--dry-run` 预览，再用 `--if-match` 指定读到的版本。外部编辑器不共享工具的文件锁。
-- 公共操作指南随工具交付。项目继续维护自己的模板、权限、专业规则与检查命令，原有配置和 JSON v1 仍可使用。
+- Run `wk task prime <id> --handoff` to see progress, evidence links, and open questions. If an older card lacks a clear decision, the summary flags it for review and leaves the file intact.
+- Preview header edits with `wk task update --dry-run`. When you save, supply the revision you read with `--if-match`. External editors do not share the CLI's file lock.
+- The executable includes the shared workflow guide. Projects retain their own templates, permissions, rules, and checks. Existing configurations and JSON v1 remain compatible.
 
-详见[命令说明](usage.md)和[客户端接入](client.md)。
+See [commands and configuration](usage.md) and [client integration](client.md).

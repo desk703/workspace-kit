@@ -1,45 +1,47 @@
-# Desk 703 维护指南
+# Maintaining Workspace Kit
 
-Desk 703 负责 Workspace Kit 的通用规范、命令行、兼容性测试、问题处理与版本维护。后续维护从本仓的 [AGENTS.md](../AGENTS.md) 开始。
+**English** · [简体中文](maintenance.zh-CN.md) · [Home](../README.md)
 
-使用方选择具体版本，自行维护工作流配置、目录约定、模板、专业 Skill 和验收。需要跨项目复用的新行为，先提供可共享的最小样例和预期 JSON，再在本仓实现。不要将实际工作区、公司内部规则、个人任务、机器路径或访问凭据写入测试。
+Desk 703 maintains the CLI, file formats, compatibility tests, and releases. Start with the repository's [AGENTS.md](../AGENTS.md).
 
-## 工程结构
+Each project chooses a version and maintains its own workflows, folder layout, templates, skills, and acceptance criteria. For a change that several projects could use, start with a minimal, shareable example and the expected JSON. Keep real workspaces, internal policies, personal tasks, machine paths, and credentials out of tests.
 
-| 位置 | 维护内容 |
+## Repository layout
+
+| Path | Responsibility |
 | --- | --- |
-| `internal/workspace` | 受工作区根约束的文件访问、配置合并、任务摘要、创建操作和外部检查 |
-| `cmd/wk` | CLI、工具版本、输出与退出码 |
-| `examples/team` | 无需业务仓即可运行的双层配置样例 |
-| `docs` | [工作流约定](usage.md)、[JSON v1 客户端接口](client.md)和维护入口 |
-| `scripts/check.go` | 在当前操作系统运行静态检查、单元测试和团队示例 |
-| `scripts/build.sh` | 在 macOS 或 Linux 上执行检查、跨平台构建并校验压缩包 |
+| `internal/workspace` | File access within a workspace, configuration merging, task summaries, file creation, and external checks |
+| `cmd/wk` | CLI arguments, version reporting, output, and exit codes |
+| `examples/team-en`, `examples/team` | Self-contained English and Chinese examples with two layers of configuration |
+| `docs` | [Commands and configuration](usage.md), [JSON v1 client integration](client.md), and maintenance notes |
+| `scripts/check.go` | Static analysis, unit tests, and example runs on the current OS |
+| `scripts/build.sh` | Checks, cross-compilation, and archive verification on macOS or Linux |
 
-Go 核心保持标准库依赖，便于构建独立文件。工作流通过 JSON 和命令参数数组扩展，调用方可自由选择项目所需的脚本语言。没有后台服务、全局项目登记或自动更新。
+The Go core uses the standard library. Projects can add checks in their preferred language by declaring argument arrays in JSON. Workspace Kit has no background service, global project registry, or automatic updater.
 
-## 修改与验证
+## Making and checking changes
 
-从选定基线建立独立分支。Git 标题与正文使用中文。改变工作流配置或输出协议时，更新示例及兼容性测试。新版本在 `cmd/wk/main.go` 更新 CLI 版本。破坏兼容性时另定协议版本，先写清迁移方式和保留旧版的方法。
+Create a branch from the commit you want to work on. Write commit titles and bodies in Chinese. Update examples and compatibility tests whenever the workflow configuration or output contract changes. For a new CLI version, update `Version` in `internal/workspace/workflow.go`. For a breaking protocol change, assign a new schema version and document how to migrate and roll back.
 
-在工具仓根目录使用 Go 1.25 或更高版本。检查和打包均在本机显式启动，推送和提交评审不会触发 GitHub Actions。
+Use Go 1.25 or later at the repository root. Run checks and packaging locally. Pushing a commit or opening a pull request does not start GitHub Actions.
 
-| 用途 | 已安装 wk | 仅有源码 |
+| Task | With wk installed | From source |
 | --- | --- | --- |
-| 日常验证，含 Windows PowerShell | `wk check run verify` | `go run ./scripts/check.go` |
-| 验证并打包，限 macOS 或 Linux | `wk check run package` | `sh scripts/build.sh` |
+| Verify on the current platform, including Windows PowerShell | `wk check run verify` | `go run ./scripts/check.go` |
+| Verify and package on macOS or Linux | `wk check run package` | `sh scripts/build.sh` |
 
-日常验证依次运行 `go vet`、禁用结果缓存的单元测试，以及团队示例的 `prime` 和 `inspect`。任一步失败即停止。打包还需要 tar、zip、unzip、shasum，将六份压缩包和 `SHA256SUMS` 写到 `dist/` 并核对。交叉编译只验证能否构建，目标系统运行结果以该系统上的本地验证为准。
+Verification runs `go vet`, uncached unit tests, then `prime` and `inspect` on both example workspaces. It stops at the first failure. Packaging also requires `tar`, `zip`, `unzip`, and `shasum`. The script writes six archives and `SHA256SUMS` to `dist/` and checks them. Cross-compilation verifies the build. To verify behavior on a target OS, run the tests on that OS.
 
-## 获取和核对工具
+## Building and checking packages
 
-在选定提交的干净检出中运行本地打包命令。交付时记录 `git rev-parse HEAD` 和 `go version`，随目标平台包提供同批校验清单。业务仓只需在工具说明中记录采用的版本和来源，保留上一版以便切回。
+Run the packaging command in a clean checkout of the chosen commit. Record `git rev-parse HEAD` and `go version` and provide the checksum file from the same build. Projects using the tool should record the version and source and keep a previous executable for rollback.
 
-| 操作系统 | Intel 或 AMD 64 位 | ARM 64 位 |
+| OS | Intel or AMD 64-bit | ARM64 |
 | --- | --- | --- |
-| macOS | wk-darwin-amd64.tar.gz | wk-darwin-arm64.tar.gz |
-| Windows | wk-windows-amd64.zip | wk-windows-arm64.zip |
-| Linux | wk-linux-amd64.tar.gz | wk-linux-arm64.tar.gz |
+| macOS | `wk-darwin-amd64.tar.gz` | `wk-darwin-arm64.tar.gz` |
+| Windows | `wk-windows-amd64.zip` | `wk-windows-arm64.zip` |
+| Linux | `wk-linux-amd64.tar.gz` | `wk-linux-arm64.tar.gz` |
 
-拿到全部六份包时，在 macOS 或 Linux 的包目录运行 `shasum -a 256 -c SHA256SUMS`。只有单个包时，在 macOS 或 Linux 中运行 `shasum -a 256 wk-darwin-arm64.tar.gz`，或在 Windows PowerShell 中运行 `Get-FileHash .\wk-windows-amd64.zip -Algorithm SHA256`。请按实际文件名替换示例，并与同批清单对应行核对。解压所选平台文件后运行 `wk version`。归档文件的校验和只针对同一批构建。
+With all six archives present, run `shasum -a 256 -c SHA256SUMS` in the package directory on macOS or Linux. For one archive, substitute the actual filename in `shasum -a 256 wk-darwin-arm64.tar.gz` or, in PowerShell, `Get-FileHash .\wk-windows-amd64.zip -Algorithm SHA256`. Compare the result with the matching entry from the same build. Extract the executable and run `wk version`.
 
-本仓公开源码，当前版本从 `main` 构建。打包脚本仅生成本地文件，不执行平台发行签名、公证或上传。仓库尚未指定开源许可证。
+The current source is available on `main`. The packaging script creates local files only. It does not sign, notarize, or upload them. The repository has no open-source license at present.

@@ -15,6 +15,8 @@ func main() {
 		{"test", "-count=1", "./..."},
 		{"run", "./cmd/wk", "prime", "--root", "examples/team", "--json"},
 		{"run", "./cmd/wk", "inspect", "--root", "examples/team"},
+		{"run", "./cmd/wk", "prime", "--root", "examples/team-en", "--json"},
+		{"run", "./cmd/wk", "inspect", "--root", "examples/team-en"},
 	} {
 		cmd := exec.Command("go", args...)
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
