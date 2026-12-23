@@ -11,6 +11,7 @@ Each project chooses a version and maintains its own workflows, folder layout, t
 | Path | Responsibility |
 | --- | --- |
 | `internal/workspace` | File access within a workspace, configuration merging, task summaries, file creation, and external checks |
+| `internal/i18n` | Language selection for built-in messages and diagnostics that preserve error chains |
 | `cmd/wk` | CLI arguments, version reporting, output, and exit codes |
 | `examples/team-en`, `examples/team` | Self-contained English and Chinese examples with two layers of configuration |
 | `docs` | [Commands and configuration](usage.md), [JSON v1 client integration](client.md), and maintenance notes |

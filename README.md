@@ -21,16 +21,16 @@ go build -o bin/ ./cmd/wk
 On macOS or Linux, run these commands from the repository root.
 
 ```sh
-./bin/wk prime --root examples/team-en
-./bin/wk inspect --root examples/team-en
+./bin/wk prime --root examples/team-en --lang en
+./bin/wk inspect --root examples/team-en --lang en
 ./bin/wk task list --root examples/team-en --json
 ```
 
 On Windows, use PowerShell.
 
 ```powershell
-.\bin\wk.exe prime --root examples/team-en
-.\bin\wk.exe inspect --root examples/team-en
+.\bin\wk.exe prime --root examples/team-en --lang en
+.\bin\wk.exe inspect --root examples/team-en --lang en
 .\bin\wk.exe task list --root examples/team-en --json
 ```
 
@@ -42,7 +42,18 @@ One task is done and another needs review. Look for this line in the `prime` sum
 
 Open the [task card](examples/team-en/work/first-review/TASK.md) to see where that line came from. The team maps its own status, `awaiting approval`, to `review`. Use `task list` to see all top-level tasks and `inspect` to find the guide, repository paths, skills, and available checks.
 
-The [Chinese example](examples/team) uses the same task IDs. Switching documentation languages leaves your task files unchanged. Some built-in instructions and handoff prompts in the CLI are in Chinese.
+The [Chinese example](examples/team) uses the same task IDs.
+
+## CLI language
+
+`wk` uses English unless it detects a Chinese locale, in which case it uses Simplified Chinese. Try both interfaces on the same task.
+
+```sh
+./bin/wk prime --root examples/team-en --lang en
+./bin/wk prime --root examples/team-en --lang zh
+```
+
+`--lang` applies to one invocation. Set `WK_LANG=en` to keep English across commands. Task text and `--json` output stay the same in both languages. See [language settings](docs/usage.md#interface-language).
 
 ## Use wk in a project
 

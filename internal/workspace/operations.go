@@ -2,12 +2,13 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 type Inventory struct {
@@ -79,7 +80,7 @@ func (w *Workspace) Inspect() (Inventory, error) {
 func (w *Workspace) RunCheck(id string, stdout, stderr io.Writer) error {
 	check, ok := w.Checks[id]
 	if !ok {
-		return fmt.Errorf("unknown check %q", id)
+		return i18n.Errorf("unknown check %q", "未声明检查项 %q", id)
 	}
 	cmd := exec.Command(check.Command[0], check.Command[1:]...)
 	cmd.Dir = w.root.Name()
@@ -116,7 +117,7 @@ func (w *Workspace) NewTaskWithKind(id string, kind *string) (Task, error) {
 		return Task{}, err
 	}
 	if !validID.MatchString(path.Base(id)) {
-		return Task{}, fmt.Errorf("invalid task id %q", id)
+		return Task{}, i18n.Errorf("invalid task id %q", "任务 ID %q 无效", id)
 	}
 	body, task, err := w.newCard(id, kind)
 	if err != nil {

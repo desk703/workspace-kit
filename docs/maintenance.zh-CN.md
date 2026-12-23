@@ -11,6 +11,7 @@ Desk 703 负责 Workspace Kit 的通用规范、命令行、兼容性测试、�
 | 位置 | 维护内容 |
 | --- | --- |
 | `internal/workspace` | 受工作区根约束的文件访问、配置合并、任务摘要、创建操作和外部检查 |
+| `internal/i18n` | 内置提示与错误的中英文版本，保留原始错误链 |
 | `cmd/wk` | CLI、工具版本、输出与退出码 |
 | `examples/team`、`examples/team-en` | 无需业务仓即可运行的中英文双层配置样例 |
 | `docs` | [工作流约定](usage.zh-CN.md)、[JSON v1 客户端接口](client.zh-CN.md)和维护入口 |

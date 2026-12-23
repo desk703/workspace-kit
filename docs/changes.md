@@ -4,6 +4,10 @@
 
 Run `wk version` to check the installed CLI. These notes follow CLI versions. Only the early versions have Git tags. To try subtasks, [build from main](../README.md#quick-start).
 
+## 1.2.0 · English and Simplified Chinese in the CLI
+
+Rebuild from `main` and try `wk --lang en --help` or `wk --lang zh --help`. The interface follows the system unless you [set a preference with `WK_LANG`](usage.md#interface-language). Use `--json` for scripts. JSON v1 retains the same fields and status codes, with built-in instructions in English. Newly created skills use an English template. Validation still recognizes the old Chinese placeholder.
+
 ## 1.1.0 · Resume work in a subtask directory
 
 Each top-level task can have one level of subtasks. The workspace summary still counts top-level tasks. Each subtask tracks its own status, owner, and next step. Clients can keep using JSON v1 and read the optional `kind` and `owner` fields when useful.

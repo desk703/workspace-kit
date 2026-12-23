@@ -49,7 +49,7 @@ type Context struct {
 func (w *Workspace) Context(dir string) Context {
 	rel, err := w.relativeDir(dir)
 	if err != nil {
-		return Context{Entries: w.entries("."), State: "unresolved", Reason: err.Error()}
+		return Context{Entries: w.entries("."), State: "unresolved", Reason: w.Language.Error(err)}
 	}
 	c := Context{Entries: w.entries(rel), State: "none"}
 	id, err := w.taskAt(rel)
@@ -65,6 +65,6 @@ func (w *Workspace) Context(dir string) Context {
 			return c
 		}
 	}
-	c.State, c.Reason = "unresolved", err.Error()
+	c.State, c.Reason = "unresolved", w.Language.Error(err)
 	return c
 }

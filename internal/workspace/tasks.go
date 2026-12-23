@@ -14,6 +14,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 var States = []string{"active", "blocked", "review", "planned", "done", "unknown"}
@@ -76,11 +78,11 @@ func parse(r io.Reader, aliases map[string]string) (Task, error) {
 	for scan.Scan() {
 		consumed += len(scan.Bytes()) + 1
 		if consumed > limit {
-			return t, errors.New("card header exceeds 64 KiB")
+			return t, i18n.Errorf("card header exceeds 64 KiB", "任务卡头超过 64 KiB")
 		}
 		line := strings.TrimSpace(strings.TrimPrefix(scan.Text(), "\uFEFF"))
 		if !utf8.ValidString(line) {
-			return t, errors.New("expected UTF-8")
+			return t, i18n.Errorf("expected UTF-8", "需要 UTF-8 编码")
 		}
 		if endOfHeader(line) {
 			break
@@ -151,12 +153,13 @@ func Open(dir string) (*Workspace, error) {
 		root.Close()
 		return nil, err
 	}
-	return &Workspace{root, c}, nil
+	return &Workspace{root: root, config: c}, nil
 }
 
 type Workspace struct {
 	root *os.Root
 	config
+	Language i18n.Language
 }
 
 func (w *Workspace) Close() error { return w.root.Close() }
@@ -192,7 +195,7 @@ func (w *Workspace) scanTasks(parent, dir string) (Report, error) {
 	err := w.directory(dir, false)
 	if errors.Is(err, fs.ErrNotExist) {
 		if parent == "" && c.TasksDir != "" {
-			out.Warnings = append(out.Warnings, fmt.Sprintf("configured task directory %q does not exist", c.TasksDir))
+			out.Warnings = append(out.Warnings, fmt.Sprintf(w.Language.Text("configured task directory %q does not exist", "配置的任务目录 %q 不存在"), c.TasksDir))
 		}
 		return out, nil
 	}
@@ -218,7 +221,7 @@ func (w *Workspace) scanTasks(parent, dir string) (Report, error) {
 		}
 		if err != nil {
 			t = Task{Status: "unknown"}
-			out.Warnings = append(out.Warnings, fmt.Sprintf("%q: %v", p, err))
+			out.Warnings = append(out.Warnings, fmt.Sprintf("%q: %s", p, w.Language.Error(err)))
 		}
 		t.locate(path.Join(parent, entry.Name()), path.Dir(p))
 		out.Counts[t.Status]++

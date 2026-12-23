@@ -21,28 +21,39 @@ go build -o bin/ ./cmd/wk
 macOS 或 Linux 在仓库根目录运行
 
 ```sh
-./bin/wk prime --root examples/team
-./bin/wk inspect --root examples/team
+./bin/wk prime --root examples/team --lang zh
+./bin/wk inspect --root examples/team --lang zh
 ./bin/wk task list --root examples/team --json
 ```
 
 Windows PowerShell 在仓库根目录运行
 
 ```powershell
-.\bin\wk.exe prime --root examples/team
-.\bin\wk.exe inspect --root examples/team
+.\bin\wk.exe prime --root examples/team --lang zh
+.\bin\wk.exe inspect --root examples/team --lang zh
 .\bin\wk.exe task list --root examples/team --json
 ```
 
 示例中有一项等确认、一项已交付。你会在 `prime` 的摘要里看到这条待办。
 
 ```text
-[review] "work/first-review/TASK.md"  确认第一期选题  → 编辑确认选题范围
+[待评审] "work/first-review/TASK.md"  确认第一期选题  → 编辑确认选题范围
 ```
 
 这行来自[选题任务卡](examples/team/work/first-review/TASK.md)。团队把「等确认」映射成了 `review`。用 `task list` 查看全部主任务，用 `inspect` 找到指南、仓库路径、自定义 Skill 入口和检查命令。
 
-中文样例和[英文样例](examples/team-en)使用相同的任务 ID。切换文档语言不会改写任务卡，也不会改变命令行内置提示的语言。
+中文样例和[英文样例](examples/team-en)使用相同的任务 ID。
+
+## 切换命令行语言
+
+`wk` 默认跟随系统。中文环境显示简体中文，其他环境或无法识别时显示英文。试试在同一张任务卡上切换提示语言。
+
+```sh
+./bin/wk prime --root examples/team --lang en
+./bin/wk prime --root examples/team --lang zh
+```
+
+`--lang` 只影响这一次运行。想固定用英文，可在终端设置 `WK_LANG=en`。任务原文和 `--json` 输出不随界面语言改变。[查看语言设置](docs/usage.zh-CN.md#界面语言)。
 
 ## 让一个项目使用 wk
 

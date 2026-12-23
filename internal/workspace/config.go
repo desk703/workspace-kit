@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -14,6 +13,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 const configFile = "workspace-kit.json"
@@ -48,7 +49,7 @@ func readSmall(root *os.Root, name string) ([]byte, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: expected regular file", name)
+		return nil, i18n.Errorf("%s: expected regular file", "%s：需要普通文件", name)
 	}
 	f, err := root.Open(name)
 	if err != nil {
@@ -61,7 +62,7 @@ func readSmall(root *os.Root, name string) ([]byte, error) {
 		return nil, err
 	}
 	if len(data) > limit {
-		return nil, fmt.Errorf("%s: file exceeds 64 KiB", name)
+		return nil, i18n.Errorf("%s: file exceeds 64 KiB", "%s：文件超过 64 KiB", name)
 	}
 	return data, nil
 }
@@ -74,10 +75,10 @@ func readJSON(root *os.Root, name string, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return i18n.Errorf("%s: %w", "%s：%w", name, err)
 	}
 	if err := dec.Decode(new(any)); err != io.EOF {
-		return fmt.Errorf("%s: unexpected trailing data", name)
+		return i18n.Errorf("%s: unexpected trailing data", "%s：末尾包含多余数据", name)
 	}
 	return nil
 }
@@ -85,7 +86,7 @@ func readJSON(root *os.Root, name string, v any) error {
 // Use the same portable relative paths on Windows and Unix.
 func validatePath(name string) error {
 	if !fs.ValidPath(name) || name == "." || strings.ContainsAny(name, ":\\") || !filepath.IsLocal(name) {
-		return fmt.Errorf("expected a workspace-relative path with / separators: %q", name)
+		return i18n.Errorf("expected a workspace-relative path with / separators: %q", "请使用以工作区为根、用 / 分隔的相对路径，当前值为 %q", name)
 	}
 	return nil
 }
@@ -110,7 +111,7 @@ func load(root *os.Root) (config, error) {
 		return c, err
 	}
 	if c.SchemaVersion != 1 {
-		return c, fmt.Errorf("%s: expected schemaVersion 1", configFile)
+		return c, i18n.Errorf("%s: expected schemaVersion 1", "%s：需要 schemaVersion 1", configFile)
 	}
 	if c.Name == "" {
 		c.Name = filepath.Base(root.Name())
@@ -124,7 +125,7 @@ func load(root *os.Root) (config, error) {
 			return c, err
 		}
 		if base.SchemaVersion != 1 {
-			return c, fmt.Errorf("%s: expected schemaVersion 1", c.Workflow)
+			return c, i18n.Errorf("%s: expected schemaVersion 1", "%s：需要 schemaVersion 1", c.Workflow)
 		}
 		if c.TaskTemplate == "" {
 			c.TaskTemplate = base.TaskTemplate
@@ -155,7 +156,7 @@ func load(root *os.Root) (config, error) {
 	}
 	for _, pattern := range c.Exclude {
 		if _, err := path.Match(pattern, ""); err != nil || pattern == "" || strings.ContainsAny(pattern, "/\\") {
-			return c, fmt.Errorf("invalid directory name pattern %q", pattern)
+			return c, i18n.Errorf("invalid directory name pattern %q", "目录匹配规则 %q 无效", pattern)
 		}
 	}
 	if c.SkillsDir == "" {
@@ -166,7 +167,7 @@ func load(root *os.Root) (config, error) {
 	}
 	for k, v := range c.Repositories {
 		if strings.TrimSpace(k) == "" {
-			return c, errors.New("empty repository name")
+			return c, i18n.Errorf("empty repository name", "仓库名不能为空")
 		}
 		if err := validatePath(v); err != nil {
 			return c, err
@@ -174,7 +175,7 @@ func load(root *os.Root) (config, error) {
 	}
 	for id, check := range c.Checks {
 		if !validID.MatchString(id) || len(check.Command) == 0 || strings.TrimSpace(check.Command[0]) == "" || strings.TrimSpace(check.Description) == "" {
-			return c, fmt.Errorf("invalid check %q: expected a valid id, description and command array", id)
+			return c, i18n.Errorf("invalid check %q: expected a valid id, description and command array", "检查项 %q 无效，请提供有效 ID、说明和命令数组", id)
 		}
 	}
 	if c.TasksDir != "" {
@@ -191,12 +192,12 @@ func load(root *os.Root) (config, error) {
 			return c, err
 		}
 		if !info.Mode().IsRegular() {
-			return c, fmt.Errorf("%s: expected a guide file", c.Guide)
+			return c, i18n.Errorf("%s: expected a guide file", "%s：需要指南文件", c.Guide)
 		}
 	}
 	for k, v := range c.StatusAliases {
 		if strings.TrimSpace(k) == "" || standard[k] != "" || standard[v] != v || v == "" {
-			return c, fmt.Errorf("invalid status alias %q -> %q", k, v)
+			return c, i18n.Errorf("invalid status alias %q -> %q", "状态别名 %q → %q 无效", k, v)
 		}
 	}
 	return c, nil

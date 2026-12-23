@@ -3,13 +3,14 @@ package workspace
 import (
 	"bufio"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"path"
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 type Skill struct {
@@ -20,11 +21,13 @@ type Skill struct {
 	Body        string `json:"body,omitempty"`
 }
 
+const descriptionPlaceholder = "Describe when to use this skill"
+
 var skillName = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 func (w *Workspace) NewSkill(name string) (Skill, error) {
 	if !w.accept(name) || len(name) > 64 || !skillName.MatchString(name) {
-		return Skill{}, errors.New("invalid or excluded Skill name")
+		return Skill{}, i18n.Errorf("invalid or excluded Skill name", "技能名称无效或已被排除")
 	}
 	if err := w.directory(w.SkillsDir, true); err != nil {
 		return Skill{}, err
@@ -33,7 +36,7 @@ func (w *Workspace) NewSkill(name string) (Skill, error) {
 	if err := w.root.Mkdir(dir, 0755); err != nil {
 		return Skill{}, err
 	}
-	body := "---\nname: " + name + "\ndescription: 请填写适用场景\n---\n\n# " + name + "\n\n## 执行步骤\n\n## 验证要求\n"
+	body := "---\nname: " + name + "\ndescription: " + descriptionPlaceholder + "\n---\n\n# " + name + "\n\n## Steps\n\n## Verification\n"
 	if err := createFile(w.root, dir+"/SKILL.md", body); err != nil {
 		w.root.Remove(dir)
 		return Skill{}, err
@@ -45,7 +48,7 @@ func (w *Workspace) NewSkill(name string) (Skill, error) {
 func metadata(body string) (map[string]string, error) {
 	lines := strings.Split(strings.ReplaceAll(strings.TrimPrefix(body, "\uFEFF"), "\r\n", "\n"), "\n")
 	if lines[0] != "---" {
-		return nil, errors.New("missing front matter")
+		return nil, i18n.Errorf("missing front matter", "缺少文件头元数据")
 	}
 	fields := map[string]string{}
 	for i := 1; i < len(lines); i++ {
@@ -58,7 +61,7 @@ func metadata(body string) (map[string]string, error) {
 			continue
 		}
 		if _, ok := fields[key]; ok {
-			return nil, fmt.Errorf("duplicate %s", key)
+			return nil, i18n.Errorf("duplicate %s", "%s 重复", key)
 		}
 		val = strings.TrimSpace(val)
 		if val == ">" || val == "|" || val == ">-" || val == "|-" {
@@ -71,12 +74,12 @@ func metadata(body string) (map[string]string, error) {
 		}
 		fields[key] = strings.Trim(val, "\"'")
 	}
-	return nil, errors.New("unterminated front matter")
+	return nil, i18n.Errorf("unterminated front matter", "文件头元数据缺少结束标记")
 }
 
 func (w *Workspace) Skill(name string, full bool) (Skill, error) {
 	if !w.accept(name) {
-		return Skill{}, errors.New("invalid or excluded Skill")
+		return Skill{}, i18n.Errorf("invalid or excluded Skill", "技能无效或已被排除")
 	}
 	s := Skill{Name: name, Path: path.Join(w.SkillsDir, name, "SKILL.md")}
 	var body string
@@ -96,13 +99,13 @@ func (w *Workspace) Skill(name string, full bool) (Skill, error) {
 	s.Description = meta["description"]
 	switch {
 	case err != nil:
-		s.Problem = err.Error()
+		s.Problem = w.Language.Error(err)
 	case !skillName.MatchString(name) || len(name) > 64:
-		s.Problem = "invalid directory name"
+		s.Problem = w.Language.Text("invalid directory name", "目录名称无效")
 	case meta["name"] != name:
-		s.Problem = "name must match directory"
-	case strings.TrimSpace(s.Description) == "" || s.Description == "请填写适用场景":
-		s.Problem = "provide a description"
+		s.Problem = w.Language.Text("name must match directory", "name 必须与目录名称一致")
+	case strings.TrimSpace(s.Description) == "" || s.Description == "请填写适用场景" || s.Description == descriptionPlaceholder:
+		s.Problem = w.Language.Text("provide a description", "请填写技能描述")
 	}
 	return s, nil
 }
@@ -129,7 +132,7 @@ func (w *Workspace) Skills() ([]Skill, error) {
 			continue
 		} // shared resources are not Skills
 		if err != nil {
-			s.Problem = err.Error()
+			s.Problem = w.Language.Error(err)
 		}
 		result = append(result, s)
 	}
@@ -146,7 +149,7 @@ func (w *Workspace) skillHeader(name string) (string, error) {
 		return "", err
 	}
 	if !info.Mode().IsRegular() {
-		return "", errors.New("expected a regular SKILL.md")
+		return "", i18n.Errorf("expected a regular SKILL.md", "SKILL.md 必须是普通文件")
 	}
 	file, err := w.root.Open(name)
 	if err != nil {
@@ -158,7 +161,7 @@ func (w *Workspace) skillHeader(name string) (string, error) {
 	for scan.Scan() {
 		line := scan.Text()
 		if !utf8.ValidString(line) {
-			return "", errors.New("expected UTF-8 front matter")
+			return "", i18n.Errorf("expected UTF-8 front matter", "文件头元数据需使用 UTF-8 编码")
 		}
 		last := line == "---" && header.Len() > 0
 		header.WriteString(line + "\n")

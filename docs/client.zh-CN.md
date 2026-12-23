@@ -13,6 +13,8 @@ wk inspect --root "Example Studio" --json
 
 JSON 命令成功时退出码为 0，标准输出是一个 UTF-8 JSON 对象。工作区读写失败通常返回 1，参数错误返回 2。失败诊断写到标准错误。`skill check` 校验失败时也可返回结构化报告。`check run` 直接转发子进程的输出和正常退出码，不提供 JSON 模式。
 
+界面语言只影响终端提示和标准错误。对相同的工作区和输入，`--lang` 和 `WK_LANG` 不改变 JSON 内容。状态仍用 `review` 等固定值，任务正文和自定义描述保留原文。1.2 起，`startup`、`instructions`、`handoff` 等内置说明统一用英文。客户端按字段和状态值判断，避免匹配提示文字。
+
 ## 任务数据
 
 在仓库根运行 `wk prime --root examples/team --json` 可得到以下数据（节选），字段顺序可变。

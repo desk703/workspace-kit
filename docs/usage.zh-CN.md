@@ -16,6 +16,18 @@
 
 除 `check run` 外，均可在命令末尾加 `--json`。新建任务的每段 ID 由小写英文字母、数字、连字符、下划线组成，首位为字母或数字，最多 80 个字符。避开操作系统保留名称。
 
+## 界面语言
+
+按以下顺序选择帮助、摘要、工作流、交接清单和报错的语言。
+
+1. 单次命令用 `--lang en` 或 `--lang zh`。可以放在命令前，如 `wk --lang zh workflow task`，也可以放在命令和任务 ID 后，如 `wk task prime first-review --lang en`。
+2. 终端偏好用 `WK_LANG`。在 Bash 或 Zsh 中运行 `export WK_LANG=en`，在 PowerShell 中运行 `$env:WK_LANG = 'en'`。将值换成 `zh` 即可固定使用简体中文。
+3. 默认的 `auto` 依次读取 `LC_ALL`、`LC_MESSAGES`、`LANG` 中第一个非空值。三项都未设置时，macOS 读取首选语言，Windows 读取用户界面语言。`zh` 及其地区、文字变体使用简体中文。其他情况（包括 `C` 和 `POSIX`）使用英文。
+
+`wk prime --lang auto` 可临时忽略终端偏好。要恢复自动选择，运行 `unset WK_LANG` 或在 PowerShell 中运行 `Remove-Item Env:WK_LANG`。无法识别的 `WK_LANG` 回退到英文。无效的 `--lang` 会在执行前返回退出码 2。
+
+界面语言只影响内置提示。命令、选项和状态参数始终用英文，例如 `--status review`。任务原文、项目模板、外部检查输出和 [JSON v1](client.zh-CN.md) 不随界面语言改变。新建任务和 Skill 的内置模板使用英文。
+
 ## 任务定位和子任务
 
 ```text
@@ -70,7 +82,7 @@ wk task update survey/sources --status active --owner "资料编辑" --next "核
 
 `wk repo list` 和 `wk repo path NAME` 只解析声明和路径，不保证检出有效。本机 `local_repo_map.json` 若存在，按已声明短名覆盖默认路径，允许本机绝对路径及相对工作区根的路径。先检查本机映射，避免指向不受信任的目录。工具不读取其他工作区的清单。
 
-`wk repo status [NAME]` 对选中的本地 Git 检出核对仓根与清单的 owner/repo 后缀，报告实际分支、提交、修改和已知上游差异。缺失、身份不符或命令失败时显示 unavailable。仅读取本地引用，不抓取远端，不同步工作树，不检查嵌套子模块。应对照任务卡里的实际工作副本与版本另行核对。
+`wk repo status [NAME]` 对选中的本地 Git 检出核对仓根与清单的 owner/repo 后缀，报告实际分支、提交、修改和已知上游差异。缺失、身份不符或命令失败时显示「不可用」（JSON 为 `unavailable`）。仅读取本地引用，不抓取远端，不同步工作树，不检查嵌套子模块。应对照任务卡里的实际工作副本与版本另行核对。
 
 ## 任务卡
 
@@ -96,7 +108,7 @@ wk task update survey/sources --status active --owner "资料编辑" --next "核
 - 同一状态按任务目录名排序。读取直属非隐藏任务目录内的普通 `TASK.md` 文件，跳过链接卡片、链接任务目录和嵌套的过程文件。默认目录不存在时返回空列表。显式指定的任务目录不存在时另附警告。单卡读取或编码错误会报告路径并计入 `unknown`，其他卡照常返回。整个目录无法读取时命令失败。
 - 旧卡支持「状态」、加粗字段名、全角空格和句号分隔。状态值以完整一句「已完成。」开头且没有冲突状态时可识别为完成。「已完成初步验证」和「已合并」仍需核对。只在续做或复查时更新原卡即可。
 
-| 输出与排序 | 内置中文值 |
+| JSON 状态与排序 | 内置中文值 |
 | --- | --- |
 | active | 进行中 |
 | blocked | 受阻 |

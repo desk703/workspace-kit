@@ -9,11 +9,13 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 func (r Report) Filter(state, query, kind string) (Report, error) {
 	if state != "" && !slices.Contains(States, state) {
-		return r, fmt.Errorf("unrecognized state %q", state)
+		return r, i18n.Errorf("unrecognized state %q", "无法识别状态 %q", state)
 	}
 	query = strings.ToLower(query)
 	filtered := []Task{}
@@ -57,7 +59,7 @@ func (w *Workspace) checkFile(name string) error {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s: expected a regular file", name)
+		return i18n.Errorf("%s: expected a regular file", "%s：需要普通文件", name)
 	}
 	return nil
 }
@@ -77,7 +79,7 @@ func (w *Workspace) document(name string) (string, error) {
 		return "", err
 	}
 	if len(data) > limit || !utf8.Valid(data) {
-		return "", fmt.Errorf("%s: expected UTF-8 within 16 MiB", name)
+		return "", i18n.Errorf("%s: expected UTF-8 within 16 MiB", "%s：文件需使用 UTF-8 编码且不超过 16 MiB", name)
 	}
 	return string(data), nil
 }
@@ -100,7 +102,7 @@ func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
 	t, err := parse(strings.NewReader(body), w.StatusAliases)
 	if err != nil {
 		t = Task{Status: "unknown"}
-		d.Warnings = append(d.Warnings, err.Error())
+		d.Warnings = append(d.Warnings, w.Language.Error(err))
 	}
 	t.locate(id, dir)
 	d.SchemaVersion, d.Root, d.Task, d.Local, d.Revision = 1, w.Root(), t, dir+"/local", revision(body)
@@ -116,26 +118,26 @@ func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
 	}
 	entries := w.entries(dir)
 	d.Entries = &entries
-	d.context(body)
+	d.context(body, w.Language)
 	if t.Status == "unknown" {
-		d.Warnings = append(d.Warnings, "核对原卡状态，不从历史记录推断进度。")
+		d.Warnings = append(d.Warnings, w.Language.Text("Check the status on the original card. Do not infer progress from its history.", "核对原卡状态，不从历史记录推断进度。"))
 	}
 	if handoff {
 		d.Handoff = []string{
-			"核对起始输入、版本及排除的候选。保留已确认范围，重新核实操作授权。",
-			"交接原反馈、复现条件、候选与证据。local/ 仅为本机路径，跨机需另给取件引用。",
-			"分别确认实测、人工认可、接收、集成与发布。列出未验证项、接收人和下一步。"}
+			w.Language.Text("Check the inputs, versions, and excluded alternatives. Keep the agreed scope and reconfirm permissions.", "核对起始输入、版本及排除的候选。保留已确认范围，重新核实操作授权。"),
+			w.Language.Text("Share the original feedback, reproduction steps, candidates, and evidence. Provide a separate link for materials in local/ when switching machines.", "交接原反馈、复现条件、候选与证据。local/ 仅为本机路径，跨机需另给取件引用。"),
+			w.Language.Text("Record testing, approval, receipt, integration, and release separately. List what remains unverified, who takes over, and the next step.", "分别确认实测、人工认可、接收、集成与发布。列出未验证项、接收人和下一步。")}
 		if d.Current == "" {
-			d.Warnings = append(d.Warnings, "缺少本轮工作段，交接前核对基线、证据、决定与复测项。")
+			d.Warnings = append(d.Warnings, w.Language.Text("No Current work section. Check the baseline, evidence, decisions, and retests before handing off.", "缺少本轮工作段，交接前核对基线、证据、决定与复测项。"))
 		}
 		if t.Next == "" && t.Status != "done" {
-			d.Warnings = append(d.Warnings, "未确认下一步，请核对原卡。")
+			d.Warnings = append(d.Warnings, w.Language.Text("No next step confirmed. Check the original card.", "未确认下一步，请核对原卡。"))
 		}
 	}
 	return d, nil
 }
 
-func (d *Detail) context(body string) {
+func (d *Detail) context(body string, lang i18n.Language) {
 	var header, current strings.Builder
 	inHeader, inCurrent, found := true, false, false
 	fence := ""
@@ -166,7 +168,7 @@ func (d *Detail) context(body string) {
 			}
 			inCurrent = title == "本轮工作" || strings.EqualFold(title, "Current work")
 			if inCurrent && found {
-				d.Warnings = append(d.Warnings, "存在多个本轮工作段，请核对原卡。")
+				d.Warnings = append(d.Warnings, lang.Text("Multiple Current work sections found. Check the original card.", "存在多个本轮工作段，请核对原卡。"))
 				current.Reset()
 				inCurrent = false
 			}
@@ -191,7 +193,7 @@ func (d *Detail) context(body string) {
 	clip := func(text string) string {
 		r := []rune(strings.TrimSpace(text))
 		if len(r) > 1600 {
-			d.Warnings = append(d.Warnings, "摘要截断，请用 wk task show 查看原卡。")
+			d.Warnings = append(d.Warnings, lang.Text("Summary truncated. Run wk task show to read the full card.", "摘要截断，请用 wk task show 查看原卡。"))
 			return string(r[:1600]) + "…"
 		}
 		return string(r)

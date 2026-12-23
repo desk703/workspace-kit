@@ -1,12 +1,13 @@
 package workspace
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 type Change struct {
@@ -67,10 +68,10 @@ func slots(lines []string, c Change) (map[string]slot, int, error) {
 			continue
 		}
 		if _, ok := result[field]; ok {
-			return nil, 0, fmt.Errorf("duplicate %s fields; review the card", field)
+			return nil, 0, i18n.Errorf("duplicate %s fields; review the card", "%s 字段重复，请核对任务卡", field)
 		}
 		if table && (!strings.Contains(strings.Trim(s, "|"), "|") || strings.Contains(value, "|")) {
-			return nil, 0, errors.New("ambiguous table field")
+			return nil, 0, i18n.Errorf("ambiguous table field", "无法确定表格字段")
 		}
 		start := strings.Index(line, s) + offset
 		end := start + len(value)
@@ -87,14 +88,14 @@ var chineseStatus = map[string]string{"planned": "计划中", "active": "进行�
 
 func (w *Workspace) edit(body string, c Change) (string, error) {
 	if c.Status == nil && c.Next == nil && c.Kind == nil && c.Owner == nil {
-		return "", errors.New("provide --status, --next, --kind or --owner")
+		return "", i18n.Errorf("provide --status, --next, --kind or --owner", "请指定 --status、--next、--kind 或 --owner")
 	}
 	if c.Status != nil && chineseStatus[*c.Status] == "" {
-		return "", errors.New("invalid status; choose planned, active, blocked, review or done")
+		return "", i18n.Errorf("invalid status; choose planned, active, blocked, review or done", "状态无效，请使用 planned、active、blocked、review 或 done")
 	}
 	for key, value := range map[string]*string{"next": c.Next, "kind": c.Kind, "owner": c.Owner} {
 		if value != nil && (!utf8.ValidString(*value) || strings.ContainsAny(*value, "\r\n\x00")) {
-			return "", fmt.Errorf("%s must be a single UTF-8 line", key)
+			return "", i18n.Errorf("%s must be a single UTF-8 line", "%s 必须是单行 UTF-8 文本", key)
 		}
 	}
 	old, err := parse(strings.NewReader(body), w.StatusAliases)
@@ -114,7 +115,7 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 	if v, ok := fields["status"]; ok {
 		val := lines[v.row][v.start:v.end]
 		if old.Status == "unknown" || (c.Status != nil && standard[val] == "" && w.StatusAliases[val] == "") {
-			return "", errors.New("ambiguous or narrative status; separate the note from the status before updating")
+			return "", i18n.Errorf("ambiguous or narrative status; separate the note from the status before updating", "无法确认状态，请将说明与状态分开后再更新")
 		}
 	}
 	eol := "\n"
@@ -139,7 +140,7 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 		val := strings.TrimSpace(*value)
 		if !exists {
 			if !c.AddFields && !c.DryRun {
-				return "", fmt.Errorf("missing %s; preview with --dry-run, confirm with --add-fields", key)
+				return "", i18n.Errorf("missing %s; preview with --dry-run, confirm with --add-fields", "缺少 %s，请先用 --dry-run 预览，再用 --add-fields 确认添加", key)
 			}
 			if key == "status" {
 				val = chineseStatus[val]
@@ -151,7 +152,7 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 			val = chineseStatus[val]
 		}
 		if v.table && strings.Contains(val, "|") {
-			return "", errors.New("table value cannot contain |")
+			return "", i18n.Errorf("table value cannot contain |", "表格字段不能包含 |")
 		}
 		line := lines[v.row]
 		if v.start == v.end && !v.chinese && val != "" && strings.HasSuffix(line[:v.start], ":") {
@@ -174,7 +175,7 @@ func (w *Workspace) edit(body string, c Change) (string, error) {
 	if c.Status != nil && updated.Status != *c.Status ||
 		c.Kind != nil && updated.Kind != strings.TrimSpace(*c.Kind) ||
 		c.Owner != nil && updated.Owner != strings.TrimSpace(*c.Owner) {
-		return "", errors.New("updated header did not round-trip")
+		return "", i18n.Errorf("updated header did not round-trip", "更新后的卡头无法按原值读回")
 	}
 	return result, nil
 }
@@ -194,7 +195,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 		var err error
 		f, err = w.root.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err != nil {
-			return Detail{}, fmt.Errorf("cannot lock task (check for an active writer): %w", err)
+			return Detail{}, i18n.Errorf("cannot lock task (check for an active writer): %w", "无法锁定任务，请检查是否有其他进程正在写入。%w", err)
 		}
 		defer func() {
 			if f != nil {
@@ -208,7 +209,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 		return Detail{}, err
 	}
 	if c.IfMatch != "" && d.Revision != c.IfMatch {
-		return Detail{}, errors.New("stale revision; read the task again")
+		return Detail{}, i18n.Errorf("stale revision; read the task again", "任务版本已过期，请重新读取任务卡")
 	}
 	result, err := w.edit(d.Body, c)
 	if err != nil {
@@ -229,7 +230,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 		return Detail{}, err
 	}
 	if !st.Mode().IsRegular() || st.Mode().Perm()&0222 == 0 {
-		return Detail{}, errors.New("card is not a writable regular file")
+		return Detail{}, i18n.Errorf("card is not a writable regular file", "任务卡必须是可写的普通文件")
 	}
 	if err = f.Chmod(st.Mode().Perm()); err != nil {
 		return Detail{}, err
@@ -248,7 +249,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 		return Detail{}, err
 	}
 	if latest != d.Body {
-		return Detail{}, errors.New("task changed during update; read it again")
+		return Detail{}, i18n.Errorf("task changed during update; read it again", "更新时任务卡已发生变化，请重新读取")
 	}
 	if err = w.root.Rename(lock, t.Path); err != nil {
 		return Detail{}, err

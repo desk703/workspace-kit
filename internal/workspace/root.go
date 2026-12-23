@@ -2,12 +2,13 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 // Discover stops even at a worktree .git file or a broken configuration.
@@ -66,7 +67,7 @@ func (w *Workspace) directory(dir string, create bool) error {
 			return err
 		}
 		if !st.IsDir() {
-			return fmt.Errorf("%s: expected a directory, not a link or file", prefix)
+			return i18n.Errorf("%s: expected a directory, not a link or file", "%s：需要真实目录，请勿使用链接或文件", prefix)
 		}
 	}
 	return nil

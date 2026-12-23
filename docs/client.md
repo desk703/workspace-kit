@@ -13,6 +13,8 @@ wk inspect --root "Example Studio" --json
 
 A successful JSON command exits with code 0 and writes one UTF-8 JSON object to stdout. Invalid arguments return 2. Workspace errors normally return 1. Read diagnostics from stderr. A failed `skill check` can also return a structured report. The separate `check run` command forwards the child process's output and exit status and has no JSON mode.
 
+The interface language affects human-readable output and stderr. Given the same workspace and inputs, `--lang` and `WK_LANG` leave JSON unchanged. Status codes such as `review` stay fixed. Task bodies and custom descriptions retain the author's text. Starting with 1.2, built-in messages in fields such as `startup`, `instructions`, and `handoff` use English. Base client logic on structured fields and codes, and treat prose as display text.
+
 ## Task data
 
 Run `wk prime --root examples/team-en --json` from the repository root. Here is an excerpt. Field order may vary.

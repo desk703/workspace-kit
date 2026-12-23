@@ -2,10 +2,11 @@ package workspace
 
 import (
 	"encoding/json"
-	"fmt"
 	"path"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 // Only direct repositories use paths relative to this workspace. Other fields
@@ -22,10 +23,10 @@ func (w *Workspace) repositories(identities map[string]string) (map[string]strin
 			Repos         []struct{ ID, Path string }
 		}
 		if err := json.Unmarshal(data, &manifest); err != nil {
-			return nil, fmt.Errorf("%s: %w", w.RepositoryManifest, err)
+			return nil, i18n.Errorf("%s: %w", "%s：%w", w.RepositoryManifest, err)
 		}
 		if manifest.SchemaVersion != 1 || manifest.Repos == nil {
-			return nil, fmt.Errorf("%s: expected schemaVersion 1 and repos array", w.RepositoryManifest)
+			return nil, i18n.Errorf("%s: expected schemaVersion 1 and repos array", "%s：需要 schemaVersion 1 和 repos 数组", w.RepositoryManifest)
 		}
 		for _, repo := range manifest.Repos {
 			if err := validatePath(repo.ID); err != nil {
@@ -36,7 +37,7 @@ func (w *Workspace) repositories(identities map[string]string) (map[string]strin
 			}
 			name := path.Base(repo.ID)
 			if repos[name] != "" {
-				return nil, fmt.Errorf("%s: duplicate repository name %q", w.RepositoryManifest, name)
+				return nil, i18n.Errorf("%s: duplicate repository name %q", "%s：仓库名 %q 重复", w.RepositoryManifest, name)
 			}
 			repos[name] = repo.Path
 			if identities != nil {
@@ -56,7 +57,7 @@ func (w *Workspace) newCard(id string, kind *string) (string, Task, error) {
 			return "", Task{}, err
 		}
 		if !utf8.Valid(data) {
-			return "", Task{}, fmt.Errorf("%s: expected UTF-8", w.TaskTemplate)
+			return "", Task{}, i18n.Errorf("%s: expected UTF-8", "%s：文件需使用 UTF-8 编码", w.TaskTemplate)
 		}
 		body = strings.NewReplacer("<task-id>", id, "<任务名称>", id).Replace(string(data))
 		lines := strings.Split(body, "\n")
@@ -87,7 +88,7 @@ func (w *Workspace) newCard(id string, kind *string) (string, Task, error) {
 		return "", Task{}, err
 	}
 	if t.Status != "planned" {
-		return "", Task{}, fmt.Errorf("%s: template must start with one planned status", w.TaskTemplate)
+		return "", Task{}, i18n.Errorf("%s: template must start with one planned status", "%s：模板开头应有且仅有一个 planned 状态", w.TaskTemplate)
 	}
 	return body, t, nil
 }

@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -10,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 type Repository struct {
@@ -35,19 +36,19 @@ func (w *Workspace) Repos(name string, status bool) ([]Repository, error) {
 		return nil, err
 	}
 	if name != "" && paths[name] == "" {
-		return nil, fmt.Errorf("unknown repository %q", name)
+		return nil, i18n.Errorf("unknown repository %q", "未声明仓库 %q", name)
 	}
 	var overrides map[string]string
 	const file = "local_repo_map.json"
 	if st, err := w.root.Lstat(file); err == nil {
 		if !st.Mode().IsRegular() {
-			return nil, errors.New("invalid local_repo_map.json")
+			return nil, i18n.Errorf("invalid local_repo_map.json", "local_repo_map.json 格式无效")
 		}
 		if err := readJSON(w.root, file, &overrides); err != nil {
 			return nil, err
 		}
 		if overrides == nil {
-			return nil, errors.New("expected repo path mapping")
+			return nil, i18n.Errorf("expected repo path mapping", "需要提供仓库名称到路径的映射")
 		}
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
@@ -60,7 +61,7 @@ func (w *Workspace) Repos(name string, status bool) ([]Repository, error) {
 		r := Repository{Name: key, ID: ids[key], Declared: paths[key], Path: paths[key]}
 		if v, ok := overrides[key]; ok {
 			if strings.TrimSpace(v) == "" || strings.ContainsAny(v, "\x00\r\n") {
-				return nil, fmt.Errorf("invalid local mapping for %q", key)
+				return nil, i18n.Errorf("invalid local mapping for %q", "%q 的本机路径映射无效", key)
 			}
 			r.Mapped = true
 			r.Path = v
@@ -70,7 +71,7 @@ func (w *Workspace) Repos(name string, status bool) ([]Repository, error) {
 		}
 		r.Path = filepath.Clean(r.Path)
 		if status {
-			r.inspectGit()
+			r.inspectGit(w.Language)
 		}
 		result = append(result, r)
 	}
@@ -91,34 +92,34 @@ func (r *Repository) git(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func (r *Repository) inspectGit() {
+func (r *Repository) inspectGit(lang i18n.Language) {
 	r.State = "unavailable"
 	if _, err := os.Lstat(filepath.Join(r.Path, ".git")); err != nil {
-		r.Warning = "missing checkout or .git"
+		r.Warning = lang.Text("missing checkout or .git", "缺少检出目录或 .git")
 		return
 	}
 	top, err := r.git("rev-parse", "--show-toplevel")
 	if err != nil {
-		r.Warning = "cannot read checkout"
+		r.Warning = lang.Text("cannot read checkout", "无法读取检出目录")
 		return
 	}
 	a, errA := os.Stat(top)
 	b, errB := os.Stat(r.Path)
 	if errA != nil || errB != nil || !os.SameFile(a, b) {
-		r.Warning = "unexpected Git root"
+		r.Warning = lang.Text("unexpected Git root", "Git 根目录与声明不一致")
 		return
 	}
 	if strings.Contains(r.ID, "/") {
 		origin, err := r.git("remote", "get-url", "origin")
 		origin = strings.TrimSuffix(strings.TrimSuffix(origin, "/"), ".git")
 		if err != nil || !(strings.HasSuffix(origin, "/"+r.ID) || strings.HasSuffix(origin, ":"+r.ID)) {
-			r.Warning = "origin missing or different from declared identity"
+			r.Warning = lang.Text("origin missing or different from declared identity", "缺少 origin 或与声明的仓库不一致")
 			return
 		}
 	}
 	out, err := r.git("status", "--porcelain=v2", "--branch", "--untracked-files=normal", "--ignore-submodules=all")
 	if err != nil {
-		r.Warning = "git status failed"
+		r.Warning = lang.Text("git status failed", "git status 执行失败")
 		return
 	}
 	r.State = "clean"

@@ -18,6 +18,18 @@ From a nested repository, pass both the outer workspace root and the full task I
 
 Append `--json` to any of these commands except `check run`. Each part of a new task ID must start with a lowercase ASCII letter or digit. Use up to 80 lowercase ASCII letters, digits, hyphens, or underscores per part. Avoid names reserved by the operating system.
 
+## Interface language
+
+Help, summaries, workflow instructions, handoff checklists, and diagnostics use the first applicable setting.
+
+1. For one command, pass `--lang en` or `--lang zh`. Put it before the command (`wk --lang zh workflow task`) or after the command and its ID (`wk task prime first-review --lang en`).
+2. For a terminal session, run `export WK_LANG=en` in Bash or Zsh, or `$env:WK_LANG = 'en'` in PowerShell. Use `zh` for Simplified Chinese.
+3. The default, `auto`, uses the first nonempty value of `LC_ALL`, `LC_MESSAGES`, and `LANG`. If all three are unset, wk checks the first preferred language on macOS or the user's UI language on Windows. Chinese locales (`zh` and its regional or script variants) select Simplified Chinese. Everything else, including `C` and `POSIX`, selects English.
+
+Use `wk prime --lang auto` to bypass the session setting once. Run `unset WK_LANG` or, in PowerShell, `Remove-Item Env:WK_LANG` to restore automatic selection. An unsupported `WK_LANG` falls back to English. An invalid `--lang` exits with code 2 before running the command.
+
+Commands, options, and status arguments always use English, for example `--status review`. Task text, project templates, external check output, and [JSON v1](client.md) stay the same in either interface. The built-in templates for new tasks and skills use English.
+
 ## Task resolution and subtasks
 
 ```text
@@ -102,7 +114,7 @@ The summary comes from the header before the first level-two or deeper heading o
 - Within each status, tasks sort by directory name. The scanner reads regular `TASK.md` files in direct, visible task directories and skips symlinks and nested working files. A missing default task directory gives an empty list. A missing explicitly configured directory adds a warning. If one card is unreadable or incorrectly encoded, its path appears with an `unknown` status and the other results remain available. Failure to read the entire directory fails the command.
 - Older Chinese cards can use `状态`, bold field names, full-width spaces, and sentence punctuation. A leading complete sentence such as `已完成。` can indicate completion when no status conflicts. Phrases such as `已完成初步验证` and `已合并` still need review. Update older cards when resuming or reviewing them.
 
-| Output in sort order | Built-in Chinese value |
+| JSON status in sort order | Built-in Chinese value |
 | --- | --- |
 | `active` | 进行中 |
 | `blocked` | 受阻 |
