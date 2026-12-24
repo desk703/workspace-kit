@@ -173,6 +173,13 @@ func TestPartialSearch(t *testing.T) {
 	}
 	invokeWK(t, 1, "check")
 	invokeWK(t, 1, "repo", "remove", "web")
+	invokeWK(t, 0, "task", "new", "another")
+	for _, args := range [][]string{{"task", "list", "--json"}, {"task", "list", "--json", "--query", "valid"}} {
+		raw, _ := invokeWK(t, 0, args...)
+		if !strings.Contains(raw, `"validCount":2`) || !strings.Contains(raw, `"invalidCount":1`) || !strings.Contains(raw, `"warnings":[`) || strings.Contains(raw, `"id":"another"`) != (len(args) == 3) {
+			t.Fatal(raw)
+		}
+	}
 }
 
 func TestOrganizationHandoff(t *testing.T) {
@@ -196,5 +203,69 @@ func TestOrganizationHandoff(t *testing.T) {
 	d := result[workspace.Detail](t, "task", "show", "layout", "--handoff")
 	if !strings.Contains(d.Current, "output/title.md") || d.Authorization == v.Authorization {
 		t.Fatal(d)
+	}
+}
+
+func TestInvalidInventoryEntries(t *testing.T) {
+	for _, issue := range []string{"missing-card", "missing-guide", "bad-state", "duplicate", "cycle", "orphan"} {
+		t.Run(issue, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			invokeWK(t, 0, "workspace", "init")
+			invokeWK(t, 0, "repo", "add", "demo", "example/demo")
+			invokeWK(t, 0, "task", "new", "valid")
+			invokeWK(t, 0, "task", "new", "bad")
+			const bad = "task/bad/TASK.md"
+			const header = "# Bad\n- Kind: dev\n- Status: active\n"
+			switch issue {
+			case "missing-card":
+				if err := os.Rename(bad, "backup"); err != nil {
+					t.Fatal(err)
+				}
+			case "missing-guide":
+				if err := os.Rename("task/bad/AGENTS.md", "guide"); err != nil {
+					t.Fatal(err)
+				}
+			case "bad-state":
+				writeFixture(t, bad, strings.Replace(header, "active", "unknown", 1))
+			case "duplicate":
+				writeFixture(t, "archive/bad/TASK.md", header)
+				writeFixture(t, "archive/bad/AGENTS.md", "Guide")
+			case "cycle":
+				writeFixture(t, bad, header+"- Parent: bad\n")
+			case "orphan":
+				writeFixture(t, bad, header+"- Parent: absent\n")
+			}
+			out, _ := invokeWK(t, 1, "check", "--json")
+			if !strings.Contains(out, "/bad/") && !strings.Contains(out, "archive/bad") {
+				t.Fatal(out)
+			}
+			for _, filter := range [][]string{nil, {"--query", "valid"}, {"--query", "nothing"}} {
+				raw, _ := invokeWK(t, 0, append([]string{"task", "list", "--json"}, filter...)...)
+				var data struct {
+					Incomplete               bool
+					ValidCount, InvalidCount int
+					Warnings                 []string
+					Result                   []workspace.Task
+				}
+				if err := json.Unmarshal([]byte(raw), &data); err != nil {
+					t.Fatal(err)
+				}
+				if !data.Incomplete || data.ValidCount != 1 || data.InvalidCount != 1 || len(data.Warnings) != 1 || strings.Contains(raw, `"id":"bad"`) {
+					t.Fatal(raw)
+				}
+				if len(filter) == 0 || filter[1] == "valid" {
+					if len(data.Result) != 1 || data.Result[0].ID != "valid" {
+						t.Fatal(raw)
+					}
+				} else if len(data.Result) != 0 {
+					t.Fatal(raw)
+				}
+			}
+			before := fixtureText(t, "workspace-kit.json")
+			invokeWK(t, 1, "repo", "remove", "demo")
+			if fixtureText(t, "workspace-kit.json") != before {
+				t.Fatal("registration changed")
+			}
+		})
 	}
 }

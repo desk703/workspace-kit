@@ -107,6 +107,15 @@ func (w *Workspace) ReadDetail(id string, full, handoff, archive bool) (Detail, 
 	return d, nil
 }
 
+func standaloneHint(line string) bool {
+	rest, ok := strings.CutPrefix(line, "<!--")
+	if !ok {
+		return false
+	}
+	content, tail, closed := strings.Cut(rest, "-->")
+	return closed && tail == "" && !strings.Contains(content, "--") && !strings.HasPrefix(content, ">") && !strings.HasPrefix(content, "->")
+}
+
 func (d *Detail) context(body string, lang i18n.Language) {
 	const limit = 1600
 	d.Summary = &Summary{}
@@ -126,11 +135,20 @@ func (d *Detail) context(body string, lang i18n.Language) {
 			}
 			continue
 		}
-		if inComment || strings.Contains(s, "<!--") {
-			inComment = strings.LastIndex(s, "<!--") > strings.LastIndex(s, "-->") || inComment && !strings.Contains(s, "-->")
-			if active != nil && (inComment || !strings.HasPrefix(s, "<!--") || !strings.HasSuffix(s, "-->")) {
+		// Only one complete, standalone template hint can be dropped.
+		// A prefix/suffix check alone swallows visible restrictions between comments.
+		if inComment || strings.Contains(s, "<!--") || strings.Contains(s, "-->") {
+			if !inComment && standaloneHint(s) {
+				continue
+			}
+			if active != nil {
 				active.unsafe = true
 			}
+			// An ambiguous heading could conceal a second scope section.
+			if strings.Contains(s, "##") || inComment && strings.Contains(s, "<!--") {
+				auth.unsafe = true
+			}
+			inComment = strings.LastIndex(s, "<!--") > strings.LastIndex(s, "-->") || inComment && !strings.Contains(s, "-->")
 			continue
 		}
 		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
@@ -143,8 +161,15 @@ func (d *Detail) context(body string, lang i18n.Language) {
 			}
 			continue
 		}
-		if strings.HasPrefix(s, "## ") {
+		if active == &auth && strings.HasPrefix(s, ">") {
+			auth.unsafe = true
+		}
+		if strings.HasPrefix(s, "## ") || strings.HasPrefix(s, "##\t") {
 			title := strings.TrimSpace(s[3:])
+			// Markdown permits trailing closing marks after a space.
+			if prefix := strings.TrimRight(title, "#"); strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t") {
+				title = strings.TrimSpace(prefix)
+			}
 			if len(d.Sections) < 12 {
 				d.Sections = append(d.Sections, brief(title))
 			}
@@ -181,6 +206,9 @@ func (d *Detail) context(body string, lang i18n.Language) {
 				}
 			}
 		}
+	}
+	if inComment {
+		auth.unsafe = true
 	}
 	clip := func(part *section) string {
 		text := strings.TrimSpace(part.String())
