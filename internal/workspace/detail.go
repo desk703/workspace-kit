@@ -13,44 +13,33 @@ import (
 	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
-func (r Report) Filter(state, query, kind string) (Report, error) {
-	if state != "" && !slices.Contains(States, state) {
-		return r, i18n.Errorf("unrecognized state %q", "无法识别状态 %q", state)
-	}
-	query = strings.ToLower(query)
-	filtered := []Task{}
-	for _, t := range r.Tasks {
-		if kind != "" && t.Kind != kind || state != "" && t.Status != state {
-			continue
-		}
-		if strings.Contains(strings.ToLower(t.Title), query) || strings.Contains(strings.ToLower(t.ID), query) {
-			filtered = append(filtered, t)
-		}
-	}
-	r.Tasks = filtered
-	return r, nil
+type Summary struct {
+	Goal          string `json:"goal"`
+	Authorization string `json:"authorization"`
+	Current       string `json:"current"`
 }
-
 type Detail struct {
-	*Entries
-	ParentPath    string   `json:"parentPath,omitempty"`
-	SchemaVersion int      `json:"schemaVersion"`
-	Root          string   `json:"root"`
-	Task          Task     `json:"task"`
-	Local         string   `json:"local"`
-	Revision      string   `json:"revision"`
-	Header        string   `json:"header,omitempty"`
-	Current       string   `json:"current,omitempty"`
-	Sections      []string `json:"sections,omitempty"`
-	Related       []string `json:"related,omitempty"`
-	Resume        string   `json:"resume,omitempty"`
-	Handoff       []string `json:"handoff,omitempty"`
-	Warnings      []string `json:"warnings,omitempty"`
-	Body          string   `json:"body,omitempty"`
+	*Summary
+	SchemaVersion int    `json:"schemaVersion"`
+	Root          string `json:"root"`
+	Task          Task   `json:"task"`
+
+	Revision string `json:"revision"`
+	Header   string `json:"header,omitempty"`
+
+	Sections []string `json:"sections,omitempty"`
+	Related  []string `json:"related,omitempty"`
+
+	Handoff  []string `json:"handoff,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	Body     string   `json:"body,omitempty"`
 }
 
 // Check every ancestor and reject linked cards.
 func (w *Workspace) checkFile(name string) error {
+	if w.excluded(name) {
+		return errExcluded
+	}
 	if err := w.directory(path.Dir(name), false); err != nil {
 		return err
 	}
@@ -89,39 +78,20 @@ func revision(body string) string { return fmt.Sprintf("%x", sha256.Sum256([]byt
 var taskLink = regexp.MustCompile(`\]\(([^)\n]*TASK\.md(?:#[^)\n]*)?)\)`)
 
 func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
+	return w.ReadDetail(id, full, handoff, false)
+}
+func (w *Workspace) ReadDetail(id string, full, handoff, archive bool) (Detail, error) {
 	var d Detail
-	dir, err := w.taskPath(id)
+	t, body, err := w.card(id, archive)
 	if err != nil {
 		return d, err
 	}
-	name := dir + "/TASK.md"
-	body, err := w.document(name)
-	if err != nil {
-		return d, err
-	}
-	t, err := parse(strings.NewReader(body), w.StatusAliases)
-	if err != nil {
-		t = Task{Status: "unknown"}
-		d.Warnings = append(d.Warnings, w.Language.Error(err))
-	}
-	t.locate(id, dir)
-	d.SchemaVersion, d.Root, d.Task, d.Local, d.Revision = 1, w.Root(), t, dir+"/local", revision(body)
-	if t.ParentID != "" {
-		d.ParentPath = path.Join(w.taskDir(), t.ParentID, "TASK.md")
-	}
-	if st, err := w.root.Lstat(dir + "/NEXT.md"); err == nil && st.Mode().IsRegular() {
-		d.Resume = dir + "/NEXT.md"
-	}
+	d.SchemaVersion, d.Root, d.Task, d.Revision = 2, w.Root(), t, revision(body)
 	if full {
 		d.Body = body
 		return d, nil
 	}
-	entries := w.entries(dir)
-	d.Entries = &entries
 	d.context(body, w.Language)
-	if t.Status == "unknown" {
-		d.Warnings = append(d.Warnings, w.Language.Text("Check the status on the original card. Do not infer progress from its history.", "核对原卡状态，不从历史记录推断进度。"))
-	}
 	if handoff {
 		d.Handoff = []string{
 			w.Language.Text("Check the inputs, versions, and excluded alternatives. Keep the agreed scope and reconfirm permissions.", "核对起始输入、版本及排除的候选。保留已确认范围，重新核实操作授权。"),
@@ -138,48 +108,70 @@ func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
 }
 
 func (d *Detail) context(body string, lang i18n.Language) {
-	var header, current strings.Builder
-	inHeader, inCurrent, found := true, false, false
+	const limit = 1600
+	d.Summary = &Summary{}
+	type section struct {
+		strings.Builder
+		seen, unsafe bool
+	}
+	var header, goal, auth, current section
+	active := &header
 	fence := ""
+	inComment := false
 	for raw := range strings.Lines(body) {
 		s := strings.TrimSpace(raw)
-		// A one-line template hint does not count as handoff evidence.
-		if strings.HasPrefix(s, "<!--") && strings.HasSuffix(s, "-->") {
-			continue
-		}
 		if fence != "" {
-			if strings.HasPrefix(s, fence) {
+			if strings.HasPrefix(s, fence) && strings.Trim(s, fence[:1]) == "" {
 				fence = ""
 			}
 			continue
 		}
-		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
-			fence = s[:3]
-			inHeader = false
+		if inComment || strings.Contains(s, "<!--") {
+			inComment = strings.LastIndex(s, "<!--") > strings.LastIndex(s, "-->") || inComment && !strings.Contains(s, "-->")
+			if active != nil && (inComment || !strings.HasPrefix(s, "<!--") || !strings.HasSuffix(s, "-->")) {
+				active.unsafe = true
+			}
 			continue
 		}
-		if endOfHeader(s) {
-			inHeader = false
+		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
+			fence = s[:len(s)-len(strings.TrimLeft(s, s[:1]))]
+			if active != nil {
+				active.unsafe = true
+			}
+			if active == &header {
+				active = nil
+			}
+			continue
 		}
 		if strings.HasPrefix(s, "## ") {
 			title := strings.TrimSpace(s[3:])
 			if len(d.Sections) < 12 {
 				d.Sections = append(d.Sections, brief(title))
 			}
-			inCurrent = title == "本轮工作" || strings.EqualFold(title, "Current work")
-			if inCurrent && found {
-				d.Warnings = append(d.Warnings, lang.Text("Multiple Current work sections found. Check the original card.", "存在多个本轮工作段，请核对原卡。"))
-				current.Reset()
-				inCurrent = false
+			switch strings.ToLower(title) {
+			case "目标", "goal":
+				active = &goal
+			case "范围与授权", "scope and authorization":
+				active = &auth
+			case "本轮工作", "current work":
+				active = &current
+			default:
+				active = nil
 			}
-			found = found || inCurrent
+			if active != nil {
+				if active.seen {
+					active.unsafe = true
+				}
+				active.seen = true
+			}
 			continue
 		}
-		if inHeader && header.Len() < 12000 {
-			header.WriteString(raw)
-		}
-		if inCurrent && current.Len() < 12000 {
-			current.WriteString(raw)
+		if active != nil {
+			if active.Len()+len(raw) > 12000 {
+				active.unsafe = true
+			} else {
+				active.WriteString(raw)
+			}
 		}
 		// Keep only literal references, even when a project puts them in a separate handoff table.
 		if len(d.Related) < 12 {
@@ -190,13 +182,16 @@ func (d *Detail) context(body string, lang i18n.Language) {
 			}
 		}
 	}
-	clip := func(text string) string {
-		r := []rune(strings.TrimSpace(text))
-		if len(r) > 1600 {
-			d.Warnings = append(d.Warnings, lang.Text("Summary truncated. Run wk task show to read the full card.", "摘要截断，请用 wk task show 查看原卡。"))
-			return string(r[:1600]) + "…"
+	clip := func(part *section) string {
+		text := strings.TrimSpace(part.String())
+		if part.unsafe || utf8.RuneCountInString(text) > limit {
+			d.Warnings = append(d.Warnings, lang.Text("Incomplete or ambiguous summary. Read the original card before acting.", "摘要不完整或有歧义，操作前请核对原卡。"))
+			return ""
 		}
-		return string(r)
+		return text
 	}
-	d.Header, d.Current = clip(header.String()), clip(current.String())
+	d.Header, d.Goal, d.Authorization, d.Current = clip(&header), clip(&goal), clip(&auth), clip(&current)
+	if d.Authorization == "" {
+		d.Warnings = append(d.Warnings, lang.Text("Authorization unconfirmed. Read TASK.md and confirm scope before acting.", "授权尚未确认，请读取 TASK.md 并在行动前确认范围。"))
+	}
 }

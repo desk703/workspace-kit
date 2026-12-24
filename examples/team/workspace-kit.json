@@ -1,7 +1,5 @@
 {
-  "schemaVersion": 1,
-  "name": "Example Studio",
-  "workflow": "workflow/team.json",
-  "tasksDir": "work",
-  "statusAliases": {"等确认": "review"}
+  "schemaVersion": 2,
+  "id": "team-zh",
+  "name": "编辑工作室"
 }

@@ -6,13 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 // Discover stops even at a worktree .git file or a broken configuration.
-// An unconfigured directory still behaves as a standalone workspace.
+// Open requires a v2 marker. Never silently adopt an unconfigured folder.
 func Discover(dir string) (string, error) {
 	start, err := filepath.Abs(dir)
 	if err != nil {
@@ -29,27 +28,25 @@ func Discover(dir string) (string, error) {
 				if marker == configFile {
 					return at, nil
 				}
-				return start, nil
+				return "", ErrOutside
 			}
 			if !errors.Is(err, fs.ErrNotExist) {
 				return "", err
 			}
 		}
 		if filepath.Dir(at) == at {
-			return start, nil
+			return "", ErrOutside
 		}
 	}
 }
 
 func (w *Workspace) Root() string { return w.root.Name() }
 
-func (w *Workspace) accept(id string) bool {
-	return id != "" && utf8.ValidString(id) && !strings.HasPrefix(id, ".") &&
-		!strings.ContainsAny(id, "/\\:\r\n\x00") && filepath.IsLocal(id) && !w.excluded(id)
-}
-
 // Check each component before any traversal, including custom nested paths.
 func (w *Workspace) directory(dir string, create bool) error {
+	if w.excluded(dir) {
+		return errExcluded
+	}
 	var prefix string
 	for _, part := range strings.Split(dir, "/") {
 		if prefix != "" {
@@ -71,25 +68,4 @@ func (w *Workspace) directory(dir string, create bool) error {
 		}
 	}
 	return nil
-}
-
-func (w *Workspace) ConfigSource() string {
-	if _, err := w.root.Lstat(configFile); err == nil {
-		return configFile
-	}
-	return "defaults"
-}
-
-func (w *Workspace) Routes() []string {
-	routes := []string{}
-	if w.directory(w.SkillsDir, false) != nil {
-		return routes
-	}
-	for _, file := range []string{"AGENTS.md", "SKILLS.md"} {
-		file = w.SkillsDir + "/" + file
-		if st, err := w.root.Lstat(file); err == nil && st.Mode().IsRegular() {
-			routes = append(routes, file)
-		}
-	}
-	return routes
 }

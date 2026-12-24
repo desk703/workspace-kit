@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "id": "orchard",
+  "name": "果园工作室",
+  "links": {
+    "app": {
+      "id": "orchard-app",
+      "path": "../app-workspace"
+    },
+    "design": {
+      "id": "orchard-design",
+      "path": "../design-workspace"
+    },
+    "content": {
+      "id": "orchard-content",
+      "path": "../content-workspace"
+    }
+  },
+  "exclude": [
+    "tmp*",
+    "private"
+  ]
+}

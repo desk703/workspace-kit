@@ -3,13 +3,13 @@ package workspace
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -24,27 +24,41 @@ type Check struct {
 	Command     []string `json:"command"`
 }
 
-type Settings struct {
-	TaskTemplate       string            `json:"taskTemplate,omitempty"`
-	RepositoryManifest string            `json:"repositoryManifest,omitempty"`
-	Exclude            []string          `json:"exclude,omitempty"`
-	SkillsDir          string            `json:"skillsDir,omitempty"`
-	Checks             map[string]Check  `json:"checks,omitempty"`
-	Repositories       map[string]string `json:"repositories,omitempty"`
-	SchemaVersion      int               `json:"schemaVersion"`
-	TasksDir           string            `json:"tasksDir,omitempty"`
-	Guide              string            `json:"guide,omitempty"`
-	StatusAliases      map[string]string `json:"statusAliases,omitempty"`
+const Version = "2.0.0"
+const localFile = "workspace-kit.local.json"
+
+var ErrOutside = i18n.Errorf("outside a workspace. Use wk workspace init to start one", "当前目录不属于工作区。可用 wk workspace init 初始化")
+
+type Link struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
 }
 
 type config struct {
-	Settings
-	Name     string `json:"name,omitempty"`
-	Workflow string `json:"workflow,omitempty"`
+	ID            string            `json:"id"`
+	Exclude       []string          `json:"exclude,omitempty"`
+	SchemaVersion int               `json:"schemaVersion"`
+	Name          string            `json:"name"`
+	Repositories  map[string]string `json:"repositories,omitempty"`
+	Links         map[string]Link   `json:"links,omitempty"`
+	Checks        map[string]Check  `json:"checks,omitempty"`
+}
+
+type machine struct {
+	Links        map[string]string `json:"links"`
+	Exclude      []string          `json:"exclude"`
+	Repositories map[string]string `json:"repositories"`
+}
+
+type Workspace struct {
+	root *os.Root
+	config
+	local    machine
+	Language i18n.Language
 }
 
 func readSmall(root *os.Root, name string) ([]byte, error) {
-	info, err := root.Stat(name)
+	info, err := root.Lstat(name)
 	if err != nil {
 		return nil, err
 	}
@@ -93,128 +107,130 @@ func validatePath(name string) error {
 
 var validID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,79}$`)
 
-func overlay[T any](base, override map[string]T) map[string]T {
-	if base == nil {
-		return override
-	}
-	maps.Copy(base, override)
-	return base
+var repoID = regexp.MustCompile(`^[a-zA-Z0-9_-][a-zA-Z0-9._-]*/[a-zA-Z0-9_-][a-zA-Z0-9._-]*$`)
+
+func valid(s string) bool { return validID.MatchString(s) && filepath.IsLocal(s) }
+func validLocation(s string) bool {
+	return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\x00\r\n")
 }
 
-func load(root *os.Root) (config, error) {
-	var c config
-	if _, err := root.Lstat(configFile); errors.Is(err, fs.ErrNotExist) {
-		c.SchemaVersion = 1
-	} else if err != nil {
-		return c, err
-	} else if err := readJSON(root, configFile, &c); err != nil {
-		return c, err
+func (c config) validate() error {
+	if err := validatePatterns(c.Exclude); err != nil {
+		return err
 	}
-	if c.SchemaVersion != 1 {
-		return c, i18n.Errorf("%s: expected schemaVersion 1", "%s：需要 schemaVersion 1", configFile)
+	if !valid(c.ID) || c.SchemaVersion != 2 || !validLocation(c.Name) {
+		return i18n.Errorf("expected schemaVersion 2, id and name", "需要 schemaVersion 2、有效 id 和工作区名称")
 	}
-	if c.Name == "" {
-		c.Name = filepath.Base(root.Name())
-	}
-	if c.Workflow != "" {
-		if err := validatePath(c.Workflow); err != nil {
-			return c, err
-		}
-		var base Settings
-		if err := readJSON(root, c.Workflow, &base); err != nil {
-			return c, err
-		}
-		if base.SchemaVersion != 1 {
-			return c, i18n.Errorf("%s: expected schemaVersion 1", "%s：需要 schemaVersion 1", c.Workflow)
-		}
-		if c.TaskTemplate == "" {
-			c.TaskTemplate = base.TaskTemplate
-		}
-		if c.RepositoryManifest == "" {
-			c.RepositoryManifest = base.RepositoryManifest
-		}
-		c.Exclude = append(base.Exclude, c.Exclude...)
-		if c.TasksDir == "" {
-			c.TasksDir = base.TasksDir
-		}
-		if c.Guide == "" {
-			c.Guide = base.Guide
-		}
-		if c.SkillsDir == "" {
-			c.SkillsDir = base.SkillsDir
-		}
-		c.StatusAliases = overlay(base.StatusAliases, c.StatusAliases)
-		c.Checks = overlay(base.Checks, c.Checks)
-		c.Repositories = overlay(base.Repositories, c.Repositories)
-	}
-	for _, name := range []string{c.TaskTemplate, c.RepositoryManifest} {
-		if name != "" {
-			if err := validatePath(name); err != nil {
-				return c, err
-			}
+	for key, v := range c.Repositories {
+		if !valid(key) || !repoID.MatchString(v) {
+			return fmt.Errorf("invalid repository %q (%s)", key, v)
 		}
 	}
-	for _, pattern := range c.Exclude {
-		if _, err := path.Match(pattern, ""); err != nil || pattern == "" || strings.ContainsAny(pattern, "/\\") {
-			return c, i18n.Errorf("invalid directory name pattern %q", "目录匹配规则 %q 无效", pattern)
-		}
-	}
-	if c.SkillsDir == "" {
-		c.SkillsDir = "skills"
-	}
-	if err := validatePath(c.SkillsDir); err != nil {
-		return c, err
-	}
-	for k, v := range c.Repositories {
-		if strings.TrimSpace(k) == "" {
-			return c, i18n.Errorf("empty repository name", "仓库名不能为空")
-		}
-		if err := validatePath(v); err != nil {
-			return c, err
+	for key, v := range c.Links {
+		if !valid(key) || !valid(v.ID) || v.ID == c.ID || !validLocation(v.Path) || filepath.IsAbs(v.Path) || strings.ContainsAny(v.Path, ":\\") {
+			return fmt.Errorf("invalid workspace link %q", key)
 		}
 	}
 	for id, check := range c.Checks {
-		if !validID.MatchString(id) || len(check.Command) == 0 || strings.TrimSpace(check.Command[0]) == "" || strings.TrimSpace(check.Description) == "" {
-			return c, i18n.Errorf("invalid check %q: expected a valid id, description and command array", "检查项 %q 无效，请提供有效 ID、说明和命令数组", id)
+		if !valid(id) || len(check.Command) == 0 || strings.TrimSpace(check.Command[0]) == "" || strings.TrimSpace(check.Description) == "" {
+			return fmt.Errorf("invalid check %q", id)
 		}
 	}
-	if c.TasksDir != "" {
-		if err := validatePath(c.TasksDir); err != nil {
-			return c, err
-		}
-	}
-	if c.Guide != "" {
-		if err := validatePath(c.Guide); err != nil {
-			return c, err
-		}
-		info, err := root.Stat(c.Guide)
-		if err != nil {
-			return c, err
-		}
-		if !info.Mode().IsRegular() {
-			return c, i18n.Errorf("%s: expected a guide file", "%s：需要指南文件", c.Guide)
-		}
-	}
-	for k, v := range c.StatusAliases {
-		if strings.TrimSpace(k) == "" || standard[k] != "" || standard[v] != v || v == "" {
-			return c, i18n.Errorf("invalid status alias %q -> %q", "状态别名 %q → %q 无效", k, v)
-		}
-	}
-	return c, nil
+	return nil
 }
 
-func (c config) taskDir() string {
-	if c.TasksDir == "" {
-		return "task"
+func Open(dir string) (*Workspace, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
 	}
-	return c.TasksDir
+	abs, err = filepath.EvalSymlinks(abs)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(abs)
+	if err != nil {
+		return nil, err
+	}
+	w := &Workspace{root: root}
+	if err = w.load(); err != nil {
+		root.Close()
+		return nil, err
+	}
+	return w, nil
 }
-
-func (c config) excluded(name string) bool {
-	for _, pattern := range c.Exclude {
-		if ok, _ := path.Match(pattern, name); ok {
-			return true
+func (w *Workspace) Close() error { return w.root.Close() }
+func (w *Workspace) load() error {
+	var c config
+	if err := readJSON(w.root, configFile, &c); err != nil {
+		return err
+	}
+	if err := c.validate(); err != nil {
+		return err
+	}
+	var local machine
+	if err := readJSON(w.root, localFile, &local); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := validatePatterns(local.Exclude); err != nil {
+		return err
+	}
+	for key, v := range local.Links {
+		if !valid(key) || !validLocation(v) {
+			return fmt.Errorf("invalid local link %q", key)
 		}
 	}
-	return false
+	for key, v := range local.Repositories {
+		if !valid(key) || !validLocation(v) {
+			return fmt.Errorf("invalid local repository %q", key)
+		}
+	}
+	w.config, w.local = c, local
+	return nil
+}
+
+// Serialize structural changes. The lock contains no user data and is never stolen.
+func (w *Workspace) lock() (func(), error) {
+	const name = ".wk-write.lock"
+	if err := createFile(w.root, name, ""); err != nil {
+		return nil, err
+	}
+	unlock := func() { w.root.Remove(name) }
+	if err := w.load(); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+func (w *Workspace) save(c config) error {
+	if err := c.validate(); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	if len(data) >= 64<<10 {
+		return fmt.Errorf("configuration exceeds 64 KiB")
+	}
+	st, err := w.root.Lstat(configFile)
+	if err != nil {
+		return err
+	}
+	if !st.Mode().IsRegular() || st.Mode().Perm()&0222 == 0 {
+		return fmt.Errorf("cannot replace %s", configFile)
+	}
+	tmp := ".wk-config-" + rand.Text()
+	if err := createFile(w.root, tmp, string(data)+"\n"); err != nil {
+		return err
+	}
+	defer w.root.Remove(tmp)
+	if err = w.root.Chmod(tmp, st.Mode().Perm()); err != nil {
+		return err
+	}
+	if err = w.root.Rename(tmp, configFile); err != nil {
+		return err
+	}
+	w.config = c
+	return nil
 }

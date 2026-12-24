@@ -1,5 +1,5 @@
-# 示例工作区
+# 工作入口
 
-在本目录运行 `wk prime` 查看摘要，只读本次请求涉及的任务卡。交接时再读摘要中的 Guide。需要历史时运行 `wk task list`。没有安装 wk 时直接查看 `work/<id>/TASK.md`。
+先运行 wk，按需读取相关指南。用 wk task list 查找工作，不默认选择任务。仅在人明确要求或授权建卡时才创建任务，子任务同样适用。超出范围前说明影响并取得授权。将决定、结果和下一步写回原卡。
 
-子任务使用完整 ID，例如 `first-review/sources`。用 `wk task list --parent first-review` 查看同级进展。每张卡只记录自身的验收结果。
+context/ 共享知识，domains/ 专业领域，skills/ 方法，tools/ 工具，templates/task/ 自定义模板，repos/ 工作副本，task/ 任务，archive/ 归档。目录按需创建。用 wk task templates 查看模板。妥善保管 workspace-kit.local.json 与 local/ 本机材料。

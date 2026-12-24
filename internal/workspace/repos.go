@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -14,6 +15,7 @@ import (
 )
 
 type Repository struct {
+	TaskCopy   bool   `json:"taskCopy,omitempty"`
 	Name       string `json:"name"`
 	ID         string `json:"id,omitempty"`
 	Declared   string `json:"declared"`
@@ -27,55 +29,141 @@ type Repository struct {
 	Warning    string `json:"warning,omitempty"`
 }
 
-// Resolve only the requested direct checkouts. A parent registry may also
-// contain overrides for child workspaces, which are intentionally ignored.
 func (w *Workspace) Repos(name string, status bool) ([]Repository, error) {
-	ids := map[string]string{}
-	paths, err := w.repositories(ids)
-	if err != nil {
-		return nil, err
-	}
-	if name != "" && paths[name] == "" {
-		return nil, i18n.Errorf("unknown repository %q", "未声明仓库 %q", name)
-	}
-	var overrides map[string]string
-	const file = "local_repo_map.json"
-	if st, err := w.root.Lstat(file); err == nil {
-		if !st.Mode().IsRegular() {
-			return nil, i18n.Errorf("invalid local_repo_map.json", "local_repo_map.json 格式无效")
-		}
-		if err := readJSON(w.root, file, &overrides); err != nil {
+	return w.Checkouts(name, "", status)
+}
+func (w *Workspace) Checkouts(name, task string, status bool) ([]Repository, error) {
+	var t Task
+	if task != "" {
+		var err error
+		t, _, err = w.card(task, false)
+		if err != nil {
 			return nil, err
 		}
-		if overrides == nil {
-			return nil, i18n.Errorf("expected repo path mapping", "需要提供仓库名称到路径的映射")
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
 	}
-	result := []Repository{}
-	for _, key := range slices.Sorted(maps.Keys(paths)) {
-		if name != "" && name != key {
+	return w.resolve(name, t, status)
+}
+
+// A task view and its checkout decisions must use the very same card revision.
+func (w *Workspace) resolve(name string, t Task, status bool) ([]Repository, error) {
+	if name != "" && w.Repositories[name] == "" {
+		return nil, fmt.Errorf("unknown repository %q", name)
+	}
+	keys := slices.Sorted(maps.Keys(w.Repositories))
+	if t.ID != "" {
+		keys = slices.Clone(t.Repos)
+		slices.Sort(keys)
+		if name != "" && !slices.Contains(keys, name) {
+			return nil, fmt.Errorf("repo %q is not associated with %s", name, t.ID)
+		}
+	}
+	var layoutErr error
+	if t.ID != "" {
+		layoutErr = w.copyLayout(t)
+	}
+	out := []Repository{}
+	for _, key := range keys {
+		if name != "" && key != name {
 			continue
 		}
-		r := Repository{Name: key, ID: ids[key], Declared: paths[key], Path: paths[key]}
-		if v, ok := overrides[key]; ok {
-			if strings.TrimSpace(v) == "" || strings.ContainsAny(v, "\x00\r\n") {
-				return nil, i18n.Errorf("invalid local mapping for %q", "%q 的本机路径映射无效", key)
+		if w.Repositories[key] == "" {
+			return nil, fmt.Errorf("unknown repository %q", key)
+		}
+		r := Repository{Name: key, ID: w.Repositories[key], Declared: "repos/" + key, State: "unverified"}
+		if err := w.locate(&r, t, layoutErr); err != nil {
+			if w.excluded(r.Declared) {
+				r.Declared = ""
 			}
-			r.Mapped = true
-			r.Path = v
+			r.Path = ""
+			r.State = "unavailable"
+			r.Warning = w.Language.Error(err)
+		} else if status {
+			r.inspectGit(w)
 		}
-		if !filepath.IsAbs(r.Path) {
-			r.Path = filepath.Join(w.Root(), filepath.FromSlash(r.Path))
-		}
-		r.Path = filepath.Clean(r.Path)
-		if status {
-			r.inspectGit(w.Language)
-		}
-		result = append(result, r)
+		out = append(out, r)
 	}
-	return result, nil
+	return out, nil
+}
+
+// Inspect only the checkout namespace, never arbitrary task materials.
+// The presence of an unrelated or obsolete candidate makes selection unsafe.
+func (w *Workspace) copyLayout(t Task) error {
+	base := "task/" + t.ID + "/"
+	if err := w.directory(base+"repo", false); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return i18n.Errorf("ambiguous checkout: unexpected repo/ directory", "存在非标准 repo/ 目录，无法确定工作副本")
+	}
+	dir := base + "repos"
+	if err := w.directory(dir, false); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	entries, err := fs.ReadDir(w.root.FS(), dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if w.excluded(name) {
+			return errExcluded
+		}
+		if !entry.IsDir() || !slices.Contains(t.TaskCopies, name) {
+			return i18n.Errorf("unexpected checkout entry at %s. Check Task Copies", "工作副本目录中存在未确认的条目 %s，请核对任务副本字段", dir+"/"+name)
+		}
+	}
+	return nil
+}
+
+func (w *Workspace) locate(r *Repository, t Task, layoutErr error) error {
+	r.TaskCopy = slices.Contains(t.TaskCopies, r.Name)
+	if t.ID != "" {
+		candidate := "task/" + t.ID + "/" + r.Declared
+		if r.TaskCopy {
+			r.Declared = candidate
+		}
+		if layoutErr != nil {
+			return layoutErr
+		}
+		if w.excluded(candidate) {
+			return errExcluded
+		}
+		if r.TaskCopy {
+			if err := w.directory(candidate, false); err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					return i18n.Errorf("required task copy missing: %s", "缺少任务副本 %s", candidate)
+				}
+				return err
+			}
+		}
+	}
+	if w.excluded(r.Declared) {
+		return errExcluded
+	}
+	target := r.Declared
+	if mapped := w.local.Repositories[r.Name]; mapped != "" && !r.TaskCopy {
+		target = mapped
+		r.Mapped = true
+	}
+	r.Path = w.linkRoot(target)
+	rel, err := filepath.Rel(w.Root(), r.Path)
+	if err != nil {
+		return err
+	}
+	if r.Mapped && (rel == "." || strings.HasPrefix(filepath.ToSlash(rel)+"/", "task/") || strings.HasPrefix(filepath.ToSlash(rel)+"/", "archive/")) {
+		return errors.New("shared repository mapping cannot target workspace root, tasks or archive")
+	}
+	err = w.locationAllowed(filepath.Join(r.Path, ".git"))
+	if errors.Is(err, fs.ErrNotExist) {
+		if r.TaskCopy {
+			return i18n.Errorf("required task copy lacks .git: %s", "任务副本缺少 .git %s", r.Declared)
+		}
+		return nil
+	}
+	return err
 }
 
 func (r *Repository) git(args ...string) (string, error) {
@@ -92,10 +180,57 @@ func (r *Repository) git(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func (r *Repository) inspectGit(lang i18n.Language) {
+// A copied .git file can give Git a valid branch and index from a different
+// worktree. Validate the reverse registration before running Git.
+func (w *Workspace) linkedWorktree(marker string, info fs.FileInfo) bool {
+	read := func(file string) (string, error) {
+		root, err := os.OpenRoot(filepath.Dir(file))
+		if err != nil {
+			return "", err
+		}
+		defer root.Close()
+		b, err := readSmall(root, filepath.Base(file))
+		return strings.TrimSpace(string(b)), err
+	}
+	resolve := func(dir, p string) string {
+		if filepath.IsAbs(p) {
+			return filepath.Clean(p)
+		}
+		return filepath.Join(dir, p)
+	}
+	line, err := read(marker)
+	target, ok := strings.CutPrefix(line, "gitdir: ")
+	if err != nil || !ok || !validLocation(target) {
+		return false
+	}
+	dir := resolve(filepath.Dir(marker), target)
+	reverse := filepath.Join(dir, "gitdir")
+	if w.locationAllowed(reverse) != nil {
+		return false
+	}
+	p, err := read(reverse)
+	if err != nil || !validLocation(p) {
+		return false
+	}
+	back := resolve(dir, p)
+	if w.locationAllowed(back) != nil {
+		return false
+	}
+	st, err := os.Lstat(back)
+	return err == nil && os.SameFile(info, st)
+}
+
+func (r *Repository) inspectGit(w *Workspace) {
+	lang := w.Language
 	r.State = "unavailable"
-	if _, err := os.Lstat(filepath.Join(r.Path, ".git")); err != nil {
+	marker := filepath.Join(r.Path, ".git")
+	info, err := os.Lstat(marker)
+	if err != nil {
 		r.Warning = lang.Text("missing checkout or .git", "缺少检出目录或 .git")
+		return
+	}
+	if !info.IsDir() && !w.linkedWorktree(marker, info) {
+		r.Warning = lang.Text("worktree registration does not point back to this checkout", "工作树登记未指向当前副本")
 		return
 	}
 	top, err := r.git("rev-parse", "--show-toplevel")
@@ -140,4 +275,43 @@ func (r *Repository) inspectGit(lang i18n.Language) {
 			r.State = "modified"
 		}
 	}
+}
+
+func (w *Workspace) Register(key, id string, remove bool) error {
+	unlock, err := w.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	c := w.config
+	c.Repositories = maps.Clone(c.Repositories)
+	if c.Repositories == nil {
+		c.Repositories = map[string]string{}
+	}
+	if !remove {
+		if c.Repositories[key] != "" {
+			return fmt.Errorf("repo %q already exists", key)
+		}
+		c.Repositories[key] = id
+	} else {
+		if c.Repositories[key] == "" {
+			return fmt.Errorf("unknown repo %q", key)
+		}
+		for _, a := range []bool{false, true} {
+			tasks, err := w.Tasks(Filter{Archived: a})
+			if err != nil {
+				return err
+			}
+			for _, t := range tasks {
+				if slices.Contains(t.Repos, key) {
+					return fmt.Errorf("repo used by %s", t.ID)
+				}
+			}
+		}
+		if w.local.Repositories[key] != "" {
+			return fmt.Errorf("remove local mapping for %q first", key)
+		}
+		delete(c.Repositories, key)
+	}
+	return w.save(c)
 }

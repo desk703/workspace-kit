@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "id": "orchard-content",
+  "name": "文案组",
+  "links": {
+    "design": {
+      "id": "orchard-design",
+      "path": "../design-workspace"
+    }
+  }
+}
