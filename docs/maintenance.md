@@ -31,7 +31,7 @@ Use Go 1.25 or later at the repository root. Run checks and packaging locally. P
 | Verify on the current platform, including Windows PowerShell | `wk check run verify` | `go run ./scripts/check.go` |
 | Verify and package on macOS or Linux | `wk check run package` | `sh scripts/build.sh` |
 
-Verification runs `go vet`, uncached unit tests, then `wk` and `wk check` on both example workspaces. It stops at the first failure. Packaging also requires `tar`, `zip`, `unzip`, and `shasum`. The script writes six archives and `SHA256SUMS` to `dist/` and checks them. Cross-compilation verifies the build. To verify behavior on a target OS, run the tests on that OS.
+Verification runs `go vet`, uncached unit tests, then `wk` and `wk check` on all seven example workspaces. It stops at the first failure. Packaging also requires `tar`, `zip`, `unzip`, and `shasum`. The script writes six archives and `SHA256SUMS` to `dist/` and checks them. Cross-compilation verifies the build. To verify behavior on a target OS, run the tests on that OS.
 
 ## Building and checking packages
 
@@ -46,3 +46,5 @@ Run the packaging command in a clean checkout of the chosen commit. Record `git 
 With all six archives present, run `shasum -a 256 -c SHA256SUMS` in the package directory on macOS or Linux. For one archive, substitute the actual filename in `shasum -a 256 wk-darwin-arm64.tar.gz` or, in PowerShell, `Get-FileHash .\wk-windows-amd64.zip -Algorithm SHA256`. Compare the result with the matching entry from the same build. Extract the executable and run `wk version`.
 
 The current source is available on `main`. The packaging script creates local files only. It does not sign, notarize, or upload them. The repository has no open-source license at present.
+
+[Regression matrix and independent session observations](acceptance.md)

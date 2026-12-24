@@ -31,7 +31,7 @@ Go 核心保持标准库依赖，便于构建独立文件。外部检查通过 J
 | 日常验证，含 Windows PowerShell | `wk check run verify` | `go run ./scripts/check.go` |
 | 验证并打包，限 macOS 或 Linux | `wk check run package` | `sh scripts/build.sh` |
 
-日常验证依次运行 `go vet`、禁用结果缓存的单元测试，以及两套团队示例的 `wk` 和 `wk check`。任一步失败即停止。打包还需要 tar、zip、unzip、shasum，将六份压缩包和 `SHA256SUMS` 写到 `dist/` 并核对。交叉编译只验证能否构建，目标系统运行结果以该系统上的本地验证为准。
+日常验证依次运行 `go vet`、禁用结果缓存的单元测试，以及七个示例工作区的 `wk` 和 `wk check`。任一步失败即停止。打包还需要 tar、zip、unzip、shasum，将六份压缩包和 `SHA256SUMS` 写到 `dist/` 并核对。交叉编译只验证能否构建，目标系统运行结果以该系统上的本地验证为准。
 
 ## 获取和核对工具
 
@@ -46,3 +46,5 @@ Go 核心保持标准库依赖，便于构建独立文件。外部检查通过 J
 拿到全部六份包时，在 macOS 或 Linux 的包目录运行 `shasum -a 256 -c SHA256SUMS`。只有单个包时，在 macOS 或 Linux 中运行 `shasum -a 256 wk-darwin-arm64.tar.gz`，或在 Windows PowerShell 中运行 `Get-FileHash .\wk-windows-amd64.zip -Algorithm SHA256`。请按实际文件名替换示例，并与同批清单对应行核对。解压所选平台文件后运行 `wk version`。归档文件的校验和只针对同一批构建。
 
 本仓公开源码，当前版本从 `main` 构建。打包脚本仅生成本地文件，不执行平台发行签名、公证或上传。仓库尚未指定开源许可证。
+
+[回归用例与独立会话验收](acceptance.md)
