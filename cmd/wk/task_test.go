@@ -1,162 +1,116 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/desk703/workspace-kit/internal/workspace"
 )
 
-func runJSON(t *testing.T, dest any, args ...string) {
+func result[T any](t *testing.T, args ...string) T {
 	t.Helper()
-	var out, diag bytes.Buffer
-	rc := run(append(args, "--json"), &out, &diag)
-	if dest == nil {
-		if rc == 0 || out.Len() != 0 || diag.Len() == 0 {
-			t.Fatalf("expected failure for %q: %d %s %s", args, rc, out.String(), diag.String())
-		}
-		return
+	s, _ := invokeWK(t, 0, append(args, "--json")...)
+	var data struct {
+		SchemaVersion int
+		Version       string
+		Result        T
 	}
-	var meta struct{ SchemaVersion int }
-	if rc != 0 || diag.Len() != 0 || json.Unmarshal(out.Bytes(), &meta) != nil || meta.SchemaVersion != 1 || json.Unmarshal(out.Bytes(), dest) != nil {
-		t.Fatalf("%q: %d %s %s", args, rc, out.String(), diag.String())
+	if err := json.Unmarshal([]byte(s), &data); err != nil || data.SchemaVersion != 2 || data.Version != version {
+		t.Fatalf("%s %v", s, err)
 	}
+	return data.Result
 }
-
-func TestChildLifecycle(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	runJSON(t, &struct{}{}, "init")
-	for _, id := range []string{"a", "b", "a/other", "b/same"} {
-		var d workspace.Detail
-		runJSON(t, &d, "task", "new", id)
-		if d.Task.ID != id || d.Task.Kind != "" {
-			t.Fatal(d)
-		}
+func TestFreshStartAndLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	invokeWK(t, 1)
+	result[workspace.View](t, "workspace", "init", "--name", "Group")
+	result[workspace.Task](t, "task", "new", "root", "--kind", "dev")
+	result[workspace.Task](t, "task", "new", "child", "--kind", "research", "--parent", "root")
+	invokeWK(t, 1, "task", "show")
+	cards := result[[]workspace.Task](t, "task", "list", "--parent", "root", "--kind", "research")
+	if len(cards) != 1 || cards[0].Path != "task/child/TASK.md" {
+		t.Fatal(cards)
 	}
-	var created workspace.Detail
-	runJSON(t, &created, "task", "new", "a/same", "--kind", "跨平台 QA")
-	if created.Task.ParentID != "a" || created.Task.Kind != "跨平台 QA" || created.Task.Path != "task/a/subtask/same/TASK.md" {
-		t.Fatal(created)
+	invokeWK(t, 1, "task", "update", "root", "--parent", "child")
+	t.Chdir(filepath.Join(dir, "task/child/docs"))
+	v := result[workspace.View](t)
+	if v.Task.ID != "child" || v.Task.ParentID != "root" || v.Revision == "" {
+		t.Fatal(v)
 	}
-	runJSON(t, nil, "task", "new", "a/same")
-	runJSON(t, nil, "task", "list", "--parent", "")
-	var list workspace.Report
-	runJSON(t, &list, "task", "list")
-	if len(list.Tasks) != 2 || list.Counts["planned"] != 2 {
+	d := result[workspace.Detail](t, "task", "update", "--status", "active", "--next", "Follow up", "--dry-run")
+	if !strings.Contains(d.Body, "Follow up") || result[workspace.View](t).Revision != v.Revision {
+		t.Fatal(d)
+	}
+	result[workspace.Detail](t, "task", "update", "--status", "active", "--next", "Follow up", "--if-match", v.Revision)
+	invokeWK(t, 1, "task", "update", "--status", "done", "--if-match", v.Revision)
+	summary := result[workspace.Detail](t, "task", "show", "--handoff")
+	if summary.Task.Next != "Follow up" || summary.Body != "" || len(summary.Handoff) == 0 {
+		t.Fatal(summary)
+	}
+	t.Chdir(dir)
+	result[workspace.Task](t, "task", "archive", "root")
+	if list := result[[]workspace.Task](t, "task", "list", "--archived"); len(list) != 1 || list[0].ID != "root" {
 		t.Fatal(list)
 	}
-
-	snapshots := map[string]string{}
-	for _, id := range []string{"a", "b", "a/other", "b/same"} {
-		var d workspace.Detail
-		runJSON(t, &d, "task", "show", id)
-		snapshots[id] = d.Body
+	result[workspace.Task](t, "task", "restore", "root")
+	result[workspace.Validation](t, "check")
+}
+func TestDiscoveryCLI(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	invokeWK(t, 0, "workspace", "init")
+	for _, arg := range []string{"prime", "inspect", "subtask", "skill", "workflow", "init"} {
+		invokeWK(t, 2, arg)
 	}
-	for _, name := range []string{"AGENTS.md", "task/a/AGENTS.md", created.Local + "/AGENTS.md", "task/a/subtask/same/NEXT.md"} {
-		if err := os.WriteFile(name, []byte("private contents"), 0644); err != nil {
-			t.Fatal(err)
-		}
+	if len(result[[]workspace.Template](t, "task", "templates")) != 4 {
+		t.Fatal("templates")
 	}
-	t.Chdir(created.Local)
-	var prime struct {
-		workspace.Report
-		Context workspace.Context
+	template := result[workspace.Template](t, "task", "templates", "debug")
+	if len(template.Dirs) != 3 || template.Card == "" {
+		t.Fatal(template)
 	}
-	runJSON(t, &prime, "prime")
-	c := prime.Context
-	if c.State != "resolved" || c.Task == nil || *c.Task != created.Task || c.Local != created.Local || c.ParentPath != "task/a/TASK.md" ||
-		c.Resume != "task/a/subtask/same/NEXT.md" || !slices.Equal(c.Rules, []string{"AGENTS.md", "task/a/AGENTS.md", created.Local + "/AGENTS.md"}) || prime.Counts["planned"] != 2 {
-		t.Fatal(c, prime.Report)
+	result[map[string]string](t, "repo", "add", "editor", "org/editor")
+	result[workspace.Task](t, "task", "new", "work", "--repos", "editor")
+	if got := result[string](t, "repo", "path", "editor", "--task", "work"); filepath.Base(got) != "editor" {
+		t.Fatal(got)
 	}
-	var handoff workspace.Detail
-	runJSON(t, &handoff, "task", "prime", "--handoff")
-	if handoff.Task != created.Task || handoff.Revision == "" || handoff.Revision != c.Revision || len(handoff.Handoff) == 0 || handoff.ParentPath != c.ParentPath || handoff.Body != "" {
-		t.Fatal(handoff)
-	}
-	runJSON(t, nil, "task", "update", "", "--status", "done")
-	args := []string{"task", "update", "--status", "active", "--next", "对比", "--owner", "A", "--if-match", c.Revision}
-	var preview, updated, shown workspace.Detail
-	runJSON(t, nil, args...)
-	runJSON(t, &preview, append(args, "--dry-run")...)
-	runJSON(t, &updated, append(args, "--add-fields")...)
-	runJSON(t, nil, append(args, "--add-fields")...)
-	runJSON(t, &shown, "task", "show")
-	if preview.Revision != c.Revision || updated.Revision == c.Revision || updated.Task != shown.Task || preview.Body != shown.Body ||
-		shown.Task.ID != "a/same" || shown.Task.Kind != "跨平台 QA" || shown.Task.Status != "active" || shown.Task.Next != "对比" || shown.Task.Owner != "A" {
-		t.Fatal(preview, updated, shown)
-	}
-	var children workspace.Report
-	runJSON(t, &children, "task", "list", "--parent", "a", "--kind", "跨平台 QA", "--status", "active", "--query", "SAME")
-	if children.ParentID != "a" || !slices.Equal(children.Tasks, []workspace.Task{shown.Task}) || children.Counts["planned"] != 1 || children.Counts["active"] != 1 {
-		t.Fatal(children)
-	}
-	if err := os.Mkdir("repo", 0755); err != nil {
+	invokeWK(t, 1, "repo", "remove", "editor")
+	if err := os.Remove(filepath.Join(dir, "task/work/AGENTS.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile("repo/.git", []byte("gitdir: ignored"), 0644); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir("repo")
-	var nested struct{ Context workspace.Context }
-	runJSON(t, &nested, "prime")
-	if nested.Context.State != "none" || nested.Context.Task != nil {
-		t.Fatal(nested)
-	}
-	runJSON(t, nil, "task", "update", "--status", "done")
-	runJSON(t, nil, "task", "update", "--root", root, "--status", "done")
-	var done workspace.Detail
-	runJSON(t, &done, "task", "update", "a/same", "--root", root, "--status", "done", "--if-match", shown.Revision)
-	if done.Task.ID != "a/same" || done.Task.Status != "done" {
-		t.Fatal(done)
-	}
-	for id, body := range snapshots {
-		var d workspace.Detail
-		runJSON(t, &d, "task", "show", id, "--root", root)
-		if d.Body != body {
-			t.Fatalf("modified %s", id)
-		}
+	out, _ := invokeWK(t, 1, "check", "--json")
+	if !strings.Contains(out, "task/work/AGENTS.md") {
+		t.Fatal(out)
 	}
 }
 
-func TestNoImplicitFallback(t *testing.T) {
-	root := t.TempDir()
-	t.Chdir(root)
-	runJSON(t, &struct{}{}, "init")
-	for _, id := range []string{"p", "p/c"} {
-		runJSON(t, &struct{}{}, "task", "new", id)
+func TestExampleScopes(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, rel := range []string{"subtask", "subtask/missing/local", "subtask/c/subtask/d", "subtask/c/local/subtask/d", "local/unexpected"} {
-		t.Run(rel, func(t *testing.T) {
-			dir := filepath.Join(root, "task", "p", rel)
-			if err := os.MkdirAll(dir, 0755); err != nil {
-				t.Fatal(err)
+	for _, name := range []string{"team", "team-en"} {
+		root := filepath.Join(cwd, "../../examples", name)
+		for dir, scope := range map[string]string{".": "workspace", "task": "tasks", "task/first-review/docs": "task", "task/welcome": "task", "domains/research": "domain"} {
+			t.Chdir(filepath.Join(root, dir))
+			v := result[workspace.View](t)
+			if v.Scope != scope {
+				t.Fatal(dir, v)
 			}
-			if strings.HasSuffix(rel, "unexpected") {
-				if err := os.WriteFile(filepath.Join(dir, "TASK.md"), []byte("- Status: planned"), 0644); err != nil {
-					t.Fatal(err)
-				}
+			raw, _ := json.Marshal(v)
+			if dir == "task/welcome" && strings.Contains(string(raw), "first-review") {
+				t.Fatal("sibling leaked")
 			}
-			t.Chdir(dir)
-			var p struct{ Context workspace.Context }
-			runJSON(t, &p, "prime")
-			if p.Context.State != "unresolved" || p.Context.Task != nil || p.Context.Reason == "" {
-				t.Fatal(p)
+			if dir == "task/first-review/docs" && (v.Current == "" || !strings.Contains(string(raw), "domains/research/AGENTS.md") || strings.Contains(string(raw), "75%")) {
+				t.Fatal("unexpected disclosure", v)
 			}
-			runJSON(t, nil, "task", "show")
-			runJSON(t, nil, "task", "update", "--status", "done")
-		})
-	}
-	for _, id := range []string{"p", "p/c"} {
-		var d workspace.Detail
-		runJSON(t, &d, "task", "show", id)
-		if d.Task.Status != "planned" {
-			t.Fatal(d)
+			if scope != "task" && v.Task != nil {
+				t.Fatal(dir, v)
+			}
 		}
 	}
 }

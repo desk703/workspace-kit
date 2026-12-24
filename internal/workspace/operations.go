@@ -1,80 +1,16 @@
 package workspace
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
-	"path"
+	"path/filepath"
+	"strings"
 
 	"github.com/desk703/workspace-kit/internal/i18n"
 )
-
-type Inventory struct {
-	TaskTemplate       string            `json:"taskTemplate,omitempty"`
-	RepositoryManifest string            `json:"repositoryManifest,omitempty"`
-	Exclude            []string          `json:"exclude,omitempty"`
-	SchemaVersion      int               `json:"schemaVersion"`
-	Workspace          string            `json:"workspace"`
-	Workflow           string            `json:"workflow,omitempty"`
-	Guide              string            `json:"guide,omitempty"`
-	TasksDir           string            `json:"tasksDir"`
-	Skills             []string          `json:"skills"`
-	Repositories       map[string]string `json:"repositories"`
-	Checks             map[string]Check  `json:"checks"`
-}
-
-// Inspect lists entry files, without loading instructions or running checks.
-func (w *Workspace) Inspect() (Inventory, error) {
-	inv := Inventory{SchemaVersion: 1, Workspace: brief(w.Name), Workflow: w.Workflow, Guide: w.Guide,
-		TasksDir: w.taskDir(), Skills: []string{}, Checks: w.Checks,
-		TaskTemplate: w.TaskTemplate, RepositoryManifest: w.RepositoryManifest, Exclude: w.Exclude,
-	}
-	repos, err := w.repositories(nil)
-	if err != nil {
-		return inv, err
-	}
-	inv.Repositories = repos
-	if w.TaskTemplate != "" {
-		if _, _, err := w.newCard("preview", nil); err != nil {
-			return inv, err
-		}
-	}
-	if inv.Checks == nil {
-		inv.Checks = map[string]Check{}
-	}
-	if err := w.directory(w.SkillsDir, false); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return inv, nil
-		}
-		return inv, err
-	}
-	dirs, err := fs.ReadDir(w.root.FS(), w.SkillsDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return inv, nil
-	}
-	if err != nil {
-		return inv, err
-	}
-	for _, d := range dirs {
-		if w.excluded(d.Name()) || !d.IsDir() || d.Name()[0] == '.' {
-			continue
-		}
-		name := path.Join(w.SkillsDir, d.Name(), "SKILL.md")
-		info, err := w.root.Lstat(name)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return inv, err
-		}
-		if info.Mode().IsRegular() {
-			inv.Skills = append(inv.Skills, name)
-		}
-	}
-	return inv, nil
-}
 
 // RunCheck executes one explicitly selected local check.
 func (w *Workspace) RunCheck(id string, stdout, stderr io.Writer) error {
@@ -94,57 +30,111 @@ func createFile(root *os.Root, name, content string) error {
 		return err
 	}
 	_, writeErr := io.WriteString(f, content)
-	return errors.Join(writeErr, f.Close())
+	if err = errors.Join(writeErr, f.Close()); err != nil {
+		root.Remove(name)
+	}
+	return err
 }
 
-// Init never modifies an existing agent file or workspace configuration.
-func Init(dir string) error {
-	root, err := os.OpenRoot(dir)
+func Init(dir, name string, lang i18n.Language) (err error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		name = filepath.Base(abs)
+	}
+	c := config{SchemaVersion: 2, Name: name}
+	if err = c.validate(); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	if len(data) >= 64<<10 {
+		return errors.New("configuration too large")
+	}
+	root, err := os.OpenRoot(abs)
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	return createFile(root, configFile, "{\n  \"schemaVersion\": 1\n}\n")
-}
-
-func (w *Workspace) NewTask(id string) (Task, error) {
-	return w.NewTaskWithKind(id, nil)
-}
-
-func (w *Workspace) NewTaskWithKind(id string, kind *string) (Task, error) {
-	dir, err := w.taskPath(id)
-	if err != nil {
-		return Task{}, err
+	if _, err := root.Lstat(configFile); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("workspace-kit.json already exists or is inaccessible")
 	}
-	if !validID.MatchString(path.Base(id)) {
-		return Task{}, i18n.Errorf("invalid task id %q", "任务 ID %q 无效", id)
-	}
-	body, task, err := w.newCard(id, kind)
-	if err != nil {
-		return Task{}, err
-	}
-	task.locate(id, dir)
-	if task.ParentID != "" {
-		// Never re-create a missing parent while making the child container.
-		if err := w.root.Mkdir(path.Dir(dir), 0755); err != nil && !errors.Is(err, fs.ErrExist) {
-			return Task{}, err
+	// Preserve existing project instructions. The marker is published last.
+	var created []string
+	defer func() {
+		if err != nil {
+			for i := len(created) - 1; i >= 0; i-- {
+				root.Remove(created[i])
+			}
 		}
+	}()
+	if info, e := root.Lstat("context"); errors.Is(e, os.ErrNotExist) {
+		if err = root.Mkdir("context", 0755); err != nil {
+			return err
+		}
+		created = append(created, "context")
+	} else if e != nil || !info.IsDir() {
+		return errors.New("context must be a directory")
 	}
-	if err := w.directory(path.Dir(dir), task.ParentID == ""); err != nil {
-		return Task{}, err
+	for _, item := range []struct{ name, body string }{
+		{"README.md", "# " + name + "\n\n" + lang.Text("Run wk for orientation. Shared knowledge lives in context/. See AGENTS.md for working agreements.", "运行 wk 查看工作环境。共享知识存放在 context/，协作约定见 AGENTS.md。") + "\n"},
+		{"AGENTS.md", lang.Text(
+			"# Workspace\n\nRun wk here. Read only relevant guides. Use wk task list to find work. Never assume a default task. Create a task or child only on explicit human request or authorization. Stay within scope and obtain authorization before expanding it. Record decisions, results and next steps on the original card.\n\ncontext/ shared knowledge, domains/ professional areas, skills/ methods, tools/ programs, templates/task/ starter files, repos/ checkouts, task/ work, archive/ history. Create directories only as needed. Use wk task templates to choose a starting point. Keep workspace-kit.local.json and local/ material private.\n",
+			"# 工作入口\n\n先运行 wk，按需读取相关指南。用 wk task list 查找工作，不默认选择任务。仅在人明确要求或授权建卡时才创建任务，子任务同样适用。超出范围前说明影响并取得授权。将决定、结果和下一步写回原卡。\n\ncontext/ 共享知识，domains/ 专业领域，skills/ 方法，tools/ 工具，templates/task/ 自定义模板，repos/ 工作副本，task/ 任务，archive/ 归档。目录按需创建。用 wk task templates 查看模板。妥善保管 workspace-kit.local.json 与 local/ 本机材料。\n")},
+		{configFile, string(data) + "\n"},
+	} {
+		if info, e := root.Lstat(item.name); e == nil && info.Mode().IsRegular() && item.name != configFile {
+			continue
+		}
+		if err = createFile(root, item.name, item.body); err != nil {
+			return err
+		}
+		created = append(created, item.name)
 	}
-	if err := w.root.Mkdir(dir, 0755); err != nil {
-		return Task{}, err
+	return nil
+}
+func (w *Workspace) linkRoot(v string) string {
+	if filepath.IsAbs(v) {
+		return filepath.Clean(v)
 	}
-	local := path.Join(dir, "local")
-	if err := w.root.Mkdir(local, 0755); err != nil {
-		w.root.Remove(dir)
-		return Task{}, err
+	return filepath.Join(w.Root(), v)
+}
+func (w *Workspace) Link(key, target string, remove bool) error {
+	if !valid(key) {
+		return errors.New("invalid workspace key")
 	}
-	if err := createFile(w.root, task.Path, body); err != nil {
-		w.root.Remove(local)
-		w.root.Remove(dir)
-		return Task{}, err
+	unlock, err := w.lock()
+	if err != nil {
+		return err
 	}
-	return task, nil
+	defer unlock()
+	c := w.config
+	if c.Links == nil {
+		c.Links = map[string]string{}
+	}
+	_, exists := c.Links[key]
+	if remove {
+		if !exists {
+			return errors.New("unknown workspace link")
+		}
+		delete(c.Links, key)
+	} else {
+		if exists || strings.TrimSpace(target) == "" {
+			return errors.New("duplicate link or missing target")
+		}
+		other, err := Open(w.linkRoot(target))
+		if err != nil {
+			return err
+		}
+		defer other.Close()
+		if other.Root() == w.Root() {
+			return errors.New("cannot link workspace to itself")
+		}
+		c.Links[key] = target
+	}
+	return w.save(c)
 }

@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,31 +16,25 @@ import (
 	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
-var States = []string{"active", "blocked", "review", "planned", "done", "unknown"}
+var States = []string{"active", "blocked", "review", "planned", "done"}
 var standard = map[string]string{
 	"active": "active", "blocked": "blocked", "review": "review", "planned": "planned", "done": "done",
 	"进行中": "active", "受阻": "blocked", "待评审": "review", "计划中": "planned", "已完成": "done",
 }
 
 type Task struct {
-	ID       string `json:"id"`
-	ParentID string `json:"parentId,omitempty"`
-	Kind     string `json:"kind,omitempty"`
-	Owner    string `json:"owner,omitempty"`
-	Path     string `json:"path"`
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	Next     string `json:"next,omitempty"`
-}
-type Report struct {
-	ParentID      string         `json:"parentId,omitempty"`
-	Warnings      []string       `json:"warnings,omitempty"`
-	SchemaVersion int            `json:"schemaVersion"`
-	Workspace     string         `json:"workspace"`
-	TasksDir      string         `json:"tasksDir"`
-	Guide         string         `json:"guide,omitempty"`
-	Counts        map[string]int `json:"counts"`
-	Tasks         []Task         `json:"tasks"`
+	ID       string   `json:"id"`
+	Domain   string   `json:"domain,omitempty"`
+	Related  []string `json:"relatedDomains,omitempty"`
+	Repos    []string `json:"repositories,omitempty"`
+	Archived bool     `json:"archived,omitempty"`
+	ParentID string   `json:"parentId,omitempty"`
+	Kind     string   `json:"kind,omitempty"`
+	Owner    string   `json:"owner,omitempty"`
+	Path     string   `json:"path"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Next     string   `json:"next,omitempty"`
 }
 
 // Bound text from task cards before displaying it in the terminal or JSON.
@@ -63,183 +55,260 @@ func endOfHeader(line string) bool {
 	return strings.HasPrefix(line, "##") || strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~")
 }
 
-// Older cards use bold labels, ideographic spaces and Chinese full stops.
-var fieldLine = regexp.MustCompile(`(?i)^-\s+\*{0,2}(当前状态|状态|status|下一步|next|kind|owner|负责人)\*{0,2}[ \t]*[：:。　](.*)$`)
+// Only the card header is structured. Body sections are free Markdown.
+var fieldLine = regexp.MustCompile(`^-\s*([A-Za-z]+|当前状态|下一步|类型|负责人|父任务|主领域|关联领域|仓库)\s*[:：](.*)$`)
+var labels = map[string]string{"当前状态": "status", "下一步": "next", "类型": "kind", "负责人": "owner", "父任务": "parent", "主领域": "domain", "关联领域": "related", "仓库": "repos"}
+var fields = []string{"status", "next", "kind", "owner", "parent", "domain", "related", "repos"}
 
-var conflictingState = regexp.MustCompile(`待评审|进行中|受阻|计划中|未完成`)
-
-func parse(r io.Reader, aliases map[string]string) (Task, error) {
+func field(line string) (string, string) {
+	m := fieldLine.FindStringSubmatch(strings.TrimSpace(line))
+	if m == nil {
+		return "", ""
+	}
+	key := strings.ToLower(m[1])
+	if v, ok := labels[key]; ok {
+		key = v
+	}
+	if !slices.Contains(fields, key) {
+		return "", ""
+	}
+	return key, m[2]
+}
+func splitNames(v string) []string {
+	if v == "" {
+		return nil
+	}
+	items := strings.Split(v, ",")
+	for i := range items {
+		items[i] = strings.TrimSpace(items[i])
+	}
+	return items
+}
+func parse(r io.Reader) (Task, error) {
 	var t Task
-	var fields, kinds, owners int
+	header := map[string]string{}
 	const limit = 64 << 10
 	scan := bufio.NewScanner(io.LimitReader(r, limit+1))
-	var consumed int
 	scan.Buffer(make([]byte, 4096), limit+2)
+	size := 0
 	for scan.Scan() {
-		consumed += len(scan.Bytes()) + 1
-		if consumed > limit {
-			return t, i18n.Errorf("card header exceeds 64 KiB", "任务卡头超过 64 KiB")
+		size += len(scan.Bytes()) + 1
+		if size > limit {
+			return t, fmt.Errorf("card header exceeds 64 KiB")
 		}
 		line := strings.TrimSpace(strings.TrimPrefix(scan.Text(), "\uFEFF"))
 		if !utf8.ValidString(line) {
-			return t, i18n.Errorf("expected UTF-8", "需要 UTF-8 编码")
+			return t, fmt.Errorf("invalid UTF-8")
 		}
 		if endOfHeader(line) {
 			break
 		}
-		if strings.HasPrefix(line, "# ") && t.Title == "" {
+		if t.Title == "" && strings.HasPrefix(line, "# ") {
 			t.Title = brief(line[2:])
 		}
-		var k, v string
-		if m := fieldLine.FindStringSubmatch(line); m != nil {
-			k, v = m[1], m[2]
-		} else if strings.HasPrefix(line, "|") {
-			k, v, _ = strings.Cut(strings.Trim(line, "|"), "|")
-		} else {
+		key, v := field(line)
+		if key == "" {
 			continue
 		}
-		v = strings.TrimSpace(v)
-		switch strings.ToLower(strings.TrimSpace(k)) {
-		case "status", "当前状态", "状态":
-			fields++
-			t.Status = standard[v]
-			if t.Status == "" {
-				t.Status = aliases[v]
-			}
-			// Accept a standalone completion sentence, never a partial
-			// milestone such as "已完成初步验证" or conflicting state.
-			if strings.HasPrefix(v, "已完成。") && t.Status == "" && !conflictingState.MatchString(v) {
-				t.Status = "done"
-			}
-		case "kind":
-			kinds++
-			t.Kind = v
-		case "owner", "负责人":
-			owners++
-			t.Owner = v
-		case "next", "下一步":
-			t.Next = brief(v)
+		if _, ok := header[key]; ok {
+			return t, fmt.Errorf("duplicate field %s", key)
+		}
+		header[key] = strings.TrimSpace(v)
+	}
+	if err := scan.Err(); err != nil {
+		return t, err
+	}
+	t.Status = standard[header["status"]]
+	t.Kind = header["kind"]
+	t.Owner = brief(header["owner"])
+	t.Next = brief(header["next"])
+	t.ParentID = header["parent"]
+	t.Domain = header["domain"]
+	t.Related = splitNames(header["related"])
+	t.Repos = splitNames(header["repos"])
+	if t.Title == "" || t.Status == "" || !valid(t.Kind) {
+		return t, i18n.Errorf("expected title, status and kind", "任务卡需要标题、有效状态和类型")
+	}
+	for _, key := range []string{t.Domain, t.ParentID} {
+		if key != "" && !valid(key) {
+			return t, fmt.Errorf("invalid ID %q", key)
 		}
 	}
-	// Never pick one of several conflicting metadata lines.
-	if kinds != 1 {
-		t.Kind = ""
+	for _, items := range [][]string{t.Related, t.Repos} {
+		seen := map[string]bool{}
+		for _, key := range items {
+			if !valid(key) || seen[key] {
+				return t, fmt.Errorf("invalid or duplicate reference %q", key)
+			}
+			seen[key] = true
+		}
 	}
-	if owners != 1 {
-		t.Owner = ""
+	if slices.Contains(t.Related, t.Domain) {
+		return t, fmt.Errorf("duplicate primary domain")
 	}
-	if fields != 1 || t.Status == "" {
-		t.Status = "unknown"
-	}
-	if t.Status == "unknown" || t.Status == "done" {
-		t.Next = ""
-	}
-	return t, scan.Err()
+	return t, nil
 }
-
-// Open uses exactly the specified directory. It never searches parent checkouts.
-func Open(dir string) (*Workspace, error) {
-	abs, err := filepath.Abs(dir)
+func cardDir(id string, archive bool) (string, error) {
+	if !valid(id) {
+		return "", fmt.Errorf("invalid task ID %q", id)
+	}
+	if archive {
+		return "archive/" + id, nil
+	}
+	return "task/" + id, nil
+}
+func (w *Workspace) card(id string, archive bool) (Task, string, error) {
+	dir, err := cardDir(id, archive)
+	if err != nil {
+		return Task{}, "", err
+	}
+	name := dir + "/TASK.md"
+	body, err := w.document(name)
+	if err != nil {
+		return Task{}, "", err
+	}
+	t, err := parse(strings.NewReader(body))
+	if err != nil {
+		return t, "", fmt.Errorf("%s: %w", name, err)
+	}
+	t.ID, t.Path, t.Archived = id, name, archive
+	return t, body, nil
+}
+func (w *Workspace) lookup(id string) (Task, error) {
+	t, _, err := w.card(id, false)
+	if errors.Is(err, fs.ErrNotExist) {
+		t, _, err = w.card(id, true)
+	}
+	return t, err
+}
+func (w *Workspace) references(t Task) error {
+	for _, k := range t.Repos {
+		if w.Repositories[k] == "" {
+			return fmt.Errorf("unknown repo %q", k)
+		}
+	}
+	for _, k := range append([]string{t.Domain}, t.Related...) {
+		if k != "" {
+			if err := w.directory("domains/"+k, false); err != nil {
+				return fmt.Errorf("domain %s: %w", k, err)
+			}
+		}
+	}
+	seen := map[string]bool{t.ID: true}
+	for id := t.ParentID; id != ""; {
+		if seen[id] {
+			return fmt.Errorf("parent cycle at %s", id)
+		}
+		seen[id] = true
+		parent, err := w.lookup(id)
+		if err != nil {
+			return fmt.Errorf("missing or invalid parent %q: %w", id, err)
+		}
+		id = parent.ParentID
+	}
+	return nil
+}
+func (w *Workspace) dirs(dir string) ([]string, error) {
+	if err := w.directory(dir, false); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	entries, err := fs.ReadDir(w.root.FS(), dir)
 	if err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(abs)
+	var names []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		if e.Type()&fs.ModeSymlink != 0 {
+			return nil, fmt.Errorf("unexpected link %s", path.Join(dir, e.Name()))
+		}
+		if e.IsDir() {
+			if !valid(e.Name()) {
+				return nil, fmt.Errorf("invalid directory ID %q", e.Name())
+			}
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
+}
+
+type Filter struct {
+	Parent, Kind, Query, Status, Domain string
+	Archived                            bool
+}
+
+func (w *Workspace) Tasks(f Filter) ([]Task, error) {
+	if f.Status != "" && !slices.Contains(States, f.Status) {
+		return nil, fmt.Errorf("invalid status %q", f.Status)
+	}
+	dir := "task"
+	if f.Archived {
+		dir = "archive"
+	}
+	ids, err := w.dirs(dir)
 	if err != nil {
 		return nil, err
 	}
-
-	c, err := load(root)
-	if err != nil {
-		root.Close()
-		return nil, err
+	tasks := []Task{}
+	for _, id := range ids {
+		t, _, err := w.card(id, f.Archived)
+		if err != nil {
+			return nil, err
+		}
+		if f.Status != "" && f.Status != t.Status || f.Kind != "" && t.Kind != f.Kind || f.Parent != "" && t.ParentID != f.Parent || f.Domain != "" && t.Domain != f.Domain && !slices.Contains(t.Related, f.Domain) {
+			continue
+		}
+		if strings.Contains(strings.ToLower(id+" "+t.Title), strings.ToLower(f.Query)) {
+			tasks = append(tasks, t)
+		}
 	}
-	return &Workspace{root: root, config: c}, nil
+	return tasks, nil
 }
 
-type Workspace struct {
-	root *os.Root
-	config
-	Language i18n.Language
-}
-
-func (w *Workspace) Close() error { return w.root.Close() }
-
-func (w *Workspace) readCard(name string) (Task, error) {
-	f, err := w.root.Open(name)
+// A move never changes status or traverses the task's parent/child graph.
+func (w *Workspace) Move(id string, restore bool) (Task, error) {
+	unlock, err := w.lock()
 	if err != nil {
 		return Task{}, err
 	}
-	defer f.Close()
-	return parse(f, w.StatusAliases)
-}
-
-// Tasks scans immediate task directories only.
-func (w *Workspace) Tasks() (Report, error) {
-	return w.scanTasks("", w.taskDir())
-}
-
-func (w *Workspace) Children(parent string) (Report, error) {
-	dir, err := w.childDir(parent)
+	defer unlock()
+	t, _, err := w.card(id, restore)
 	if err != nil {
-		return Report{}, err
+		return t, err
 	}
-	return w.scanTasks(parent, dir)
-}
-
-func (w *Workspace) scanTasks(parent, dir string) (Report, error) {
-	c, root := w.config, w.root
-	out := Report{ParentID: parent, SchemaVersion: 1, Workspace: brief(c.Name), TasksDir: c.taskDir(), Guide: c.Guide, Counts: map[string]int{}, Tasks: []Task{}}
-	for _, s := range States {
-		out.Counts[s] = 0
+	from := path.Dir(t.Path)
+	dest, _ := cardDir(id, !restore)
+	if err = w.checkFile(from + "/AGENTS.md"); err != nil {
+		return t, err
 	}
-	err := w.directory(dir, false)
-	if errors.Is(err, fs.ErrNotExist) {
-		if parent == "" && c.TasksDir != "" {
-			out.Warnings = append(out.Warnings, fmt.Sprintf(w.Language.Text("configured task directory %q does not exist", "配置的任务目录 %q 不存在"), c.TasksDir))
+	if err = w.directory(path.Dir(dest), true); err != nil {
+		return t, err
+	}
+	if _, err = w.root.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
+		return t, fmt.Errorf("destination occupied: %s", dest)
+	}
+	// A linked Git worktree cannot be relocated by renaming its parent.
+	if err = w.directory(from+"/repo", false); err == nil {
+		entries, e := fs.ReadDir(w.root.FS(), from+"/repo")
+		if e != nil {
+			return t, e
 		}
-		return out, nil
-	}
-	if err != nil {
-		return out, err
-	}
-	entries, err := fs.ReadDir(root.FS(), dir)
-	if err != nil {
-		return out, err
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() || !w.accept(entry.Name()) {
-			continue
+		for _, item := range entries {
+			if item.IsDir() || item.Type()&fs.ModeSymlink != 0 || item.Name() == ".git" {
+				return t, fmt.Errorf("detach or relocate task checkouts before moving %s", id)
+			}
 		}
-		p := path.Join(dir, entry.Name(), "TASK.md")
-		fi, err := root.Lstat(p)
-		if errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.Mode().IsRegular()) {
-			continue
-		}
-		var t Task
-		if err == nil {
-			t, err = w.readCard(p)
-		}
-		if err != nil {
-			t = Task{Status: "unknown"}
-			out.Warnings = append(out.Warnings, fmt.Sprintf("%q: %s", p, w.Language.Error(err)))
-		}
-		t.locate(path.Join(parent, entry.Name()), path.Dir(p))
-		out.Counts[t.Status]++
-		out.Tasks = append(out.Tasks, t)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return t, err
 	}
-	slices.SortStableFunc(out.Tasks, func(a, b Task) int { return slices.Index(States, a.Status) - slices.Index(States, b.Status) })
-	return out, nil
-}
-
-// Prime surfaces a small selection. Counts always describe the complete scan.
-func (r Report) Prime() Report {
-	items := []Task{}
-	for _, t := range r.Tasks {
-		if t.Status == "unknown" || t.Status == "done" || len(items) == 5 {
-			break
-		}
-		items = append(items, t)
+	if err = w.root.Rename(from, dest); err != nil {
+		return t, err
 	}
-	r.Tasks = items
-	return r
+	t.Path, t.Archived = dest+"/TASK.md", !restore
+	return t, nil
 }

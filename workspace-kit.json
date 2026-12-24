@@ -1,6 +1,5 @@
 {
-  "schemaVersion": 1,
-  "guide": "docs/maintenance.md",
+  "schemaVersion": 2, "name": "Workspace Kit",
   "checks": {
     "verify": {
       "description": "在本机运行 Go 静态检查、单元测试和团队示例",

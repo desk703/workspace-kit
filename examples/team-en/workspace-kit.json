@@ -1,7 +1,4 @@
 {
-  "schemaVersion": 1,
-  "name": "Example Studio",
-  "workflow": "workflow/team.json",
-  "tasksDir": "work",
-  "statusAliases": {"awaiting approval": "review"}
+  "schemaVersion": 2,
+  "name": "Example Studio"
 }

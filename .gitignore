@@ -4,3 +4,7 @@
 /wk.exe
 /task/
 .DS_Store
+/archive/
+/repos/
+/workspace-kit.local.json
+/.wk-write.lock

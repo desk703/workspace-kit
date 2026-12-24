@@ -13,40 +13,20 @@ import (
 	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
-func (r Report) Filter(state, query, kind string) (Report, error) {
-	if state != "" && !slices.Contains(States, state) {
-		return r, i18n.Errorf("unrecognized state %q", "无法识别状态 %q", state)
-	}
-	query = strings.ToLower(query)
-	filtered := []Task{}
-	for _, t := range r.Tasks {
-		if kind != "" && t.Kind != kind || state != "" && t.Status != state {
-			continue
-		}
-		if strings.Contains(strings.ToLower(t.Title), query) || strings.Contains(strings.ToLower(t.ID), query) {
-			filtered = append(filtered, t)
-		}
-	}
-	r.Tasks = filtered
-	return r, nil
-}
-
 type Detail struct {
-	*Entries
-	ParentPath    string   `json:"parentPath,omitempty"`
-	SchemaVersion int      `json:"schemaVersion"`
-	Root          string   `json:"root"`
-	Task          Task     `json:"task"`
-	Local         string   `json:"local"`
-	Revision      string   `json:"revision"`
-	Header        string   `json:"header,omitempty"`
-	Current       string   `json:"current,omitempty"`
-	Sections      []string `json:"sections,omitempty"`
-	Related       []string `json:"related,omitempty"`
-	Resume        string   `json:"resume,omitempty"`
-	Handoff       []string `json:"handoff,omitempty"`
-	Warnings      []string `json:"warnings,omitempty"`
-	Body          string   `json:"body,omitempty"`
+	SchemaVersion int    `json:"schemaVersion"`
+	Root          string `json:"root"`
+	Task          Task   `json:"task"`
+
+	Revision string   `json:"revision"`
+	Header   string   `json:"header,omitempty"`
+	Current  string   `json:"current,omitempty"`
+	Sections []string `json:"sections,omitempty"`
+	Related  []string `json:"related,omitempty"`
+
+	Handoff  []string `json:"handoff,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	Body     string   `json:"body,omitempty"`
 }
 
 // Check every ancestor and reject linked cards.
@@ -89,39 +69,20 @@ func revision(body string) string { return fmt.Sprintf("%x", sha256.Sum256([]byt
 var taskLink = regexp.MustCompile(`\]\(([^)\n]*TASK\.md(?:#[^)\n]*)?)\)`)
 
 func (w *Workspace) Detail(id string, full, handoff bool) (Detail, error) {
+	return w.ReadDetail(id, full, handoff, false)
+}
+func (w *Workspace) ReadDetail(id string, full, handoff, archive bool) (Detail, error) {
 	var d Detail
-	dir, err := w.taskPath(id)
+	t, body, err := w.card(id, archive)
 	if err != nil {
 		return d, err
 	}
-	name := dir + "/TASK.md"
-	body, err := w.document(name)
-	if err != nil {
-		return d, err
-	}
-	t, err := parse(strings.NewReader(body), w.StatusAliases)
-	if err != nil {
-		t = Task{Status: "unknown"}
-		d.Warnings = append(d.Warnings, w.Language.Error(err))
-	}
-	t.locate(id, dir)
-	d.SchemaVersion, d.Root, d.Task, d.Local, d.Revision = 1, w.Root(), t, dir+"/local", revision(body)
-	if t.ParentID != "" {
-		d.ParentPath = path.Join(w.taskDir(), t.ParentID, "TASK.md")
-	}
-	if st, err := w.root.Lstat(dir + "/NEXT.md"); err == nil && st.Mode().IsRegular() {
-		d.Resume = dir + "/NEXT.md"
-	}
+	d.SchemaVersion, d.Root, d.Task, d.Revision = 2, w.Root(), t, revision(body)
 	if full {
 		d.Body = body
 		return d, nil
 	}
-	entries := w.entries(dir)
-	d.Entries = &entries
 	d.context(body, w.Language)
-	if t.Status == "unknown" {
-		d.Warnings = append(d.Warnings, w.Language.Text("Check the status on the original card. Do not infer progress from its history.", "核对原卡状态，不从历史记录推断进度。"))
-	}
 	if handoff {
 		d.Handoff = []string{
 			w.Language.Text("Check the inputs, versions, and excluded alternatives. Keep the agreed scope and reconfirm permissions.", "核对起始输入、版本及排除的候选。保留已确认范围，重新核实操作授权。"),

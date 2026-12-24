@@ -13,10 +13,10 @@ func main() {
 	for _, args := range [][]string{
 		{"vet", "./..."},
 		{"test", "-count=1", "./..."},
-		{"run", "./cmd/wk", "prime", "--root", "examples/team", "--json"},
-		{"run", "./cmd/wk", "inspect", "--root", "examples/team"},
-		{"run", "./cmd/wk", "prime", "--root", "examples/team-en", "--json"},
-		{"run", "./cmd/wk", "inspect", "--root", "examples/team-en"},
+		{"run", "./cmd/wk", "--root", "examples/team", "--json"},
+		{"run", "./cmd/wk", "check", "--root", "examples/team"},
+		{"run", "./cmd/wk", "--root", "examples/team-en", "--json"},
+		{"run", "./cmd/wk", "check", "--root", "examples/team-en"},
 	} {
 		cmd := exec.Command("go", args...)
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr

@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -14,6 +15,7 @@ import (
 )
 
 type Repository struct {
+	TaskCopy   bool   `json:"taskCopy,omitempty"`
 	Name       string `json:"name"`
 	ID         string `json:"id,omitempty"`
 	Declared   string `json:"declared"`
@@ -27,44 +29,52 @@ type Repository struct {
 	Warning    string `json:"warning,omitempty"`
 }
 
-// Resolve only the requested direct checkouts. A parent registry may also
-// contain overrides for child workspaces, which are intentionally ignored.
+// Task paths override the primary checkout only for explicitly associated repositories.
 func (w *Workspace) Repos(name string, status bool) ([]Repository, error) {
-	ids := map[string]string{}
-	paths, err := w.repositories(ids)
-	if err != nil {
-		return nil, err
+	return w.Checkouts(name, "", status)
+}
+func (w *Workspace) Checkouts(name, task string, status bool) ([]Repository, error) {
+	ids := w.Repositories
+	if name != "" && ids[name] == "" {
+		return nil, fmt.Errorf("unknown repository %q", name)
 	}
-	if name != "" && paths[name] == "" {
-		return nil, i18n.Errorf("unknown repository %q", "未声明仓库 %q", name)
-	}
-	var overrides map[string]string
-	const file = "local_repo_map.json"
-	if st, err := w.root.Lstat(file); err == nil {
-		if !st.Mode().IsRegular() {
-			return nil, i18n.Errorf("invalid local_repo_map.json", "local_repo_map.json 格式无效")
-		}
-		if err := readJSON(w.root, file, &overrides); err != nil {
+	var selected Task
+	if task != "" {
+		t, _, err := w.card(task, false)
+		if err != nil {
 			return nil, err
 		}
-		if overrides == nil {
-			return nil, i18n.Errorf("expected repo path mapping", "需要提供仓库名称到路径的映射")
+		selected = t
+		if name != "" && !slices.Contains(t.Repos, name) {
+			return nil, fmt.Errorf("repo %q is not associated with %s", name, task)
 		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
+		for _, k := range t.Repos {
+			if ids[k] == "" {
+				return nil, fmt.Errorf("unknown repository %q", k)
+			}
+		}
 	}
+	overrides := w.local.Repositories
 	result := []Repository{}
-	for _, key := range slices.Sorted(maps.Keys(paths)) {
-		if name != "" && name != key {
+	for _, key := range slices.Sorted(maps.Keys(ids)) {
+		if name != "" && name != key || task != "" && !slices.Contains(selected.Repos, key) {
 			continue
 		}
-		r := Repository{Name: key, ID: ids[key], Declared: paths[key], Path: paths[key]}
-		if v, ok := overrides[key]; ok {
-			if strings.TrimSpace(v) == "" || strings.ContainsAny(v, "\x00\r\n") {
-				return nil, i18n.Errorf("invalid local mapping for %q", "%q 的本机路径映射无效", key)
-			}
+		base := "repos/" + key
+		r := Repository{Name: key, ID: ids[key], Declared: base, Path: base}
+		if mapped := overrides[key]; mapped != "" {
+			r.Path = mapped
 			r.Mapped = true
-			r.Path = v
+		}
+		if task != "" {
+			dir := "task/" + task + "/repo/" + key
+			if err := w.directory(dir, false); err == nil {
+				r.Path = dir
+				r.Mapped = false
+				r.TaskCopy = true
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
 		}
 		if !filepath.IsAbs(r.Path) {
 			r.Path = filepath.Join(w.Root(), filepath.FromSlash(r.Path))
@@ -140,4 +150,42 @@ func (r *Repository) inspectGit(lang i18n.Language) {
 			r.State = "modified"
 		}
 	}
+}
+
+func (w *Workspace) Register(key, id string, remove bool) error {
+	unlock, err := w.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	c := w.config
+	if c.Repositories == nil {
+		c.Repositories = map[string]string{}
+	}
+	if !remove {
+		if c.Repositories[key] != "" {
+			return fmt.Errorf("repo %q already exists", key)
+		}
+		c.Repositories[key] = id
+	} else {
+		if c.Repositories[key] == "" {
+			return fmt.Errorf("unknown repo %q", key)
+		}
+		for _, a := range []bool{false, true} {
+			tasks, err := w.Tasks(Filter{Archived: a})
+			if err != nil {
+				return err
+			}
+			for _, t := range tasks {
+				if slices.Contains(t.Repos, key) {
+					return fmt.Errorf("repo used by %s", t.ID)
+				}
+			}
+		}
+		if w.local.Repositories[key] != "" {
+			return fmt.Errorf("remove local mapping for %q first", key)
+		}
+		delete(c.Repositories, key)
+	}
+	return w.save(c)
 }

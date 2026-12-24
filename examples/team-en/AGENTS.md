@@ -1,5 +1,5 @@
-# Example workspace
+# Workspace
 
-Run `wk prime` here for a summary. Read only the task cards relevant to the request. For a handoff, follow the guide listed in the summary. Use `wk task list` to include completed tasks. If wk is unavailable, open `work/<id>/TASK.md` directly.
+Run wk here. Read only relevant guides. Use wk task list to find work. Never assume a default task. Create a task or child only on explicit human request or authorization. Stay within scope and obtain authorization before expanding it. Record decisions, results and next steps on the original card.
 
-Use full subtask IDs such as `first-review/sources`. Run `wk task list --parent first-review` to see related work. Record each decision on the card it applies to.
+context/ shared knowledge, domains/ professional areas, skills/ methods, tools/ programs, templates/task/ starter files, repos/ checkouts, task/ work, archive/ history. Create directories only as needed. Use wk task templates to choose a starting point. Keep workspace-kit.local.json and local/ material private.
