@@ -29,15 +29,24 @@ const localFile = "workspace-kit.local.json"
 
 var ErrOutside = i18n.Errorf("outside a workspace. Use wk workspace init to start one", "当前目录不属于工作区。可用 wk workspace init 初始化")
 
+type Link struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+}
+
 type config struct {
+	ID            string            `json:"id"`
+	Exclude       []string          `json:"exclude,omitempty"`
 	SchemaVersion int               `json:"schemaVersion"`
 	Name          string            `json:"name"`
 	Repositories  map[string]string `json:"repositories,omitempty"`
-	Links         map[string]string `json:"links,omitempty"`
+	Links         map[string]Link   `json:"links,omitempty"`
 	Checks        map[string]Check  `json:"checks,omitempty"`
 }
 
 type machine struct {
+	Links        map[string]string `json:"links"`
+	Exclude      []string          `json:"exclude"`
 	Repositories map[string]string `json:"repositories"`
 }
 
@@ -106,8 +115,11 @@ func validLocation(s string) bool {
 }
 
 func (c config) validate() error {
-	if c.SchemaVersion != 2 || !validLocation(c.Name) {
-		return i18n.Errorf("expected schemaVersion 2 and name", "需要 schemaVersion 2 和工作区名称")
+	if err := validatePatterns(c.Exclude); err != nil {
+		return err
+	}
+	if !valid(c.ID) || c.SchemaVersion != 2 || !validLocation(c.Name) {
+		return i18n.Errorf("expected schemaVersion 2, id and name", "需要 schemaVersion 2、有效 id 和工作区名称")
 	}
 	for key, v := range c.Repositories {
 		if !valid(key) || !repoID.MatchString(v) {
@@ -115,7 +127,7 @@ func (c config) validate() error {
 		}
 	}
 	for key, v := range c.Links {
-		if !valid(key) || !validLocation(v) {
+		if !valid(key) || !valid(v.ID) || v.ID == c.ID || !validLocation(v.Path) || filepath.IsAbs(v.Path) || strings.ContainsAny(v.Path, ":\\") {
 			return fmt.Errorf("invalid workspace link %q", key)
 		}
 	}
@@ -159,6 +171,14 @@ func (w *Workspace) load() error {
 	var local machine
 	if err := readJSON(w.root, localFile, &local); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
+	}
+	if err := validatePatterns(local.Exclude); err != nil {
+		return err
+	}
+	for key, v := range local.Links {
+		if !valid(key) || !validLocation(v) {
+			return fmt.Errorf("invalid local link %q", key)
+		}
 	}
 	for key, v := range local.Repositories {
 		if !valid(key) || !validLocation(v) {

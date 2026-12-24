@@ -97,7 +97,7 @@ func TestInit(t *testing.T) {
 	}
 }
 func TestStrictConfig(t *testing.T) {
-	for _, s := range []string{`{"schemaVersion":1}`, `{"schemaVersion":2,"name":"x","tasksDir":"other"}`, `{"schemaVersion":2,"name":"x","workflow":"a"}`, `{"schemaVersion":2,"name":"x","repositories":{"a":"bad"}}`, `{"schemaVersion":2,"name":"x"}{}`} {
+	for _, s := range []string{`{"schemaVersion":2,"name":"missing"}`, `{"schemaVersion":2,"id":"team","name":"A","exclude":["["]}`, `{"schemaVersion":2,"id":"team","name":"A","links":{"other":"../other"}}`, `{"schemaVersion":1}`, `{"schemaVersion":2,"id":"test","name":"x","tasksDir":"other"}`, `{"schemaVersion":2,"id":"test","name":"x","workflow":"a"}`, `{"schemaVersion":2,"id":"test","name":"x","repositories":{"a":"bad"}}`, `{"schemaVersion":2,"id":"test","name":"x"}{}`} {
 		dir := t.TempDir()
 		put(t, dir, configFile, s)
 		if _, err := Open(dir); err == nil {
@@ -108,7 +108,7 @@ func TestStrictConfig(t *testing.T) {
 func TestTemplateShapes(t *testing.T) {
 	dir := t.TempDir()
 	w := openTemp(t, dir)
-	for k, sub := range map[string][]string{"general": {}, "dev": {"docs", "local", "repo", "test"}, "debug": {"docs", "local", "test"}, "research": {"docs", "local", "output"}} {
+	for k, sub := range map[string][]string{"general": {}, "dev": {"docs", "local", "repos", "test"}, "debug": {"docs", "local", "test"}, "research": {"docs", "local", "output"}} {
 		task := makeTask(t, w, k, k, Change{})
 		got := names(t, filepath.Join(dir, "task", k))
 		if !slices.Equal(got, append([]string{"AGENTS.md", "TASK.md"}, sub...)) || task.Kind != k || task.Status != "planned" {
@@ -218,8 +218,8 @@ func TestScopeDoesNotScanSiblings(t *testing.T) {
 			t.Fatal("unexpected default", loc)
 		}
 	}
-	put(t, dir, "task/write/repo/sample/.git", "gitdir: fixture")
-	if _, err := Discover(filepath.Join(dir, "task/write/repo/sample")); err == nil {
+	put(t, dir, "task/write/repos/sample/.git", "gitdir: fixture")
+	if _, err := Discover(filepath.Join(dir, "task/write/repos/sample")); err == nil {
 		t.Fatal("crossed Git marker")
 	}
 }
@@ -228,11 +228,11 @@ func TestTaskCheckout(t *testing.T) {
 	w := openTemp(t, dir)
 	must(t, w.Register("demo", "org/demo", false))
 	for _, id := range []string{"one", "two"} {
-		makeTask(t, w, id, "dev", Change{Repos: str("demo")})
-		put(t, dir, "task/"+id+"/repo/demo/fixture", "test")
+		makeTask(t, w, id, "dev", Change{Repos: str("demo"), TaskCopies: str("demo")})
+		put(t, dir, "task/"+id+"/repos/demo/.git", "test")
 		r, err := w.Checkouts("demo", id, false)
 		must(t, err)
-		if !r[0].TaskCopy || r[0].Path != filepath.Join(dir, "task", id, "repo/demo") {
+		if !r[0].TaskCopy || r[0].Path != filepath.Join(dir, "task", id, "repos/demo") {
 			t.Fatal(r)
 		}
 	}

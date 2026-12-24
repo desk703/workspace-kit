@@ -12,17 +12,17 @@ import (
 func usage(lang i18n.Language) string {
 	return lang.Text("Run wk to locate your work. --lang auto follows the system.\n", "运行 wk 定位工作。--lang auto 跟随系统。\n") +
 		`wk [--root DIR] [--json] [--lang auto|en|zh]
-  workspace init [--name NAME] | list | link NAME PATH | unlink NAME
+  workspace init [--name NAME] [--id ID] | list | link NAME PATH | unlink NAME
   task templates [KIND]
-  task new ID [--kind KIND] [--parent ID] [--domain ID] [--related IDS] [--repos NAMES]
+  task new ID [--kind KIND] [--parent ID] [--domain ID] [--related IDS] [--repos NAMES] [--task-copies NAMES]
   task list [--parent ID] [--kind KIND] [--status STATE] [--query TEXT] [--domain ID] [--archived]
   task show [ID] [--archived] [--handoff]
   task update [ID] [--status STATE] [--next TEXT] [--owner NAME] [--parent ID]
-                   [--domain ID] [--related IDS] [--repos NAMES] [--if-match REV] [--dry-run]
+                   [--domain ID] [--related IDS] [--repos NAMES] [--task-copies NAMES] [--if-match REV] [--dry-run]
   task archive ID | restore ID
   repo add NAME OWNER/REPO | remove NAME
   repo list | path NAME | status [NAME]  [--task ID]
-  check [--git] | check run NAME
+  check [--git] | check list | check run NAME
   version
 `
 }
@@ -31,6 +31,7 @@ func printHelp(out io.Writer, flags *flag.FlagSet, lang i18n.Language) {
 	fmt.Fprint(out, usage(lang))
 	fmt.Fprintln(out, lang.Text("\nOptions", "\n可用选项"))
 	descriptions := map[string]string{
+		"task-copies": "必须使用独立副本的仓库名称，逗号分隔", "id": "稳定的工作区 ID",
 		"git":      "使用本机 Git 核对工作副本",
 		"help":     "显示帮助",
 		"root":     "指定工作区目录",

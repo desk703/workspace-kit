@@ -53,6 +53,8 @@ func TestFreshStartAndLifecycle(t *testing.T) {
 	}
 	t.Chdir(dir)
 	result[workspace.Task](t, "task", "archive", "root")
+	result[workspace.Detail](t, "task", "update", "child", "--next", "Continue independently")
+	result[workspace.Validation](t, "check")
 	if list := result[[]workspace.Task](t, "task", "list", "--archived"); len(list) != 1 || list[0].ID != "root" {
 		t.Fatal(list)
 	}
@@ -112,5 +114,87 @@ func TestExampleScopes(t *testing.T) {
 				t.Fatal(dir, v)
 			}
 		}
+	}
+}
+
+func TestTaskStartupAndMissingCopies(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	invokeWK(t, 0, "workspace", "init", "--id", "studio", "--lang", "zh")
+	invokeWK(t, 0, "repo", "add", "web", "team/web")
+	invokeWK(t, 1, "task", "new", "bad", "--task-copies", "web")
+	invokeWK(t, 0, "task", "new", "draft", "--repos", "web", "--lang", "zh")
+	invokeWK(t, 0, "task", "update", "draft", "--task-copies", "web")
+	t.Chdir(filepath.Join(dir, "task/draft"))
+	card, err := os.ReadFile("TASK.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.NewReplacer("## 目标", "## 目标\n查明失败原因", "## 范围与授权", "## 范围与授权\n仅调研，不得改代码。").Replace(string(card))
+	if err := os.WriteFile("TASK.md", []byte(body), 0644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{nil, {"task", "show", "--handoff"}} {
+		out, _ := invokeWK(t, 0, append(args, "--json")...)
+		for _, s := range []string{"查明失败原因", "仅调研，不得改代码。", `"workspaceId":"studio"`, `"taskCopies":["web"]`} {
+			if !strings.Contains(out, s) {
+				t.Fatal(out)
+			}
+		}
+	}
+	invokeWK(t, 1, "repo", "path", "web")
+	invokeWK(t, 1, "repo", "path", "web", "--root", dir)
+	repos := result[[]workspace.Repository](t, "repo", "status")
+	if len(repos) != 1 || !repos[0].TaskCopy || repos[0].State != "unavailable" || repos[0].Branch != "" {
+		t.Fatal(repos)
+	}
+	invokeWK(t, 1, "check", "--git")
+	invokeWK(t, 0, "task", "update", "--task-copies", "")
+	if got := result[string](t, "repo", "path", "web"); got != filepath.Join(dir, "repos/web") {
+		t.Fatal(got)
+	}
+}
+func TestPartialSearch(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	invokeWK(t, 0, "workspace", "init")
+	invokeWK(t, 0, "repo", "add", "web", "team/web")
+	for _, id := range []string{"valid", "broken"} {
+		invokeWK(t, 0, "task", "new", id)
+	}
+	if err := os.WriteFile("task/broken/TASK.md", []byte("# Broken\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := invokeWK(t, 0, "task", "list", "--query", "valid", "--json")
+	for _, s := range []string{`"incomplete":true`, `"validCount":1`, `"invalidCount":1`, "task/broken/TASK.md", `"id":"valid"`} {
+		if !strings.Contains(out, s) {
+			t.Fatal(out)
+		}
+	}
+	invokeWK(t, 1, "check")
+	invokeWK(t, 1, "repo", "remove", "web")
+}
+
+func TestOrganizationHandoff(t *testing.T) {
+	base, err := filepath.Abs("../../examples/organization")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(filepath.Join(base, "content-workspace/task/title"))
+	v := result[workspace.View](t)
+	if v.Task.ID != "title" || !strings.Contains(v.Current, "v2") || !strings.Contains(v.Authorization, "不得改设计稿") {
+		t.Fatal(v)
+	}
+	links := result[[]workspace.LinkedWorkspace](t, "workspace", "list")
+	if len(links) != 1 || links[0].State != "verified" || links[0].ID != "orchard-design" {
+		t.Fatal(links)
+	}
+	t.Chdir(links[0].Path)
+	if result[workspace.View](t).Task != nil {
+		t.Fatal("inherited task")
+	}
+	d := result[workspace.Detail](t, "task", "show", "layout", "--handoff")
+	if !strings.Contains(d.Current, "output/title.md") || d.Authorization == v.Authorization {
+		t.Fatal(d)
 	}
 }

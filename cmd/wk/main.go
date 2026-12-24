@@ -101,7 +101,7 @@ func run(args []string, out, errOut io.Writer) int {
 		n = 1
 	case "task templates", "task show", "task update", "repo status":
 		n = -1
-	case "", "help", "workspace init", "workspace list", "task list", "repo list", "check", "version":
+	case "", "help", "workspace init", "workspace list", "task list", "repo list", "check list", "check", "version":
 	case "workspace", "repo", "task":
 		help = true
 	default:
@@ -122,6 +122,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	switch o.command {
 	case "workspace init":
+		f.StringVar(&o.id, "id", "", "stable workspace ID")
 		f.StringVar(&o.name, "name", "", "workspace name")
 	case "repo list", "repo path", "repo status":
 		f.StringVar(&o.task, "task", "", "resolve checkouts for task ID")
@@ -141,6 +142,7 @@ func run(args []string, out, errOut io.Writer) int {
 		assign("parent", "parent task ID", &o.change.Parent)
 		assign("domain", "primary domain ID", &o.change.Domain)
 		assign("related", "comma-separated related domains", &o.change.Related)
+		assign("task-copies", "required task checkout names", &o.change.TaskCopies)
 		assign("repos", "comma-separated repository names", &o.change.Repos)
 		assign("owner", "task owner", &o.change.Owner)
 		if o.command == "task new" {
@@ -164,7 +166,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	var empty string
 	f.Visit(func(x *flag.Flag) {
-		if x.Value.String() == "" && (x.Name == "root" || x.Name == "if-match" || x.Name == "task" || x.Name == "kind" || o.command == "task list") {
+		if x.Value.String() == "" && (x.Name == "id" || x.Name == "root" || x.Name == "if-match" || x.Name == "task" || x.Name == "kind" || o.command == "task list") {
 			empty = x.Name
 		}
 	})
@@ -199,11 +201,16 @@ func run(args []string, out, errOut io.Writer) int {
 var invalidCheck = errors.New("validation failed")
 
 type response struct {
-	Schema    int    `json:"schemaVersion"`
-	Version   string `json:"version"`
-	Root      string `json:"root,omitempty"`
-	Workspace string `json:"workspace,omitempty"`
-	Result    any    `json:"result"`
+	WorkspaceID  string   `json:"workspaceId,omitempty"`
+	Incomplete   bool     `json:"incomplete,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
+	ValidCount   *int     `json:"validCount,omitempty"`
+	InvalidCount *int     `json:"invalidCount,omitempty"`
+	Schema       int      `json:"schemaVersion"`
+	Version      string   `json:"version"`
+	Root         string   `json:"root,omitempty"`
+	Workspace    string   `json:"workspace,omitempty"`
+	Result       any      `json:"result"`
 }
 
 func (o options) execute(out, errOut io.Writer) error {
@@ -222,6 +229,7 @@ func (o options) execute(out, errOut io.Writer) error {
 	if err != nil {
 		return err
 	}
+	start := cwd
 	root := o.root
 	if root != "" {
 		cwd, err = filepath.Abs(root)
@@ -238,7 +246,7 @@ func (o options) execute(out, errOut io.Writer) error {
 		}
 	}
 	if o.command == "workspace init" {
-		if err := workspace.Init(root, o.name, o.lang); err != nil {
+		if err := workspace.InitID(root, o.name, o.id, o.lang); err != nil {
 			return err
 		}
 	}
@@ -248,7 +256,7 @@ func (o options) execute(out, errOut io.Writer) error {
 	}
 	defer w.Close()
 	w.Language = o.lang
-	r.Root, r.Workspace = w.Root(), w.Name
+	r.Root, r.Workspace, r.WorkspaceID = w.Root(), w.Name, w.ID
 	loc, err := w.Location(cwd)
 	if err != nil {
 		return err
@@ -272,10 +280,7 @@ func (o options) execute(out, errOut io.Writer) error {
 				return err
 			}
 		}
-		if w.Links == nil {
-			w.Links = map[string]string{}
-		}
-		return send(w.Links)
+		return send(w.Linked())
 	case "repo add", "repo remove":
 		if err := w.Register(o.id, o.arg, o.command == "repo remove"); err != nil {
 			return err
@@ -285,11 +290,35 @@ func (o options) execute(out, errOut io.Writer) error {
 		}
 		return send(w.Repositories)
 	case "repo path", "repo list", "repo status":
+		if o.task == "" {
+			// Repeating the same --root from inside a task must not select
+			// the shared checkout. Never inherit tasks from another workspace.
+			if o.root != "" {
+				if here, e := w.Location(start); e == nil {
+					if strings.HasPrefix(here, "task/") || strings.HasPrefix(here, "archive/") {
+						nearest, e := workspace.Discover(start)
+						if e != nil || nearest != w.Root() {
+							return errors.New("nested project: specify --task")
+						}
+						loc = here
+					}
+				} else if !errors.Is(e, workspace.ErrOutside) {
+					return e
+				}
+			}
+			o.task = workspace.TaskAt(loc)
+			if strings.HasPrefix(loc, "archive/") || strings.HasPrefix(loc, "task/") && o.task == "" {
+				return errors.New("specify an active task")
+			}
+		}
 		repos, err := w.Checkouts(o.id, o.task, o.command == "repo status")
 		if err != nil {
 			return err
 		}
 		if o.command == "repo path" {
+			if repos[0].State == "unavailable" {
+				return errors.New(repos[0].Warning)
+			}
 			return send(repos[0].Path)
 		}
 		return send(repos)
@@ -307,11 +336,22 @@ func (o options) execute(out, errOut io.Writer) error {
 		}
 		return send(templates)
 	case "task list":
-		tasks, err := w.Tasks(o.filter)
+		list, err := w.Inventory(o.filter)
 		if err != nil {
 			return err
 		}
-		return send(tasks)
+		if len(list.Issues) > 0 || list.Protected {
+			r.Incomplete = true
+			invalid := len(list.Issues)
+			r.ValidCount, r.InvalidCount = &list.Valid, &invalid
+			if list.Protected {
+				r.Warnings = append(r.Warnings, o.lang.Text("Excluded entries skipped", "已跳过受保护条目"))
+			}
+			for _, issue := range list.Issues {
+				r.Warnings = append(r.Warnings, o.lang.Error(issue))
+			}
+		}
+		return send(list.Tasks)
 	case "task new":
 		t, err := w.NewTask(o.id, o.filter.Kind, o.change)
 		if err != nil {
@@ -336,6 +376,8 @@ func (o options) execute(out, errOut io.Writer) error {
 			return err
 		}
 		return send(d)
+	case "check list":
+		return send(w.CheckDescriptions())
 	case "check run":
 		return w.RunCheck(o.id, out, errOut)
 	case "check":
@@ -373,18 +415,37 @@ func (o options) render(out io.Writer, r response) error {
 	repo := func(x workspace.Repository) {
 		line(x.Name, x.ID, x.Path, o.label(x.State), x.Branch, x.Commit, x.Upstream, x.Difference, x.Warning)
 	}
+	summary := func(v *workspace.Summary) {
+		if v == nil {
+			return
+		}
+		value := func(text string) string {
+			if text == "" {
+				return l("Unconfirmed", "尚未确认")
+			}
+			return text
+		}
+		line(l("Goal", "目标"), value(v.Goal))
+		line(l("Scope and authorization", "范围与授权"), value(v.Authorization))
+		line(l("Current work", "本轮工作"), value(v.Current))
+	}
 	switch v := r.Result.(type) {
+	case []workspace.LinkedWorkspace:
+		for _, x := range v {
+			line(x.Name, x.ID, x.Path, o.label(x.State))
+		}
 	case string:
 		line(v)
 	case workspace.View:
-		line("wk", r.Version, "·", r.Workspace, "·", r.Root)
+		line("wk", r.Version, "·", r.Workspace, r.WorkspaceID, "·", r.Root)
 		line(l("Scope", "范围"), v.Scope, v.Location)
 		if v.Task != nil {
 			task(*v.Task)
 			line(l("Revision", "版本"), v.Revision)
-			if v.Current != "" {
-				line(v.Current)
+			if v.Task.Next == "" {
+				line(l("Next unconfirmed", "下一步尚未确认"))
 			}
+			summary(v.Summary)
 		}
 		for _, x := range v.Repos {
 			repo(x)
@@ -406,9 +467,7 @@ func (o options) render(out io.Writer, r response) error {
 		}
 		task(v.Task)
 		line(l("Revision", "版本"), v.Revision)
-		if v.Current != "" {
-			line(v.Current)
-		}
+		summary(v.Summary)
 		for _, s := range v.Related {
 			line(s)
 		}
@@ -447,6 +506,12 @@ func (o options) render(out io.Writer, r response) error {
 		}
 		for _, s := range v.Findings {
 			line(s.Level, s.Path, s.Message)
+		}
+	}
+	if r.Incomplete {
+		line(l("Incomplete list", "清单不完整"), *r.ValidCount, l("valid", "有效"), *r.InvalidCount, l("invalid", "异常"))
+		for _, warning := range r.Warnings {
+			line("!", warning)
 		}
 	}
 	if b.Len() == 0 {

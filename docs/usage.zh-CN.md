@@ -19,7 +19,7 @@
 | `wk workspace list` | 查看直接关联。不会展开对方的任务或能力 |
 | `wk workspace unlink notes` | 仅删除本地关联记录 |
 
-保留已有 AGENTS 时，检查其中是否已有「启动时执行 wk」的引导。Git 不保存空目录。共享检出应提交一份真正有用的 context 文档或重新建立这个空目录。共享配置中的路径会随文件提交，跨机器优先使用相对位置。根据项目策略排除 `/workspace-kit.local.json`、`/repos/`、`/task/*/repo/`、`/task/*/local/` 和 `/archive/*/local/`。不要把私有材料写进任务摘要。
+保留已有 AGENTS 时，检查其中是否已有「启动时执行 wk」的引导。Git 不保存空目录。共享检出应提交一份真正有用的 context 文档或重新建立这个空目录。共享配置中的路径会随文件提交，跨机器优先使用相对位置。根据项目策略排除 `/workspace-kit.local.json`、`/repos/`、`/task/*/repos/`、`/task/*/local/` 和 `/archive/*/local/`。不要把私有材料写进任务摘要。
 
 领域可在 `domains/<id>/AGENTS.md` 介绍资料、方法与工具。其他目录可以保持空缺。工作区根只提示入口，任务优先显示本卡关联的领域。导航可用不代表内容已读或已获授权。
 
@@ -39,17 +39,17 @@ wk task show verify --archived
 wk task restore verify
 ```
 
-- ID 为 1 到 80 位小写 ASCII 字母、数字、短横线和下划线，以字母或数字开头。正式任务和子任务都需要人的建卡授权。子任务仍在 `task/<id>`，仅在子卡写 Parent。归档和恢复独立于状态，不级联。移动前先妥善处理 repo/ 内的工作副本。归档卡只读，恢复后可更新。
+- ID 为 1 到 80 位小写 ASCII 字母、数字、短横线和下划线，以字母或数字开头。正式任务和子任务都需要人的建卡授权。子任务仍在 `task/<id>`，仅在子卡写 Parent。归档和恢复独立于状态，不级联。移动前先妥善处理 repos/ 内的工作副本。归档卡只读，恢复后可更新。
 - `new` 和 `update` 接受 `--parent`、`--owner`、`--domain`、`--related research,design`、`--repos api,web`。领域需有对应目录，仓库先登记。更新时用空值解除关联。`list` 可按 `--status`、`--kind`、`--query`、`--domain`、`--parent` 筛选。
 - `show` 和 `update` 在任务目录内可省略 ID。`show` 显示原卡，`--handoff` 提供本轮摘要、链接与交接提示。修改前读取 revision，确认后带 `--if-match REV` 执行，以免覆盖别人的新版本。`--dry-run` 仅预览。状态为 planned、active、blocked、review、done。
-- 头部是首个二级标题或代码围栏之前的 Markdown 列表。标题、状态和类型必填。字段仅出现一次，支持 Status/当前状态、Kind/类型、Next/下一步、Owner/负责人、Parent/父任务、Domain/主领域、Related/关联领域、Repos/仓库。正文直接编辑。`## 本轮工作` 或 `## Current work` 是接续摘要来源。完整卡上限 16 MiB，卡头上限 64 KiB。
+- 头部是首个二级标题或代码围栏之前的 Markdown 列表。标题、状态和类型必填。字段仅出现一次，支持 Status/当前状态、Kind/类型、Next/下一步、Owner/负责人、Parent/父任务、Domain/主领域、Related/关联领域、Repos/仓库、Task Copies/任务副本。正文直接编辑。`## 本轮工作` 或 `## Current work` 是接续摘要来源。完整卡上限 16 MiB，卡头上限 64 KiB。
 
 ## 模板
 
 | 类型 | 默认目录 |
 | --- | --- |
 | general | 只建 AGENTS.md 和 TASK.md |
-| dev | docs、repo、test、local |
+| dev | docs、repos、test、local |
 | debug | docs、test、local |
 | research | docs、output、local |
 
@@ -63,12 +63,35 @@ wk task restore verify
 wk repo add api example/api
 wk repo list
 wk repo path api
-wk task update export --repos api
+wk task update export --repos api --task-copies api
 wk repo status --task export
+wk check list
 wk check
 wk check --git
 ```
 
-`wk repo remove api` 只撤销登记，仍有关联时先解除。默认 `repos/api`，本机覆盖示例为 `workspace-kit.local.json` 中的 `{"repositories":{"api":"../local-api"}}`。明确关联后，任务目录内已存在的 `repo/api` 优先。查询不会创建检出。`repo list/path/status` 通过 `--task ID` 明确切换到任务副本。
+`wk repo remove api` 只撤销登记，仍有关联时先解除。默认 `repos/api`，本机覆盖示例为 `workspace-kit.local.json` 中的 `{"repositories":{"api":"../local-api"}}`。独立副本放在 `task/<id>/repos/api`。命令始终是 `wk repo`。
+
+| 卡片与目录 | 定位结果 |
+| --- | --- |
+| `--repos api`，任务下无副本 | 共享检出，可用本机映射 |
+| 同时指定 `--task-copies api` | 只选该任务的 api 副本。缺失时报告不可用 |
+| 发现未声明的独立副本或旧的单数目录 | 停止选择，核对目录和卡片 |
+
+新建和更新均支持两项参数。任务副本名称必须属于关联仓库。上述示例只登记需求，副本由使用者准备。准备前 `wk check --git` 会失败。任务目录内的 list、path、status 默认沿用当前任务，也可用 `--task ID` 指定。`path` 只定位，无法安全选择时失败。动手前用 status 核对实际分支与版本。
+
+归档和恢复前，先按工程约定妥善迁出工作副本，再用 `wk task update export --task-copies ""` 解除要求。移动只针对原卡所在目录。Kit 在移动前检查整个目录，包括隐藏位置。发现 Git 标记、嵌套工作区、符号链接、未处理的副本或无法检查的内容就停止。不会清理工作树。
 
 `repo status` 读取本地 Git 仓根、origin 的 owner/repo 后缀、分支、提交与工作树。上游差异仅反映本机引用。该核对不验证服务器身份。`wk check` 验证结构、关系和模板。卡片中指向 docs、test、output、local 的简单文件链接若缺失会给出警告，不阻断检查。`--git` 额外调用本机 Git 核对已登记仓库与活动任务引用的副本，未检出也会失败。`wk check run NAME` 运行配置中显式选择且已审阅的命令数组，工作目录为根。不会自动运行外部检查。
+
+## 工作区身份与可见范围
+
+初始化自动生成稳定的 id，也可指定 `wk workspace init --id studio`。显示名称可以修改。共享配置只记录相对位置。关联只读取目标的共享标记并核对 id，不展开任务、继承授权或执行检查。各机器可在 `workspace-kit.local.json` 用 `{"links":{"notes":"../my-notes"},"exclude":["restricted"]}` 补充本机路径和排除规则。身份不符或目标缺失时 `wk check` 失败。
+
+```json
+{"schemaVersion":2,"id":"studio","name":"Studio","links":{"notes":{"id":"notes","path":"../notes"}},"exclude":["tmp*","private"]}
+```
+
+`exclude` 对任意深度的每个文件名或目录名按 Go `path.Match` 匹配，区分大小写，模式中不写路径分隔符。两份配置取并集。定位根和读取配置是启动前提。Kit 在进入后续目录或读文件前检查排除规则，直接请求会拒绝，枚举会跳过。模板中有受保护内容时拒绝整份复制。排除规则约束 Kit 自身，宿主、Git 和外部命令的访问由各自权限控制。
+
+任务启动和交接读取「目标」「范围与授权」「本轮工作」三个二级标题。缺失或不可靠的授权会显示尚未确认。执行前核对原卡。`wk task list` 可带警告返回部分清单，`wk check` 对损坏卡片仍失败。依赖完整清单的撤销登记操作会停止。`wk check list` 只显示名称和用途。

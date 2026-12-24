@@ -1,12 +1,16 @@
 package workspace
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/desk703/workspace-kit/internal/i18n"
@@ -36,7 +40,11 @@ func createFile(root *os.Root, name, content string) error {
 	return err
 }
 
-func Init(dir, name string, lang i18n.Language) (err error) {
+func Init(dir, name string, lang i18n.Language) error { return InitID(dir, name, "", lang) }
+func InitID(dir, name, id string, lang i18n.Language) (err error) {
+	if id == "" {
+		id = "ws-" + strings.ToLower(rand.Text())
+	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return err
@@ -44,7 +52,7 @@ func Init(dir, name string, lang i18n.Language) (err error) {
 	if name == "" {
 		name = filepath.Base(abs)
 	}
-	c := config{SchemaVersion: 2, Name: name}
+	c := config{SchemaVersion: 2, ID: id, Name: name}
 	if err = c.validate(); err != nil {
 		return err
 	}
@@ -113,8 +121,12 @@ func (w *Workspace) Link(key, target string, remove bool) error {
 	}
 	defer unlock()
 	c := w.config
+	c.Links = maps.Clone(c.Links)
 	if c.Links == nil {
-		c.Links = map[string]string{}
+		c.Links = map[string]Link{}
+	}
+	if w.local.Links[key] != "" {
+		return errors.New("remove local link mapping first")
 	}
 	_, exists := c.Links[key]
 	if remove {
@@ -126,15 +138,80 @@ func (w *Workspace) Link(key, target string, remove bool) error {
 		if exists || strings.TrimSpace(target) == "" {
 			return errors.New("duplicate link or missing target")
 		}
-		other, err := Open(w.linkRoot(target))
+		abs := w.linkRoot(target)
+		rel, err := filepath.Rel(w.Root(), abs)
 		if err != nil {
 			return err
 		}
-		defer other.Close()
-		if other.Root() == w.Root() {
-			return errors.New("cannot link workspace to itself")
+		id, err := w.linkID(abs)
+		if err != nil {
+			return err
 		}
-		c.Links[key] = target
+		c.Links[key] = Link{ID: id, Path: filepath.ToSlash(rel)}
 	}
 	return w.save(c)
+}
+
+// Read only the shared marker. Never expand a peer's links, tasks or local settings.
+func (w *Workspace) linkID(abs string) (string, error) {
+	if err := w.locationAllowed(filepath.Join(abs, configFile)); err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(abs)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	var c config
+	if err = readJSON(root, configFile, &c); err != nil {
+		return "", err
+	}
+	return c.ID, c.validate()
+}
+
+type LinkedWorkspace struct {
+	Name     string `json:"name"`
+	ID       string `json:"id"`
+	Declared string `json:"declared"`
+	Path     string `json:"path,omitempty"`
+	Mapped   bool   `json:"mapped"`
+	Located  bool   `json:"located"`
+	State    string `json:"state"`
+}
+
+func (w *Workspace) Linked() []LinkedWorkspace {
+	out := []LinkedWorkspace{}
+	for _, key := range slices.Sorted(maps.Keys(w.Links)) {
+		link := w.Links[key]
+		item := LinkedWorkspace{Name: key, ID: link.ID, State: "unavailable"}
+		if !w.excluded(link.Path) {
+			item.Declared = link.Path
+		}
+		target := link.Path
+		if local := w.local.Links[key]; local != "" {
+			target = local
+			item.Mapped = true
+		}
+		abs := w.linkRoot(target)
+		id, err := w.linkID(abs)
+		if err == nil || errors.Is(err, fs.ErrNotExist) {
+			item.Path = abs
+		}
+		if err == nil {
+			item.Located = true
+			item.State = "verified"
+			if id != link.ID {
+				item.State = "mismatch"
+			}
+		}
+		out = append(out, item)
+	}
+	return out
+}
+func (w *Workspace) CheckDescriptions() map[string]string {
+	out := map[string]string{}
+	for name, c := range w.Checks {
+		out[name] = c.Description
+	}
+	return out
 }

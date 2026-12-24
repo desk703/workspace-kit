@@ -14,12 +14,13 @@ import (
 // View deliberately has no workspace-wide task list. Even malformed sibling
 // cards should have no effect on opening a task.
 type View struct {
-	Scope    string       `json:"scope"`
-	Location string       `json:"location"`
-	Rules    []string     `json:"rules"`
-	Task     *Task        `json:"task,omitempty"`
-	Revision string       `json:"revision,omitempty"`
-	Current  string       `json:"current,omitempty"`
+	*Summary
+	Scope    string   `json:"scope"`
+	Location string   `json:"location"`
+	Rules    []string `json:"rules"`
+	Task     *Task    `json:"task,omitempty"`
+	Revision string   `json:"revision,omitempty"`
+
 	Entries  []string     `json:"entries"`
 	Repos    []Repository `json:"repositories,omitempty"`
 	Commands []string     `json:"commands"`
@@ -35,6 +36,9 @@ func (w *Workspace) Location(dir string) (string, error) {
 	if err != nil || !filepath.IsLocal(loc) {
 		return "", ErrOutside
 	}
+	if w.excluded(loc) {
+		return "", errExcluded
+	}
 	return filepath.ToSlash(loc), nil
 }
 
@@ -47,7 +51,10 @@ func TaskAt(loc string) string {
 }
 
 func (w *Workspace) View(loc string) (View, error) {
-	v := View{Scope: "workspace", Location: loc, Entries: []string{}, Rules: []string{}, Commands: []string{"wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check"}}
+	v := View{Scope: "workspace", Location: loc, Entries: []string{}, Rules: []string{}, Commands: []string{"wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list"}}
+	if w.excluded(loc) {
+		return v, errExcluded
+	}
 	if loc != "." && validatePath(loc) != nil {
 		return v, ErrOutside
 	}
@@ -68,6 +75,9 @@ func (w *Workspace) View(loc string) (View, error) {
 		}
 	}
 	entry := func(dir string, required bool) {
+		if w.excluded(dir) {
+			return
+		}
 		if err := w.directory(dir, false); err == nil {
 			name := dir + "/AGENTS.md"
 			if w.checkFile(name) == nil && !slices.Contains(v.Rules, name) {
@@ -99,19 +109,19 @@ func (w *Workspace) View(loc string) (View, error) {
 		v.Scope = "task"
 		v.Task = &d.Task
 		v.Revision = d.Revision
-		v.Current = d.Current
+		v.Summary = d.Summary
 		v.Warnings = append(v.Warnings, d.Warnings...)
-		v.Commands = []string{"wk task show", "wk task show --handoff", "wk task update --help", "wk check"}
+		v.Commands = []string{"wk task show", "wk task show --handoff", "wk task update --help", "wk check", "wk check list"}
 		for _, domain := range append([]string{d.Task.Domain}, d.Task.Related...) {
 			if domain != "" {
 				entry("domains/"+domain, true)
 			}
 		}
-		for _, part := range []string{"docs", "test", "output", "local", "repo"} {
+		for _, part := range []string{"docs", "test", "output", "local", "repos"} {
 			entry("task/"+id+"/"+part, false)
 		}
 		if len(d.Task.Repos) > 0 {
-			v.Repos, err = w.Checkouts("", id, false)
+			v.Repos, err = w.resolve("", d.Task, false)
 			if err != nil {
 				return v, err
 			}
@@ -167,6 +177,9 @@ func (w *Workspace) Validate(git bool) Validation {
 	}
 	report("context", w.directory("context", false))
 	for _, dir := range []string{"skills", "tools", "templates", "repos"} {
+		if w.excluded(dir) {
+			continue
+		}
 		if err := w.directory(dir, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			report(dir, err)
 		}
@@ -181,22 +194,28 @@ func (w *Workspace) Validate(git bool) Validation {
 			report(t.Source, err)
 		}
 	}
-	verify := func(task string) {
-		repos, err := w.Checkouts("", task, true)
-		report(task, err)
+	verify := func(task Task) {
+		repos, err := w.resolve("", task, true)
+		report(task.Path, err)
 		for _, r := range repos {
 			if r.State == "unavailable" {
-				report(r.Path, errors.New(r.Warning))
+				file := r.Declared
+				if file == "" {
+					file = configFile
+				}
+				report(file, errors.New(r.Warning))
 			}
 		}
 	}
 	if git {
-		verify("")
+		verify(Task{})
 	}
 	seen := map[string]bool{}
 	for _, dir := range []string{"task", "archive"} {
-		names, err := w.dirs(dir)
-		report(dir, err)
+		names, issues, _ := w.scanDirs(dir)
+		for _, issue := range issues {
+			report(dir, issue)
+		}
 		for _, id := range names {
 			base := dir + "/" + id
 			if seen[id] {
@@ -212,10 +231,17 @@ func (w *Workspace) Validate(git bool) Validation {
 				err = w.references(t)
 			}
 			report(base+"/TASK.md", err)
-			if git && err == nil && dir == "task" && len(t.Repos) > 0 {
-				verify(id)
+			if err == nil && dir == "task" {
+				if git && len(t.Repos) > 0 {
+					verify(t)
+				} else if !w.excluded(base + "/repos") {
+					report(base+"/repos", w.copyLayout(t))
+				}
 			}
-			for _, p := range []string{"docs", "repo", "test", "local", "output"} {
+			for _, p := range []string{"docs", "repos", "test", "local", "output"} {
+				if w.excluded(base + "/" + p) {
+					continue
+				}
 				if err := w.directory(base+"/"+p, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
 					report(base+"/"+p, err)
 				}
@@ -227,15 +253,15 @@ func (w *Workspace) Validate(git bool) Validation {
 			report(localFile, fmt.Errorf("unregistered repo %q", k))
 		}
 	}
-	for k, dir := range w.Links {
-		other, err := Open(w.linkRoot(dir))
-		if err == nil {
-			other.Close()
-			if other.Root() == w.Root() {
-				err = errors.New("self link")
-			}
+	for k := range w.local.Links {
+		if _, ok := w.Links[k]; !ok {
+			report(localFile, fmt.Errorf("unregistered link %q", k))
 		}
-		report(k, err)
+	}
+	for _, link := range w.Linked() {
+		if link.State != "verified" {
+			report(link.Name, errors.New(link.State))
+		}
 	}
 	return v
 }
@@ -266,6 +292,9 @@ func (v *Validation) checkMaterials(w *Workspace, base, body string) {
 			}
 			seen[name] = true
 			file := base + "/" + name
+			if w.excluded(file) {
+				continue
+			}
 			if err := w.checkFile(file); err != nil {
 				v.Findings = append(v.Findings, Finding{"warning", file, w.Language.Text("Check material reference in TASK.md", "请核对任务卡中的材料引用")})
 			}

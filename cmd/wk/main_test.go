@@ -24,11 +24,14 @@ func TestExplicitRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	invokeWK(t, 0, "workspace", "init", "--root", dir)
-	cfg, _ := json.Marshal(map[string]any{"schemaVersion": 2, "name": "test", "checks": map[string]any{"sample": map[string]any{
+	cfg, _ := json.Marshal(map[string]any{"schemaVersion": 2, "id": "test", "name": "test", "checks": map[string]any{"sample": map[string]any{
 		"description": "test", "command": []string{exe, "-test.run=^TestCheckHelper$", "--", "hello ; $world"},
 	}}})
 	if err := os.WriteFile(filepath.Join(dir, "workspace-kit.json"), cfg, 0644); err != nil {
 		t.Fatal(err)
+	}
+	if checks := result[map[string]string](t, "check", "list", "--root", dir); len(checks) != 1 || checks["sample"] != "test" {
+		t.Fatal(checks)
 	}
 	for _, args := range [][]string{{}, {"check"}, {"check", "run", "sample"}} {
 		var out, stderr bytes.Buffer

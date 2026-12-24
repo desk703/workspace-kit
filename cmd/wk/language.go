@@ -56,6 +56,7 @@ func language(value string) i18n.Language {
 var chineseLabels = map[string]string{
 	"planned": "计划中", "active": "进行中", "blocked": "受阻", "review": "待评审", "done": "已完成", "unknown": "未知",
 	"none": "无", "resolved": "已定位", "unresolved": "无法定位", "defaults": "默认配置",
+	"unverified": "未核验", "verified": "已核验", "mismatch": "身份不符",
 	"unavailable": "不可用", "clean": "无改动", "modified": "有改动",
 }
 

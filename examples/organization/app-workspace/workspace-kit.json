@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "id": "orchard-app",
+  "name": "应用组",
+  "repositories": {
+    "client": "orchard/client"
+  }
+}

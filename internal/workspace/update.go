@@ -11,9 +11,9 @@ import (
 )
 
 type Change struct {
-	Status, Next, Owner, Parent, Domain, Related, Repos *string
-	IfMatch                                             string
-	DryRun                                              bool
+	Status, Next, Owner, Parent, Domain, Related, Repos, TaskCopies *string
+	IfMatch                                                         string
+	DryRun                                                          bool
 }
 
 var chineseStatus = map[string]string{"planned": "计划中", "active": "进行中", "review": "待评审", "blocked": "受阻", "done": "已完成"}
@@ -35,6 +35,9 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 	}
 	// The exclusive, same-directory staging file doubles as a per-task lock.
 	lock := dir + "/.wk-update.lock"
+	if w.excluded(lock) {
+		return Detail{}, errExcluded
+	}
 	var f *os.File
 	if !c.DryRun {
 		var err error
@@ -111,7 +114,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 // Edit only recognized header fields. Leave all other bytes, including the
 // original EOL style, user notes and the document body intact.
 func edit(body string, c Change, kind *string) (string, error) {
-	update := map[string]*string{"status": c.Status, "next": c.Next, "kind": kind, "owner": c.Owner, "domain": c.Domain, "parent": c.Parent, "related": c.Related, "repos": c.Repos}
+	update := map[string]*string{"status": c.Status, "next": c.Next, "kind": kind, "owner": c.Owner, "domain": c.Domain, "parent": c.Parent, "related": c.Related, "repos": c.Repos, "task copies": c.TaskCopies}
 	if c.Status != nil && chineseStatus[*c.Status] == "" {
 		return "", fmt.Errorf("invalid status %q", *c.Status)
 	}

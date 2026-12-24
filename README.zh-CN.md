@@ -6,6 +6,8 @@
 
 [使用指南](docs/usage.zh-CN.md) · [设计与验收](docs/design.md) · [JSON v2](docs/client.zh-CN.md) · [切换与回退](docs/changes.zh-CN.md) · [本地验证](docs/maintenance.zh-CN.md)
 
+从[最小工作区](examples/minimal)看默认入口，或用[多工作区交接练习](examples/organization)验证父子任务、独立副本和跨组授权。
+
 ## 试用
 
 需要 Go 1.25 或更新版本。从源码仓根目录构建，把二进制所在目录加入当前终端的 PATH。Windows 可使用 `go build -o bin/wk.exe ./cmd/wk`。

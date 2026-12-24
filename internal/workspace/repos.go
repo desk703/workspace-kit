@@ -29,63 +29,141 @@ type Repository struct {
 	Warning    string `json:"warning,omitempty"`
 }
 
-// Task paths override the primary checkout only for explicitly associated repositories.
 func (w *Workspace) Repos(name string, status bool) ([]Repository, error) {
 	return w.Checkouts(name, "", status)
 }
 func (w *Workspace) Checkouts(name, task string, status bool) ([]Repository, error) {
-	ids := w.Repositories
-	if name != "" && ids[name] == "" {
-		return nil, fmt.Errorf("unknown repository %q", name)
-	}
-	var selected Task
+	var t Task
 	if task != "" {
-		t, _, err := w.card(task, false)
+		var err error
+		t, _, err = w.card(task, false)
 		if err != nil {
 			return nil, err
 		}
-		selected = t
-		if name != "" && !slices.Contains(t.Repos, name) {
-			return nil, fmt.Errorf("repo %q is not associated with %s", name, task)
-		}
-		for _, k := range t.Repos {
-			if ids[k] == "" {
-				return nil, fmt.Errorf("unknown repository %q", k)
-			}
+	}
+	return w.resolve(name, t, status)
+}
+
+// A task view and its checkout decisions must use the very same card revision.
+func (w *Workspace) resolve(name string, t Task, status bool) ([]Repository, error) {
+	if name != "" && w.Repositories[name] == "" {
+		return nil, fmt.Errorf("unknown repository %q", name)
+	}
+	keys := slices.Sorted(maps.Keys(w.Repositories))
+	if t.ID != "" {
+		keys = slices.Clone(t.Repos)
+		slices.Sort(keys)
+		if name != "" && !slices.Contains(keys, name) {
+			return nil, fmt.Errorf("repo %q is not associated with %s", name, t.ID)
 		}
 	}
-	overrides := w.local.Repositories
-	result := []Repository{}
-	for _, key := range slices.Sorted(maps.Keys(ids)) {
-		if name != "" && name != key || task != "" && !slices.Contains(selected.Repos, key) {
+	var layoutErr error
+	if t.ID != "" {
+		layoutErr = w.copyLayout(t)
+	}
+	out := []Repository{}
+	for _, key := range keys {
+		if name != "" && key != name {
 			continue
 		}
-		base := "repos/" + key
-		r := Repository{Name: key, ID: ids[key], Declared: base, Path: base}
-		if mapped := overrides[key]; mapped != "" {
-			r.Path = mapped
-			r.Mapped = true
+		if w.Repositories[key] == "" {
+			return nil, fmt.Errorf("unknown repository %q", key)
 		}
-		if task != "" {
-			dir := "task/" + task + "/repo/" + key
-			if err := w.directory(dir, false); err == nil {
-				r.Path = dir
-				r.Mapped = false
-				r.TaskCopy = true
-			} else if !errors.Is(err, fs.ErrNotExist) {
-				return nil, err
+		r := Repository{Name: key, ID: w.Repositories[key], Declared: "repos/" + key, State: "unverified"}
+		if err := w.locate(&r, t, layoutErr); err != nil {
+			if w.excluded(r.Declared) {
+				r.Declared = ""
+			}
+			r.Path = ""
+			r.State = "unavailable"
+			r.Warning = w.Language.Error(err)
+		} else if status {
+			r.inspectGit(w)
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// Inspect only the checkout namespace, never arbitrary task materials.
+// The presence of an unrelated or obsolete candidate makes selection unsafe.
+func (w *Workspace) copyLayout(t Task) error {
+	base := "task/" + t.ID + "/"
+	if err := w.directory(base+"repo", false); !errors.Is(err, fs.ErrNotExist) {
+		if err != nil {
+			return err
+		}
+		return i18n.Errorf("ambiguous checkout: unexpected repo/ directory", "存在非标准 repo/ 目录，无法确定工作副本")
+	}
+	dir := base + "repos"
+	if err := w.directory(dir, false); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	entries, err := fs.ReadDir(w.root.FS(), dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if w.excluded(name) {
+			return errExcluded
+		}
+		if !entry.IsDir() || !slices.Contains(t.TaskCopies, name) {
+			return i18n.Errorf("unexpected checkout entry at %s. Check Task Copies", "工作副本目录中存在未确认的条目 %s，请核对任务副本字段", dir+"/"+name)
+		}
+	}
+	return nil
+}
+
+func (w *Workspace) locate(r *Repository, t Task, layoutErr error) error {
+	r.TaskCopy = slices.Contains(t.TaskCopies, r.Name)
+	if t.ID != "" {
+		candidate := "task/" + t.ID + "/" + r.Declared
+		if r.TaskCopy {
+			r.Declared = candidate
+		}
+		if layoutErr != nil {
+			return layoutErr
+		}
+		if w.excluded(candidate) {
+			return errExcluded
+		}
+		if r.TaskCopy {
+			if err := w.directory(candidate, false); err != nil {
+				if errors.Is(err, fs.ErrNotExist) {
+					return i18n.Errorf("required task copy missing: %s", "缺少任务副本 %s", candidate)
+				}
+				return err
 			}
 		}
-		if !filepath.IsAbs(r.Path) {
-			r.Path = filepath.Join(w.Root(), filepath.FromSlash(r.Path))
-		}
-		r.Path = filepath.Clean(r.Path)
-		if status {
-			r.inspectGit(w.Language)
-		}
-		result = append(result, r)
 	}
-	return result, nil
+	if w.excluded(r.Declared) {
+		return errExcluded
+	}
+	target := r.Declared
+	if mapped := w.local.Repositories[r.Name]; mapped != "" && !r.TaskCopy {
+		target = mapped
+		r.Mapped = true
+	}
+	r.Path = w.linkRoot(target)
+	rel, err := filepath.Rel(w.Root(), r.Path)
+	if err != nil {
+		return err
+	}
+	if r.Mapped && (rel == "." || strings.HasPrefix(filepath.ToSlash(rel)+"/", "task/") || strings.HasPrefix(filepath.ToSlash(rel)+"/", "archive/")) {
+		return errors.New("shared repository mapping cannot target workspace root, tasks or archive")
+	}
+	err = w.locationAllowed(filepath.Join(r.Path, ".git"))
+	if errors.Is(err, fs.ErrNotExist) {
+		if r.TaskCopy {
+			return i18n.Errorf("required task copy lacks .git: %s", "任务副本缺少 .git %s", r.Declared)
+		}
+		return nil
+	}
+	return err
 }
 
 func (r *Repository) git(args ...string) (string, error) {
@@ -102,10 +180,57 @@ func (r *Repository) git(args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-func (r *Repository) inspectGit(lang i18n.Language) {
+// A copied .git file can give Git a valid branch and index from a different
+// worktree. Validate the reverse registration before running Git.
+func (w *Workspace) linkedWorktree(marker string, info fs.FileInfo) bool {
+	read := func(file string) (string, error) {
+		root, err := os.OpenRoot(filepath.Dir(file))
+		if err != nil {
+			return "", err
+		}
+		defer root.Close()
+		b, err := readSmall(root, filepath.Base(file))
+		return strings.TrimSpace(string(b)), err
+	}
+	resolve := func(dir, p string) string {
+		if filepath.IsAbs(p) {
+			return filepath.Clean(p)
+		}
+		return filepath.Join(dir, p)
+	}
+	line, err := read(marker)
+	target, ok := strings.CutPrefix(line, "gitdir: ")
+	if err != nil || !ok || !validLocation(target) {
+		return false
+	}
+	dir := resolve(filepath.Dir(marker), target)
+	reverse := filepath.Join(dir, "gitdir")
+	if w.locationAllowed(reverse) != nil {
+		return false
+	}
+	p, err := read(reverse)
+	if err != nil || !validLocation(p) {
+		return false
+	}
+	back := resolve(dir, p)
+	if w.locationAllowed(back) != nil {
+		return false
+	}
+	st, err := os.Lstat(back)
+	return err == nil && os.SameFile(info, st)
+}
+
+func (r *Repository) inspectGit(w *Workspace) {
+	lang := w.Language
 	r.State = "unavailable"
-	if _, err := os.Lstat(filepath.Join(r.Path, ".git")); err != nil {
+	marker := filepath.Join(r.Path, ".git")
+	info, err := os.Lstat(marker)
+	if err != nil {
 		r.Warning = lang.Text("missing checkout or .git", "缺少检出目录或 .git")
+		return
+	}
+	if !info.IsDir() && !w.linkedWorktree(marker, info) {
+		r.Warning = lang.Text("worktree registration does not point back to this checkout", "工作树登记未指向当前副本")
 		return
 	}
 	top, err := r.git("rev-parse", "--show-toplevel")
@@ -159,6 +284,7 @@ func (w *Workspace) Register(key, id string, remove bool) error {
 	}
 	defer unlock()
 	c := w.config
+	c.Repositories = maps.Clone(c.Repositories)
 	if c.Repositories == nil {
 		c.Repositories = map[string]string{}
 	}

@@ -72,7 +72,7 @@ func TestConcurrentTaskUpdates(t *testing.T) {
 
 func TestRepositoryMapping(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, configFile, `{"schemaVersion":2,"name":"team","repositories":{"demo":"org/demo"}}`)
+	put(t, dir, configFile, `{"schemaVersion":2,"id":"test","name":"team","repositories":{"demo":"org/demo"}}`)
 	put(t, dir, localFile, `{"repositories":{"demo":"other/本地 工作区"}}`)
 	w := openTemp(t, dir)
 	repos, err := w.Repos("demo", true)
@@ -139,10 +139,10 @@ func TestTwoWorktreesAndGitValidation(t *testing.T) {
 	git("remote", "add", "origin", "https://example.invalid/example/demo.git")
 	git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "test")
 	for _, id := range []string{"draft", "review"} {
-		makeTask(t, w, id, "dev", Change{Repos: str("demo")})
-		git("worktree", "add", "-b", id, filepath.Join(dir, "task", id, "repo", "demo"))
+		makeTask(t, w, id, "dev", Change{Repos: str("demo"), TaskCopies: str("demo")})
+		git("worktree", "add", "-b", id, filepath.Join(dir, "task", id, "repos", "demo"))
 	}
-	put(t, dir, "task/draft/repo/demo/note", "draft only")
+	put(t, dir, "task/draft/repos/demo/note", "draft only")
 	for _, id := range []string{"draft", "review"} {
 		repos, err := w.Checkouts("demo", id, true)
 		must(t, err)
@@ -154,7 +154,35 @@ func TestTwoWorktreesAndGitValidation(t *testing.T) {
 	if v := w.Validate(true); !v.OK {
 		t.Fatal(v)
 	}
+	// The primary is clean. Neither a missing task copy nor a copied .git
+	// pointer may turn into a successful primary or peer status.
+	makeTask(t, w, "missing", "dev", Change{Repos: str("demo"), TaskCopies: str("demo")})
+	missing, err := w.Checkouts("demo", "missing", true)
+	must(t, err)
+	if missing[0].State != "unavailable" || missing[0].Branch != "" || w.Validate(true).OK {
+		t.Fatal(missing)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "task/review/repos/demo/.git"))
+	must(t, err)
+	put(t, dir, "task/missing/repos/demo/.git", string(raw))
+	forged, err := w.Checkouts("demo", "missing", true)
+	must(t, err)
+	if forged[0].State != "unavailable" || forged[0].Branch != "" {
+		t.Fatal(forged)
+	}
+	_, err = w.Update("review", Change{TaskCopies: str("")})
+	must(t, err)
+	if _, err = w.Move("review", false); err == nil {
+		t.Fatal("moved linked checkout after declaration removed")
+	}
+	_, err = w.Update("review", Change{TaskCopies: str("demo")})
+	must(t, err)
 	git("remote", "set-url", "origin", "https://example.invalid/another/demo.git")
+	wrong, err := w.Checkouts("demo", "review", true)
+	must(t, err)
+	if wrong[0].State != "unavailable" || !strings.Contains(wrong[0].Warning, "origin") {
+		t.Fatal(wrong)
+	}
 	if v := w.Validate(true); v.OK {
 		t.Fatal("unexpected repository identity accepted")
 	}

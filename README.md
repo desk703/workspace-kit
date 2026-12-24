@@ -6,6 +6,8 @@ English · [简体中文](README.zh-CN.md)
 
 [Guide](docs/usage.md) · [Design and verification](docs/design.md) · [JSON v2](docs/client.md) · [Upgrade and rollback](docs/changes.md) · [Local checks](docs/maintenance.md)
 
+Try the [minimal workspace](examples/minimal) or follow the [multi-workspace handoff](examples/organization) with independent checkouts and review scopes.
+
 ## Try the editorial example
 
 Build from the source root with Go 1.25 or newer. On Windows use `go build -o bin/wk.exe ./cmd/wk` and add the binary directory to PATH.

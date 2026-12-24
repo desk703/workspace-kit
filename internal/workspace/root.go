@@ -44,6 +44,9 @@ func (w *Workspace) Root() string { return w.root.Name() }
 
 // Check each component before any traversal, including custom nested paths.
 func (w *Workspace) directory(dir string, create bool) error {
+	if w.excluded(dir) {
+		return errExcluded
+	}
 	var prefix string
 	for _, part := range strings.Split(dir, "/") {
 		if prefix != "" {
