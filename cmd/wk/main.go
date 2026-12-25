@@ -54,7 +54,7 @@ func commonFlags(requested *string, help *bool) *flag.FlagSet {
 func run(args []string, out, errOut io.Writer) int {
 	requested := strings.TrimSpace(os.Getenv("WK_LANG"))
 	if requested == "" {
-		requested = "auto"
+		requested = "en"
 	}
 	var help bool
 	var o options
