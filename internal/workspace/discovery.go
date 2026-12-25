@@ -2,11 +2,9 @@ package workspace
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -21,10 +19,12 @@ type View struct {
 	Task     *Task    `json:"task,omitempty"`
 	Revision string   `json:"revision,omitempty"`
 
-	Entries  []string     `json:"entries"`
-	Repos    []Repository `json:"repositories,omitempty"`
-	Commands []string     `json:"commands"`
-	Warnings []string     `json:"warnings,omitempty"`
+	Capabilities     []Capability `json:"capabilities,omitempty"`
+	MoreCapabilities bool         `json:"moreCapabilities,omitempty"`
+	Entries          []string     `json:"entries"`
+	Repos            []Repository `json:"repositories,omitempty"`
+	Commands         []string     `json:"commands"`
+	Warnings         []string     `json:"warnings,omitempty"`
 }
 
 func (w *Workspace) Location(dir string) (string, error) {
@@ -92,6 +92,7 @@ func (w *Workspace) View(loc string) (View, error) {
 	for _, p := range []string{"context", "skills", "tools", "templates/task"} {
 		entry(p, p == "context")
 	}
+	var domainID string
 	switch parts[0] {
 	case "archive":
 		v.Scope = "archive"
@@ -131,6 +132,7 @@ func (w *Workspace) View(loc string) (View, error) {
 		v.Scope = "domains"
 		if len(parts) > 1 {
 			v.Scope = "domain"
+			domainID = parts[1]
 			entry("domains/"+parts[1], true)
 			v.Commands[0] = "wk task list --domain " + parts[1]
 		}
@@ -138,10 +140,7 @@ func (w *Workspace) View(loc string) (View, error) {
 		v.Scope = parts[0]
 	}
 	if v.Scope == "workspace" || v.Scope == "domains" {
-		names, err := w.dirs("domains")
-		if err != nil {
-			return v, err
-		}
+		names, _, _ := w.scanDirs("domains") // preview reports bad entries
 		for i, name := range names {
 			if i == 12 {
 				v.Entries = append(v.Entries, "domains/")
@@ -150,157 +149,8 @@ func (w *Workspace) View(loc string) (View, error) {
 			entry("domains/"+name, true)
 		}
 	}
+	if v.Scope == "workspace" || v.Scope == "domains" || v.Scope == "domain" || v.Scope == "task" {
+		w.preview(&v, domainID)
+	}
 	return v, nil
-}
-
-type Finding struct {
-	Level   string `json:"level"`
-	Path    string `json:"path"`
-	Message string `json:"message"`
-}
-type Validation struct {
-	OK       bool      `json:"ok"`
-	Findings []Finding `json:"findings"`
-}
-
-func (w *Workspace) Check() Validation { return w.Validate(false) }
-func (w *Workspace) Validate(git bool) Validation {
-	v := Validation{OK: true, Findings: []Finding{}}
-	report := func(file string, err error) {
-		if err != nil {
-			v.OK = false
-			v.Findings = append(v.Findings, Finding{"error", file, w.Language.Error(err)})
-		}
-	}
-	for _, file := range []string{"AGENTS.md", "README.md"} {
-		report(file, w.checkFile(file))
-	}
-	report("context", w.directory("context", false))
-	for _, dir := range []string{"skills", "tools", "templates", "repos"} {
-		if w.excluded(dir) {
-			continue
-		}
-		if err := w.directory(dir, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			report(dir, err)
-		}
-	}
-	_, err := w.dirs("domains")
-	report("domains", err)
-	list, err := w.Templates()
-	report("templates/task", err)
-	for _, t := range list {
-		if t.Source != "builtin" {
-			_, err := w.Template(t.Kind)
-			report(t.Source, err)
-		}
-	}
-	verify := func(task Task) {
-		repos, err := w.resolve("", task, true)
-		report(task.Path, err)
-		for _, r := range repos {
-			if r.State == "unavailable" {
-				file := r.Declared
-				if file == "" {
-					file = configFile
-				}
-				report(file, errors.New(r.Warning))
-			}
-		}
-	}
-	if git {
-		verify(Task{})
-	}
-	seen := map[string]bool{}
-	for _, dir := range []string{"task", "archive"} {
-		names, issues, _ := w.scanDirs(dir)
-		for _, issue := range issues {
-			report(dir, issue)
-		}
-		for _, id := range names {
-			base := dir + "/" + id
-			if seen[id] {
-				report(base, fmt.Errorf("duplicate task ID %q", id))
-			}
-			seen[id] = true
-			report(base+"/AGENTS.md", w.checkFile(base+"/AGENTS.md"))
-			t, body, err := w.card(id, dir == "archive")
-			if err == nil {
-				v.checkMaterials(w, base, body)
-			}
-			if err == nil {
-				err = w.references(t)
-			}
-			report(base+"/TASK.md", err)
-			if err == nil && dir == "task" {
-				if git && len(t.Repos) > 0 {
-					verify(t)
-				} else if !w.excluded(base + "/repos") {
-					report(base+"/repos", w.copyLayout(t))
-				}
-			}
-			for _, p := range []string{"docs", "repos", "test", "local", "output"} {
-				if w.excluded(base + "/" + p) {
-					continue
-				}
-				if err := w.directory(base+"/"+p, false); err != nil && !errors.Is(err, fs.ErrNotExist) {
-					report(base+"/"+p, err)
-				}
-			}
-		}
-	}
-	for k := range w.local.Repositories {
-		if w.Repositories[k] == "" {
-			report(localFile, fmt.Errorf("unregistered repo %q", k))
-		}
-	}
-	for k := range w.local.Links {
-		if _, ok := w.Links[k]; !ok {
-			report(localFile, fmt.Errorf("unregistered link %q", k))
-		}
-	}
-	for _, link := range w.Linked() {
-		if link.State != "verified" {
-			report(link.Name, errors.New(link.State))
-		}
-	}
-	return v
-}
-
-// Only diagnose literal task-local material links. External systems, URLs,
-// user-defined directories and references to other tasks have their own owners.
-var materialLink = regexp.MustCompile(`\]\((?:\./)?((?:docs|test|output|local)/[^#?)\s]+)(?:#[^)]*)?\)`)
-
-func materialPaths(body string) []string {
-	var paths []string
-	seen := map[string]bool{}
-	var blocks cardBlocks
-	for line := range strings.Lines(body) {
-		if blocks.classify(line) != plain || !linkCandidate(line) {
-			continue
-		}
-		for _, match := range materialLink.FindAllStringSubmatch(line, -1) {
-			name := match[1]
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
-			paths = append(paths, name)
-		}
-	}
-	return paths
-}
-
-func (v *Validation) checkMaterials(w *Workspace, base, body string) {
-	for _, name := range materialPaths(body) {
-		if validatePath(name) != nil {
-			continue
-		}
-		file := base + "/" + name
-		if w.excluded(file) {
-			continue
-		}
-		if err := w.checkFile(file); err != nil {
-			v.Findings = append(v.Findings, Finding{"warning", file, w.Language.Text("Check material reference in TASK.md", "请核对任务卡中的材料引用")})
-		}
-	}
 }

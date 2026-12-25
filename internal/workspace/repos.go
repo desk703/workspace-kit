@@ -167,6 +167,12 @@ func (w *Workspace) locate(r *Repository, t Task, layoutErr error) error {
 }
 
 func (r *Repository) git(args ...string) (string, error) {
+	cmd := r.gitCommand(args...)
+	out, err := cmd.Output()
+	return strings.TrimSpace(string(out)), err
+}
+
+func (r *Repository) gitCommand(args ...string) *exec.Cmd {
 	flags := []string{"--no-optional-locks", "-c", "core.fsmonitor=false", "-C", r.Path}
 	cmd := exec.Command("git", append(flags, args...)...)
 	// Ignore inherited caller-repository context (e.g. from Git hooks).
@@ -176,8 +182,7 @@ func (r *Repository) git(args ...string) (string, error) {
 		}
 	}
 	cmd.Env = append(cmd.Env, "GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0")
-	out, err := cmd.Output()
-	return strings.TrimSpace(string(out)), err
+	return cmd
 }
 
 // A copied .git file can give Git a valid branch and index from a different

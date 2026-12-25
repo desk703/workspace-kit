@@ -30,11 +30,31 @@ Use `wk --help` or `wk task update --help`. Put positional arguments before flag
 
 ## Workspace
 
-Run `wk workspace init --name studio` in an existing folder. It creates README.md, AGENTS.md, workspace-kit.json and context/. Existing regular guides are preserved. Check that they direct agents to run wk. Existing configurations cannot be overwritten. Git does not track empty folders. Include a useful context document when sharing or recreate the empty directory on checkout.
+Run `wk workspace init --name studio` in an existing folder. It creates AGENTS.md, workspace-kit.json, context/ and .gitignore. It preserves existing guides and Git rules and refuses to overwrite a workspace configuration. For existing guides, suggest running wk first and using wk find as needed. README.md is optional. Commit the .gitkeep created in an empty context/ so clones retain the directory.
 
-`wk workspace link notes ../notes` registers an initialized workspace relative to this root. `wk workspace list` shows direct links. `wk workspace unlink notes` drops the reference only. Prefer relative paths for shared links. Keep private material out of headers and exclude machine paths and working copies from Git, e.g. `/workspace-kit.local.json`, `/repos/`, `/task/*/repos/`, `/task/*/local/`, `/archive/*/repos/` and `/archive/*/local/`.
+`wk workspace link notes ../notes` registers an initialized workspace relative to this root. `wk workspace list` shows direct links. `wk workspace unlink notes` drops the reference only. Prefer relative paths for shared links.
 
-A domain can provide navigation in `domains/<id>/AGENTS.md`. Only open relevant sources. Discovery grants no permission.
+Share knowledge, capabilities and selected tasks through Git. Tools can keep data under `local/` at the root, with any layout, creating directories as needed. Use `task/<id>/local/` for private task material. Separate clones have independent directories. People sharing a checkout share its local files. Review existing ignore rules against the [example](../examples/minimal/.gitignore) for local mappings, runtime data and checkouts. Git ignores do not protect tracked files or restrict read access.
+
+## Discover domains and capabilities
+
+At the root, `wk` previews up to six capabilities. In a task it prioritizes the primary domain, related domains and shared entries. In a domain it shows that domain and shared entries. Use `wk find` for the whole workspace, `wk find research` to search IDs and summaries, or use `--kind domain`, `--kind skill` or `--kind tool` to select one type. Combine filters with `wk find survey --kind skill --json`.
+
+- Use [skills/&lt;id&gt;/SKILL.md](../examples/team-en/skills/research-verify/SKILL.md) for skills and [tools/&lt;id&gt;/AGENTS.md](../examples/team-en/tools/common-ratio/AGENTS.md) for tools. Each domain needs [domains/&lt;id&gt;/AGENTS.md](../examples/team-en/domains/research/AGENTS.md). Keep private scripts inside their skill. Reference shared tools by path.
+- IDs follow task naming rules. `research-verify` matches an existing `domains/research/`. The longest whole domain prefix wins. Names without hyphens and the reserved `common-` prefix denote shared capabilities. If an old name such as `code-review` has no matching domain, rename it to `common-code-review` and update references. Add AGENTS.md to tools with only a README.
+- Discovery inspects only immediate subdirectories, skips hidden and excluded entries and rejects links. Invalid entries fail `wk check`. `wk find` still lists valid entries.
+- Start each domain, skill and tool guide with a closed header within the first 4 KiB. Include a single top-level `description` line. Keep the standard `name` in SKILL.md. Kit uses the directory ID and shows up to 120 characters of the description. An absent or unsupported summary produces a warning. The path remains discoverable. Workspace and task instructions need no such header.
+- Treat summaries as hints. Agents can use native skills or read the required guide at its workspace-relative path. Kit does not register skills, run tools or search linked workspaces. Verify scope and instructions before executing anything.
+
+Example tool guide. Only the header supplies the summary.
+
+```markdown
+---
+description: Check survey percentages and identify the denominator.
+---
+
+Use one decimal place.
+```
 
 ## Tasks
 
@@ -92,6 +112,10 @@ Both flags work on new and update. Each required copy must be in Repos. The exam
 Before archiving, relocate checkouts using the project's procedure and clear the requirement with `wk task update export --task-copies ""`. Archive and restore inspect the entire source tree, including hidden paths. Git markers, nested workspaces, symlinks, outstanding copies and unverifiable contents block the move. Kit never cleans worktrees.
 
 Status uses local Git to inspect the checkout root, owner/repo suffix of origin, branch, commit, upstream references and working tree. The suffix check does not authenticate the host. Plain `wk check` validates structure, references and templates. Missing simple card links to files under docs, test, output or local produce nonblocking warnings. Add `--git` to verify registered and active task checkouts, including missing copies. `wk check run NAME` executes only the selected trusted argument array from the workspace root.
+
+When adopting or restructuring a workspace, run `wk check --json`. Review each path, code and suggestion. Fix only authorized issues, then rerun the same check. Warnings alone leave the exit status at zero. Kit never applies a fix.
+
+In a Git worktree, `wk check --git --json` also checks the index and effective ignore rules for the [local paths](../examples/minimal/.gitignore), including active and archived tasks. A missing ignore rule warns. A tracked local path fails even if now ignored. Review the index privately and seek approval before changing tracking or deleting anything. The check uses path probes without writing files. Global ignore rules can differ across machines, so confirm the shared rules in a fresh clone.
 
 ## Workspace identity and visibility
 

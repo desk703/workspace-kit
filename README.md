@@ -36,6 +36,7 @@ The agent should identify the CSV export and the pending column names, then stop
 | --- | --- |
 | Understand the workspace | `workspace-kit.json` identifies the workspace. `AGENTS.md` describes how to work there. |
 | Find relevant knowledge | `context/` holds shared background, `domains/` holds specialist guidance, and `skills/` describes reusable methods. |
+| Find a domain, skill or tool | [wk find](docs/usage.md#discover-domains-and-capabilities) locates the relevant SKILL.md or AGENTS.md for the agent to read on demand. |
 | Resume one task | `task/<id>/TASK.md` holds the goal, scope, progress, and next step. Supporting material stays beside it. |
 | Work across codebases | A task can reference several repositories or require a separate checkout. If that checkout is missing, Kit stops before using the shared copy. |
 

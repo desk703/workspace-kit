@@ -34,14 +34,34 @@ Windows 使用 `go build -o bin/wk.exe ./cmd/wk`，把 `bin` 的完整路径加�
 
 | 命令 | 行为 |
 | --- | --- |
-| `wk workspace init --name studio` | 在已有目录建立 README.md、AGENTS.md、workspace-kit.json、context/。已有普通说明文件保留，已有配置拒绝覆盖 |
+| `wk workspace init --name studio` | 建立 AGENTS.md、workspace-kit.json、context/ 和 .gitignore。保留已有指引和 Git 规则，拒绝覆盖已有工作区配置 |
 | `wk workspace link notes ../notes` | 登记另一个已经初始化的工作区。相对路径从本工作区根计算 |
 | `wk workspace list` | 查看直接关联。不会展开对方的任务或能力 |
 | `wk workspace unlink notes` | 仅删除本地关联记录 |
 
-保留已有 AGENTS 时，检查其中是否已有「启动时执行 wk」的引导。Git 不保存空目录。共享检出应提交一份真正有用的 context 文档或重新建立这个空目录。共享配置中的路径会随文件提交，跨机器优先使用相对位置。根据项目策略排除 `/workspace-kit.local.json`、`/repos/`、`/task/*/repos/`、`/task/*/local/`、`/archive/*/repos/` 和 `/archive/*/local/`。不要把私有材料写进任务摘要。
+根目录的 `AGENTS.md` 是工作入口。已有指引可补充「先运行 wk，按需用 wk find 找领域、方法和工具」。README.md 可选。初始化为空的 context/ 写入 .gitkeep，随仓库提交即可保留目录。
 
-领域可在 `domains/<id>/AGENTS.md` 介绍资料、方法与工具。其他目录可以保持空缺。工作区根只提示入口，任务优先显示本卡关联的领域。导航可用不代表内容已读或已获授权。
+把团队知识、能力和选定的任务交付物提交到 Git。根目录 `local/` 放本副本的工具数据，内部结构自定，按需创建。任务私有材料放在 `task/<id>/local/`。不同克隆各自独立，共用同一份检出的人也共用其本机目录。已有 `.gitignore` 请核对[示例规则](../examples/minimal/.gitignore)，排除本机映射、运行数据和工作副本。忽略规则不保护已跟踪的文件，也不控制他人的读取权限。
+
+## 发现领域与能力
+
+`wk` 在工作区根目录最多展示六项能力。任务目录优先显示主领域、关联领域，再列公共能力。领域目录只提示该领域和公共能力。运行 `wk find` 查看本工作区全部入口，`wk find research` 按目录名或简介搜索，可用 `--kind domain`、`--kind skill` 或 `--kind tool` 筛选类型。可组合使用，如 `wk find 问卷 --kind skill --json`。
+
+- 技能使用 [skills/&lt;id&gt;/SKILL.md](../examples/team/skills/research-verify/SKILL.md)，工具使用 [tools/&lt;id&gt;/AGENTS.md](../examples/team/tools/common-ratio/AGENTS.md)。领域指引放在 [domains/&lt;id&gt;/AGENTS.md](../examples/team/domains/research/AGENTS.md)。技能私有脚本留在技能目录，公共工具由多个技能按路径引用。
+- ID 沿用任务命名规则。`research-verify` 对应已有的 `domains/research/`。多个前缀匹配时取最长领域 ID。`common-` 是公共前缀，无连字符的 ID 也算公共能力。旧目录如 `code-review` 若无对应领域，可改为 `common-code-review` 并同步引用。只有 README.md 的工具需补充 AGENTS.md。
+- 只看一级子目录，跳过隐藏和排除项，拒绝链接。命名、领域引用或必需入口无效时，`wk check` 报错，`wk find` 仍列出有效项。
+- 领域、技能、工具的入口文件以两行 `---` 包围的文件头开篇，在前 4 KiB 内闭合。`description` 顶格写一行且只出现一次。SKILL.md 保留标准 `name`。Kit 以目录名为 ID，简介最多展示 120 个字符。简介缺失或格式无效时只警告，保留入口路径。工作区根和任务指引无需这个文件头。
+- 发现只提供线索。Agent 可以使用宿主已有的技能加载机制，或按返回的工作区相对路径读取所需原文。Kit 不注册技能、不运行工具、不展开其他工作区。执行前核对任务授权和实际指令。
+
+工具入口示例。简介只取自文件头。
+
+```markdown
+---
+description: 核对问卷比例，标明分母。
+---
+
+百分比保留一位小数。
+```
 
 ## 任务
 
@@ -105,6 +125,10 @@ wk check --git
 归档和恢复前，先按工程约定妥善迁出工作副本，再用 `wk task update export --task-copies ""` 解除要求。移动只针对原卡所在目录。Kit 在移动前检查整个目录，包括隐藏位置。发现 Git 标记、嵌套工作区、符号链接、未处理的副本或无法检查的内容就停止。不会清理工作树。
 
 `repo status` 读取本地 Git 仓根、origin 的 owner/repo 后缀、分支、提交与工作树。上游差异仅反映本机引用。该核对不验证服务器身份。`wk check` 验证结构、关系和模板。卡片中指向 docs、test、output、local 的简单文件链接若缺失会给出警告，不阻断检查。`--git` 额外调用本机 Git 核对已登记仓库与活动任务引用的副本，未检出也会失败。`wk check run NAME` 运行配置中显式选择且已审阅的命令数组，工作目录为根。不会自动运行外部检查。
+
+接管或调整工作区结构时，先运行 `wk check --json`。根据问题代码、路径和建议，在授权范围内修复，再运行相同检查。仅有警告时退出码为 0。Kit 不自动修复。
+
+工作区位于 Git 工作树内时，`wk check --git --json` 还会核对[本机路径](../examples/minimal/.gitignore)的索引和实际忽略规则，覆盖活动和归档任务。忽略规则缺失会警告，已跟踪的本机数据即使后来被忽略仍报错。私下核对索引，取消跟踪或删除前需取得授权。检查使用路径探测，不写入文件。全局忽略规则因人而异，共享规则还需在新克隆中验证。
 
 ## 工作区身份与可见范围
 
