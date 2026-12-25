@@ -6,6 +6,8 @@ Use Go 1.25+ and Git at the source root. No installed wk is required. Users run 
 
 ## Where to make changes
 
+Use the [canonical check specification](workspace.zh-CN.md) for `wk check`. Agree on conditions, severity and examples before updating the implementation, examples and regression tests. Keep established rules intact when fixing deviations.
+
 | Location | Responsibility |
 | --- | --- |
 | [cmd/wk](../cmd/wk) and [internal/i18n](../internal/i18n) | Commands, languages, exit codes and JSON. Scripts consume structured fields. Diagnostics may be translated |
