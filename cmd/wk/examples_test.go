@@ -355,3 +355,33 @@ func TestExampleMappedRepository(t *testing.T) {
 		t.Fatal("removing registration changed checkout")
 	}
 }
+
+func TestSameTaskIDDifferentWorkspaces(t *testing.T) {
+	root := exampleTree(t)
+	zh, en := filepath.Join(root, "team"), filepath.Join(root, "team-en")
+	// Identical files even have identical revisions. Selecting by ID or revision
+	// alone would make both targets indistinguishable.
+	const task = "task/first-review"
+	writeFixture(t, filepath.Join(en, task, "TASK.md"), fixtureText(t, filepath.Join(zh, task, "TASK.md")))
+	before := snapshot(t, en)
+	t.Chdir(filepath.Join(en, task, "docs"))
+	other := result[workspace.Detail](t, "task", "show")
+	t.Chdir(filepath.Join(zh, task, "docs"))
+	local := result[workspace.Detail](t, "task", "show")
+	if local.Revision != other.Revision || !samePath(t, local.Root, zh) || !samePath(t, other.Root, en) {
+		t.Fatal("ambiguous fixture")
+	}
+	invokeWK(t, 0, "task", "update", "--if-match", local.Revision, "--owner", "Lin")
+	if result[workspace.Detail](t, "task", "show").Task.Owner != "Lin" || !maps.Equal(before, snapshot(t, en)) {
+		t.Fatal("update crossed workspace boundary")
+	}
+	t.Chdir(zh)
+	invokeWK(t, 0, "task", "archive", "first-review")
+	if !maps.Equal(before, snapshot(t, en)) {
+		t.Fatal("archive crossed workspace boundary")
+	}
+	t.Chdir(filepath.Join(en, task, "docs"))
+	if got := result[workspace.Detail](t, "task", "show"); got.Revision != other.Revision || got.Task.Owner != "" {
+		t.Fatal(got)
+	}
+}

@@ -62,24 +62,31 @@ func TestFreshStartAndLifecycle(t *testing.T) {
 		t.Fatal(summary)
 	}
 	t.Chdir(dir)
+	// Carry an actual deliverable from review to a read-only archive and back.
+	const evidence = "task/root/docs/result.md"
+	writeFixture(t, evidence, "verified build 42")
+	card := fixtureText(t, "task/root/TASK.md") + "\n[Evidence](docs/result.md)\n"
+	writeFixture(t, "task/root/TASK.md", card)
+	hand := result[workspace.Detail](t, "task", "show", "root", "--handoff")
+	invokeWK(t, 0, "task", "update", "root", "--status", "done", "--next", "", "--if-match", hand.Revision)
 	before := snapshot(t, "task/root")
 	result[workspace.Task](t, "task", "archive", "root")
 	rejectUnchanged(t, dir, "task", "new", "root")
-	rejectUnchanged(t, dir, "task", "update", "root", "--status", "done")
-	if !result[workspace.Detail](t, "task", "show", "root", "--archived").Task.Archived {
-		t.Fatal("archive state")
+	rejectUnchanged(t, dir, "task", "update", "root", "--status", "active")
+	archived := result[workspace.Detail](t, "task", "show", "root", "--archived")
+	if !archived.Task.Archived || archived.Task.Status != "done" || !strings.Contains(archived.Body, "docs/result.md") || fixtureText(t, "archive/root/docs/result.md") != "verified build 42" {
+		t.Fatal("archive lost status or evidence")
 	}
-	result[workspace.Task](t, "task", "restore", "root")
-	if !maps.Equal(before, snapshot(t, "task/root")) {
-		t.Fatal("archive roundtrip changed data")
-	}
-	result[workspace.Task](t, "task", "archive", "root")
 	result[workspace.Detail](t, "task", "update", "child", "--next", "Continue independently")
 	result[workspace.Validation](t, "check")
 	if list := result[[]workspace.Task](t, "task", "list", "--archived"); len(list) != 1 || list[0].ID != "root" {
 		t.Fatal(list)
 	}
 	result[workspace.Task](t, "task", "restore", "root")
+	if !maps.Equal(before, snapshot(t, "task/root")) {
+		t.Fatal("archive roundtrip changed data")
+	}
+	invokeWK(t, 0, "task", "update", "root", "--status", "active", "--if-match", archived.Revision)
 	result[workspace.Validation](t, "check")
 }
 func TestDiscoveryCLI(t *testing.T) {
@@ -229,7 +236,22 @@ func TestPartialSearch(t *testing.T) {
 
 func TestOrganizationHandoff(t *testing.T) {
 	base := filepath.Join(exampleTree(t), "organization")
-	t.Chdir(filepath.Join(base, "content-workspace/task/title"))
+	company := filepath.Join(base, "company-root")
+	t.Chdir(filepath.Join(company, "task/check-title"))
+	request := result[workspace.View](t)
+	if request.Task.ParentID != "preview" || !strings.Contains(request.Authorization, "不改稿") {
+		t.Fatal(request)
+	}
+	var content string
+	for _, l := range result[[]workspace.LinkedWorkspace](t, "workspace", "list") {
+		if l.ID == "orchard-content" && l.State == "verified" {
+			content = l.Path
+		}
+	}
+	if content == "" {
+		t.Fatal("missing content workspace")
+	}
+	t.Chdir(filepath.Join(content, "task/title"))
 	v := result[workspace.View](t)
 	if v.Task.ID != "title" || !strings.Contains(v.Current, "v2") || !strings.Contains(v.Authorization, "不得改设计稿") {
 		t.Fatal(v)
@@ -238,7 +260,9 @@ func TestOrganizationHandoff(t *testing.T) {
 	if len(links) != 1 || links[0].State != "verified" || links[0].ID != "orchard-design" {
 		t.Fatal(links)
 	}
-	t.Chdir(links[0].Path)
+	design := links[0].Path
+	before := snapshot(t, design)
+	t.Chdir(design)
 	if result[workspace.View](t).Task != nil {
 		t.Fatal("inherited task")
 	}
@@ -246,6 +270,23 @@ func TestOrganizationHandoff(t *testing.T) {
 	if !strings.Contains(d.Current, "output/title.md") || d.Authorization == v.Authorization {
 		t.Fatal(d)
 	}
+	spec := fixtureText(t, filepath.Join(filepath.Dir(d.Task.Path), "output/title.md"))
+	if !strings.Contains(spec, "v2") || !strings.Contains(spec, "十个全角字") {
+		t.Fatal(spec)
+	}
+	// Record the receipt on the receiving card. The source remains read-only.
+	const receipt = "回报协调组：按 layout v2 核对标题"
+	invokeWK(t, 0, "--root", content, "task", "update", "title", "--next", receipt, "--if-match", v.Revision)
+	t.Chdir(company)
+	got := result[workspace.Detail](t, "--root", content, "task", "show", "title", "--handoff")
+	if got.Task.Next != receipt || got.Authorization != v.Authorization || !samePath(t, got.Root, content) {
+		t.Fatal(got)
+	}
+	invokeWK(t, 0, "task", "update", "check-title", "--status", "review", "--if-match", request.Revision)
+	if !maps.Equal(before, snapshot(t, design)) || result[workspace.Detail](t, "task", "show", "preview").Task.Status != "active" {
+		t.Fatal("handoff changed source or parent")
+	}
+
 }
 
 func TestInvalidInventoryEntries(t *testing.T) {

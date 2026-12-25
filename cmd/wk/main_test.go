@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/desk703/workspace-kit/internal/workspace"
 )
 
 // All CLI scenarios use the same assertions in process and against a build.
@@ -111,4 +113,58 @@ func testVersion() string {
 		return os.Getenv("WK_TEST_VERSION")
 	}
 	return version
+}
+
+// A real second process cannot share an in-memory lock. Both writers start from
+// the same revision. Either a busy lock or a stale revision must stop the loser.
+func TestConcurrentCLIUpdates(t *testing.T) {
+	binary := os.Getenv("WK_TEST_BINARY")
+	if binary == "" {
+		binary = filepath.Join(t.TempDir(), "wk.exe")
+		if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
+			t.Fatalf("build wk: %v %s", err, out)
+		}
+	}
+	root := filepath.Join(exampleTree(t), "team")
+	t.Chdir(filepath.Join(root, "task/first-review/docs"))
+	original := result[workspace.Detail](t, "task", "show")
+	if original.Revision == "" {
+		t.Fatal("missing revision")
+	}
+	expected := map[string]string{}
+	for _, owner := range []string{"Ada", "Lin"} {
+		expected[owner] = result[workspace.Detail](t, "task", "update", "--owner", owner, "--dry-run").Body
+	}
+	start := make(chan struct{})
+	type attempt struct {
+		owner string
+		out   []byte
+		err   error
+	}
+	done := make(chan attempt, 2)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	for owner := range expected {
+		cmd := exec.CommandContext(ctx, binary, "--lang", "en", "task", "update", "--owner", owner, "--if-match", original.Revision)
+		go func() {
+			<-start
+			out, err := cmd.CombinedOutput()
+			done <- attempt{owner, out, err}
+		}()
+	}
+	close(start)
+	winner, loser := <-done, <-done
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	exit, ok := loser.err.(*exec.ExitError)
+	if winner.err != nil || !ok || exit.ExitCode() != 1 || (!bytes.Contains(loser.out, []byte("stale revision")) && !bytes.Contains(loser.out, []byte(".wk-write.lock"))) {
+		t.Fatalf("expected a single commit and a conflict: %v %s / %v %s", winner.err, winner.out, loser.err, loser.out)
+	}
+	current := result[workspace.Detail](t, "task", "show")
+	if current.Revision == original.Revision || current.Task.Owner != winner.owner || current.Body != expected[winner.owner] {
+		t.Fatal(current)
+	}
+	rejectUnchanged(t, root, "task", "update", "--owner", loser.owner, "--if-match", original.Revision)
+	invokeWK(t, 0, "task", "update", "--owner", loser.owner, "--if-match", current.Revision)
 }
