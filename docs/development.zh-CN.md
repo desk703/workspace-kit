@@ -27,7 +27,7 @@
 | 新旧版本对照 | `go run ./scripts/check.go -compare /path/to/old/wk`。可加 `-candidate /path/to/new/wk` 指定已有程序 |
 | 正式打包 | `sh scripts/build.sh`，限 macOS 或 Linux。先运行交付验证，失败停止生成新包 |
 
-`check.go` 运行静态检查和禁用缓存的 Go 测试。日常 CLI 用例直接调用命令实现，双进程用例会构建或复用实际程序。对照版只运行 CLI 测试，内部测试仅代表当前源码。仅使用可信构建。推送和提交评审不会自动运行检查。
+`check.go` 运行静态检查和禁用缓存的 Go 测试。日常 CLI 用例直接调用命令实现，双进程用例会构建或复用实际程序。对照版只运行 CLI 测试，内部测试仅代表当前源码。仅使用可信构建。普通分支推送和提交评审不会自动运行检查。正式标签触发的发布流程会验证候选程序。
 
 ## 重点验收
 
@@ -45,6 +45,15 @@
 
 `sh scripts/build.sh` 用 tar、zip、unzip、shasum 在 `dist/dev/` 生成本地包。先对实际候选程序运行完整回归，再检查六个包各只含 wk 或 wk.exe。交叉编译不能代替目标平台验证。升级测试用临时密钥和模拟响应，不访问 GitHub。
 
-首次发布前在安全位置用 `openssl genpkey -algorithm ED25519 -out wk-release.pem` 生成并备份签名密钥。将 PEM 内容保存为 Actions Secret `WK_RELEASE_KEY`，限制可创建发行标签和修改工作流的人员。不要提交私钥。后续沿用同一密钥，换钥后旧程序需手动安装。
+首次发布前到 [Actions 密钥设置](https://github.com/desk703/workspace-kit/settings/secrets/actions) 确认是否已有 `WK_RELEASE_KEY`。仅在尚未配置时，在仓库外的安全目录用 `openssl genpkey -algorithm ED25519 -out wk-release.pem` 生成密钥，妥善备份后将完整 PEM 存入这个仓库密钥。限制可创建发行标签和修改工作流的人员。不要提交私钥。后续沿用同一密钥，换钥后旧程序需手动安装。
 
-仅获授权后在已合入 main 的提交上新建并推送稳定标签（如 `v1.0.0`）。Release 工作流提取公钥，通过 `WK_RELEASE_PUBLIC_KEY` 和 `sh scripts/build.sh "$TAG"` 注入公钥与版本。上传六个版本包、SHA256SUMS 及其签名到同名草稿，成功后发布。失败先检查草稿，不覆盖已发布版本。
+获准发布后，先拉取 main 并确认目标提交。首次正式发布时新建标签，只推送这一个标签。
+
+```sh
+git fetch origin main --tags
+git log -1 --oneline origin/main
+git tag v1.0.0 origin/main
+git push origin refs/tags/v1.0.0
+```
+
+在 [Release 工作流](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) 查看结果，在[发行页](https://github.com/desk703/workspace-kit/releases) 核对附件。Release 工作流提取公钥，通过 `WK_RELEASE_PUBLIC_KEY` 和 `sh scripts/build.sh "$TAG"` 注入公钥与版本。上传六个版本包、SHA256SUMS 及其签名到同名草稿，成功后发布。失败先检查草稿，不覆盖已发布版本。
