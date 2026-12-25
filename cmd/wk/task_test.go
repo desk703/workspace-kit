@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +20,7 @@ func result[T any](t *testing.T, args ...string) T {
 		Version       string
 		Result        T
 	}
-	if err := json.Unmarshal([]byte(s), &data); err != nil || data.SchemaVersion != 2 || data.Version != version {
+	if err := json.Unmarshal([]byte(s), &data); err != nil || data.SchemaVersion != 2 || data.Version == "" || data.Version != testVersion() {
 		t.Fatalf("%s %v", s, err)
 	}
 	return data.Result
@@ -27,7 +29,12 @@ func TestFreshStartAndLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	invokeWK(t, 1)
+	writeFixture(t, "AGENTS.md", "keep")
 	result[workspace.View](t, "workspace", "init", "--name", "Group")
+	if fixtureText(t, "AGENTS.md") != "keep" {
+		t.Fatal("existing guide changed")
+	}
+	rejectUnchanged(t, dir, "workspace", "init", "--id", "other")
 	result[workspace.Task](t, "task", "new", "root", "--kind", "dev")
 	result[workspace.Task](t, "task", "new", "child", "--kind", "research", "--parent", "root")
 	invokeWK(t, 1, "task", "show")
@@ -46,19 +53,40 @@ func TestFreshStartAndLifecycle(t *testing.T) {
 		t.Fatal(d)
 	}
 	result[workspace.Detail](t, "task", "update", "--status", "active", "--next", "Follow up", "--if-match", v.Revision)
-	invokeWK(t, 1, "task", "update", "--status", "done", "--if-match", v.Revision)
+	if fixtureText(t, "../TASK.md") != d.Body || d.Revision != v.Revision {
+		t.Fatal("preview mismatch")
+	}
+	rejectUnchanged(t, dir, "task", "update", "--status", "done", "--if-match", v.Revision)
 	summary := result[workspace.Detail](t, "task", "show", "--handoff")
 	if summary.Task.Next != "Follow up" || summary.Body != "" || len(summary.Handoff) == 0 {
 		t.Fatal(summary)
 	}
 	t.Chdir(dir)
+	// Carry an actual deliverable from review to a read-only archive and back.
+	const evidence = "task/root/docs/result.md"
+	writeFixture(t, evidence, "verified build 42")
+	card := fixtureText(t, "task/root/TASK.md") + "\n[Evidence](docs/result.md)\n"
+	writeFixture(t, "task/root/TASK.md", card)
+	hand := result[workspace.Detail](t, "task", "show", "root", "--handoff")
+	invokeWK(t, 0, "task", "update", "root", "--status", "done", "--next", "", "--if-match", hand.Revision)
+	before := snapshot(t, "task/root")
 	result[workspace.Task](t, "task", "archive", "root")
+	rejectUnchanged(t, dir, "task", "new", "root")
+	rejectUnchanged(t, dir, "task", "update", "root", "--status", "active")
+	archived := result[workspace.Detail](t, "task", "show", "root", "--archived")
+	if !archived.Task.Archived || archived.Task.Status != "done" || !strings.Contains(archived.Body, "docs/result.md") || fixtureText(t, "archive/root/docs/result.md") != "verified build 42" {
+		t.Fatal("archive lost status or evidence")
+	}
 	result[workspace.Detail](t, "task", "update", "child", "--next", "Continue independently")
 	result[workspace.Validation](t, "check")
 	if list := result[[]workspace.Task](t, "task", "list", "--archived"); len(list) != 1 || list[0].ID != "root" {
 		t.Fatal(list)
 	}
 	result[workspace.Task](t, "task", "restore", "root")
+	if !maps.Equal(before, snapshot(t, "task/root")) {
+		t.Fatal("archive roundtrip changed data")
+	}
+	invokeWK(t, 0, "task", "update", "root", "--status", "active", "--if-match", archived.Revision)
 	result[workspace.Validation](t, "check")
 }
 func TestDiscoveryCLI(t *testing.T) {
@@ -70,6 +98,23 @@ func TestDiscoveryCLI(t *testing.T) {
 	}
 	if len(result[[]workspace.Template](t, "task", "templates")) != 4 {
 		t.Fatal("templates")
+	}
+	if result[string](t, "version") != testVersion() {
+		t.Fatal("version mismatch")
+	}
+	for kind, dirs := range map[string][]string{"general": {}, "dev": {"docs", "local", "repos", "test"}, "debug": {"docs", "local", "test"}, "research": {"docs", "local", "output"}} {
+		invokeWK(t, 0, "task", "new", kind, "--kind", kind)
+		entries, err := os.ReadDir(filepath.Join("task", kind))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		if !slices.Equal(names, append([]string{"AGENTS.md", "TASK.md"}, dirs...)) {
+			t.Fatal(kind, names)
+		}
 	}
 	template := result[workspace.Template](t, "task", "templates", "debug")
 	if len(template.Dirs) != 3 || template.Card == "" {
@@ -91,12 +136,9 @@ func TestDiscoveryCLI(t *testing.T) {
 }
 
 func TestExampleScopes(t *testing.T) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	examples := exampleTree(t)
 	for _, name := range []string{"team", "team-en"} {
-		root := filepath.Join(cwd, "../../examples", name)
+		root := filepath.Join(examples, name)
 		for dir, scope := range map[string]string{".": "workspace", "task": "tasks", "task/first-review/docs": "task", "task/welcome": "task", "domains/research": "domain"} {
 			t.Chdir(filepath.Join(root, dir))
 			v := result[workspace.View](t)
@@ -171,6 +213,16 @@ func TestPartialSearch(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
+	empty, _ := invokeWK(t, 0, "task", "list", "--query", "zero", "--json")
+	var listing struct {
+		Incomplete               bool
+		ValidCount, InvalidCount int
+		Result                   []workspace.Task
+		Warnings                 []string
+	}
+	if err := json.Unmarshal([]byte(empty), &listing); err != nil || !listing.Incomplete || listing.ValidCount != 1 || listing.InvalidCount != 1 || len(listing.Result) != 0 || len(listing.Warnings) == 0 {
+		t.Fatal(empty, err)
+	}
 	invokeWK(t, 1, "check")
 	invokeWK(t, 1, "repo", "remove", "web")
 	invokeWK(t, 0, "task", "new", "another")
@@ -183,11 +235,23 @@ func TestPartialSearch(t *testing.T) {
 }
 
 func TestOrganizationHandoff(t *testing.T) {
-	base, err := filepath.Abs("../../examples/organization")
-	if err != nil {
-		t.Fatal(err)
+	base := filepath.Join(exampleTree(t), "organization")
+	company := filepath.Join(base, "company-root")
+	t.Chdir(filepath.Join(company, "task/check-title"))
+	request := result[workspace.View](t)
+	if request.Task.ParentID != "preview" || !strings.Contains(request.Authorization, "不改稿") {
+		t.Fatal(request)
 	}
-	t.Chdir(filepath.Join(base, "content-workspace/task/title"))
+	var content string
+	for _, l := range result[[]workspace.LinkedWorkspace](t, "workspace", "list") {
+		if l.ID == "orchard-content" && l.State == "verified" {
+			content = l.Path
+		}
+	}
+	if content == "" {
+		t.Fatal("missing content workspace")
+	}
+	t.Chdir(filepath.Join(content, "task/title"))
 	v := result[workspace.View](t)
 	if v.Task.ID != "title" || !strings.Contains(v.Current, "v2") || !strings.Contains(v.Authorization, "不得改设计稿") {
 		t.Fatal(v)
@@ -196,7 +260,9 @@ func TestOrganizationHandoff(t *testing.T) {
 	if len(links) != 1 || links[0].State != "verified" || links[0].ID != "orchard-design" {
 		t.Fatal(links)
 	}
-	t.Chdir(links[0].Path)
+	design := links[0].Path
+	before := snapshot(t, design)
+	t.Chdir(design)
 	if result[workspace.View](t).Task != nil {
 		t.Fatal("inherited task")
 	}
@@ -204,6 +270,23 @@ func TestOrganizationHandoff(t *testing.T) {
 	if !strings.Contains(d.Current, "output/title.md") || d.Authorization == v.Authorization {
 		t.Fatal(d)
 	}
+	spec := fixtureText(t, filepath.Join(filepath.Dir(d.Task.Path), "output/title.md"))
+	if !strings.Contains(spec, "v2") || !strings.Contains(spec, "十个全角字") {
+		t.Fatal(spec)
+	}
+	// Record the receipt on the receiving card. The source remains read-only.
+	const receipt = "回报协调组：按 layout v2 核对标题"
+	invokeWK(t, 0, "--root", content, "task", "update", "title", "--next", receipt, "--if-match", v.Revision)
+	t.Chdir(company)
+	got := result[workspace.Detail](t, "--root", content, "task", "show", "title", "--handoff")
+	if got.Task.Next != receipt || got.Authorization != v.Authorization || !samePath(t, got.Root, content) {
+		t.Fatal(got)
+	}
+	invokeWK(t, 0, "task", "update", "check-title", "--status", "review", "--if-match", request.Revision)
+	if !maps.Equal(before, snapshot(t, design)) || result[workspace.Detail](t, "task", "show", "preview").Task.Status != "active" {
+		t.Fatal("handoff changed source or parent")
+	}
+
 }
 
 func TestInvalidInventoryEntries(t *testing.T) {

@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 **Pick up work from the directory you open.** Run `wk` at the workspace root for shared knowledge and domain entry points. Run it inside a task for that card, its revision and the next step. Each session selects its work by location. There is no global current task.
 
-[Guide](docs/usage.md) · [Design and verification](docs/design.md) · [JSON v2](docs/client.md) · [Upgrade and rollback](docs/changes.md) · [Local checks](docs/maintenance.md)
+[User guide](docs/usage.md) · [JSON v2](docs/client.md) · [Development and acceptance](docs/development.md)
 
 Try the [minimal workspace](examples/minimal) or follow the [multi-workspace handoff](examples/organization) with independent checkouts and review scopes.
 
@@ -39,4 +39,4 @@ wk check
 
 The workspace starts with AGENTS.md. Each task has its own AGENTS.md and TASK.md. Agents should create tasks only with explicit human authorization. Keep private evidence and machine settings out of version control. Queries operate locally.
 
-Version 2 changes commands and file formats. Read the [switching guide](docs/changes.md) before adopting it in an existing project.
+Version 2 changes commands and file formats. Test [migration and rollback](docs/usage.md#migration-and-rollback) in a separate directory first.

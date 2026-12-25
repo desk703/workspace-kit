@@ -8,3 +8,5 @@
 /repos/
 /workspace-kit.local.json
 /.wk-write.lock
+
+/tests/.runs/

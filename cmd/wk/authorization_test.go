@@ -23,6 +23,7 @@ func TestAuthorizationSurfaces(t *testing.T) {
 		{"tab heading", "范围与授权", "可改稿。\n\n\t## 示例\n\n禁止发布。", ""},
 		{"inline", "范围与授权", "仅可修改 `draft.md`，不得发布。", "仅可修改 `draft.md`，不得发布。"},
 		{"no inheritance", "范围与授权", "", ""},
+		{"long restriction", "Scope and authorization", "Editing approved. " + strings.Repeat("x", 1700) + " No release.", ""},
 		{"conflict", "范围与授权", "Local edits only.\n## Scope and authorization\nDo not edit.", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

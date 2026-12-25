@@ -189,3 +189,64 @@ func TestCheckoutLifecycleFromDocs(t *testing.T) {
 		invokeWK(t, 0, "check", "--git")
 	}
 }
+
+func TestArchiveBoundaries(t *testing.T) {
+	for _, material := range []string{"nested-workspace", "symlink"} {
+		t.Run(material, func(t *testing.T) {
+			root := exampleTree(t)
+			t.Chdir(filepath.Join(root, "team"))
+			const target = "task/first-review/docs/other"
+			if material == "symlink" {
+				if err := os.Symlink("draft.md", target); err != nil {
+					t.Skip(err)
+				}
+			} else {
+				writeFixture(t, filepath.Join(target, "workspace-kit.json"), `{"schemaVersion":2,"id":"inner","name":"Inner"}`)
+			}
+			rejectUnchanged(t, root, "task", "archive", "first-review")
+		})
+	}
+}
+
+// Both worktrees have the same origin. Only the task can select the right one.
+func TestParallelTaskWorktrees(t *testing.T) {
+	app := filepath.Join(exampleTree(t), "organization/app-workspace")
+	repo := filepath.Join(app, "repos/client")
+	writeFixture(t, filepath.Join(repo, "tracked"), "base")
+	gitAt(t, repo, "init", "-q", "-b", "main")
+	gitAt(t, repo, "remote", "add", "origin", "https://example.invalid/orchard/client.git")
+	gitAt(t, repo, "add", "tracked")
+	gitAt(t, repo, "commit", "-qm", "base")
+	ids := []string{"resize", "contrast"}
+	heads := map[string]string{}
+	for _, id := range ids {
+		tree := filepath.Join(app, "task", id, "repos/client")
+		gitAt(t, repo, "worktree", "add", "-qb", id, tree, "HEAD")
+		gitAt(t, tree, "commit", "--allow-empty", "-qm", id)
+		heads[id] = strings.TrimSpace(gitAt(t, tree, "rev-parse", "HEAD"))
+		writeFixture(t, filepath.Join(tree, "tracked"), id)
+	}
+	t.Chdir(app)
+	invokeWK(t, 0, "check", "--git")
+	for _, id := range ids {
+		task := filepath.Join(app, "task", id)
+		tree := filepath.Join(task, "repos/client")
+		t.Chdir(task)
+		path := result[string](t, "repo", "path", "client")
+		rows := result[[]workspace.Repository](t, "repo", "status")
+		if !samePath(t, path, tree) || len(rows) != 1 || !rows[0].TaskCopy || rows[0].Commit != heads[id] || rows[0].Branch != id || rows[0].State != "modified" {
+			t.Fatal(id, path, rows)
+		}
+		if fixtureText(t, filepath.Join(path, "tracked")) != id {
+			t.Fatal("different task's draft")
+		}
+	}
+	// Losing one checkout must not select the other task or the main branch.
+	t.Chdir(app)
+	gitAt(t, repo, "worktree", "move", filepath.Join(app, "task/resize/repos/client"), filepath.Join(app, "parked"))
+	invokeWK(t, 1, "repo", "path", "client", "--task", "resize")
+	path := result[string](t, "repo", "path", "client", "--task", "contrast")
+	if fixtureText(t, filepath.Join(path, "tracked")) != "contrast" || fixtureText(t, "parked/tracked") != "resize" || gitAt(t, repo, "status", "--porcelain") != "" {
+		t.Fatal("worktree isolation lost")
+	}
+}

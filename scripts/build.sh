@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run on macOS or Linux from the repository root.
 set -eu
-go run ./scripts/check.go
+go run ./scripts/check.go -regression
 export CGO_ENABLED=0
 # Avoid AppleDouble sidecars when archiving binaries on macOS.
 export COPYFILE_DISABLE=1
