@@ -42,7 +42,7 @@ wk task restore verify
 - ID 为 1 到 80 位小写 ASCII 字母、数字、短横线和下划线，以字母或数字开头。正式任务和子任务都需要人的建卡授权。子任务仍在 `task/<id>`，仅在子卡写 Parent。归档和恢复独立于状态，不级联。移动前先妥善处理 repos/ 内的工作副本。归档卡只读，恢复后可更新。
 - `new` 和 `update` 接受 `--parent`、`--owner`、`--domain`、`--related research,design`、`--repos api,web`。领域需有对应目录，仓库先登记。更新时用空值解除关联。`list` 可按 `--status`、`--kind`、`--query`、`--domain`、`--parent` 筛选。
 - `show` 和 `update` 在任务目录内可省略 ID。`show` 显示原卡，`--handoff` 提供本轮摘要、链接与交接提示。修改前读取 revision，确认后带 `--if-match REV` 执行，以免覆盖别人的新版本。`--dry-run` 仅预览。状态为 planned、active、blocked、review、done。
-- 头部是首个二级标题或代码围栏之前的 Markdown 列表。标题、状态和类型必填。字段仅出现一次，支持 Status/当前状态、Kind/类型、Next/下一步、Owner/负责人、Parent/父任务、Domain/主领域、Related/关联领域、Repos/仓库、Task Copies/任务副本。正文直接编辑。`## 本轮工作` 或 `## Current work` 是接续摘要来源。完整卡上限 16 MiB，卡头上限 64 KiB。
+- 卡头位于首个顶格二级标题或代码围栏之前。标题和字段顶格写。读取、更新预览和写回采用同一边界。注释里的字段不生效，缩进的同名字段请先移到正文或改为顶格。标题、状态和类型必填。字段仅出现一次，支持 Status/当前状态、Kind/类型、Next/下一步、Owner/负责人、Parent/父任务、Domain/主领域、Related/关联领域、Repos/仓库、Task Copies/任务副本。正文直接编辑。`## 本轮工作` 或 `## Current work` 是接续摘要来源。完整卡上限 16 MiB，卡头上限 64 KiB。
 
 ## 模板
 
@@ -70,7 +70,9 @@ wk check
 wk check --git
 ```
 
-`wk repo remove api` 只撤销登记，仍有关联时先解除。默认 `repos/api`，本机覆盖示例为 `workspace-kit.local.json` 中的 `{"repositories":{"api":"../local-api"}}`。独立副本放在 `task/<id>/repos/api`。命令始终是 `wk repo`。
+`wk repo remove api` 只撤销登记。先解除活动任务、归档任务、自定义模板卡头和本机映射里的引用。无法完整核对时保留登记。正文提到仓库名不影响撤销。
+
+默认 `repos/api`，本机覆盖示例为 `workspace-kit.local.json` 中的 `{"repositories":{"api":"../local-api"}}`。独立副本放在 `task/<id>/repos/api`。命令始终是 `wk repo`。
 
 | 卡片与目录 | 定位结果 |
 | --- | --- |
@@ -101,13 +103,12 @@ wk check --git
 | 引用位置 | 校验时机与结果 |
 | --- | --- |
 | 模板卡头的 Parent、Domain、Related、Repos、Task Copies | 预览、检查和建卡时核对。父任务和领域需存在，仓库先登记，独立副本是关联仓库的子集。无需提前检出 |
-| 模板 TASK.md 中直接链接的 `docs/`、`test/` 输入 | 如 `[输入](docs/brief.md)`，模板必须附带该文件。缺失或路径越界时拒绝创建，不留半成品 |
-| 稍后制作的成果或本机证据 | 链接 `output/`、`local/` 不阻止建卡。未来要写入 docs 的材料可以先用文字描述，形成后再补链接 |
-| 已有卡片中的材料和普通业务文档 | 卡片内四个约定目录的简单文件链接缺失只告警。外部网址和普通业务文档的链接由所属项目核对 |
+| 模板实际创建的文件与目录 | 预览时核对目录和文件。非法路径、符号链接、隐藏或受保护的材料会阻止创建 |
+| 正文链接 | 可以先写 `[报告](docs/report.md)`，以后再生成报告。建卡后 `wk check` 对 docs、test、output、local 中简单链接指向的缺失材料只给提示 |
 
-此处只识别简单的行内文件链接，忽略代码围栏和明确的整行注释。不会递归抓取文档或运行脚本。模板只作用于新任务。
+链接提示只覆盖简单写法，跳过含反引号的行、缩进示例、围栏、引用和注释。Kit 不递归读取链接目标。专业项目若必须先有输入文件，可通过 `wk check run` 显式运行专项检查。
 
 ## 不确定时怎样处理
 
 - 归档与恢复按同一目录下的 Git 管理结构组合判断。裸仓库、独立 Git 管理目录和工作树登记即使没有 .git 后缀也可能阻止移动。先核对依赖它的工作树，按工程流程妥善迁出，复核 `git worktree list` 与各副本的 `git status` 后再尝试。不要直接搬动管理文件。Kit 不自动清理或修复登记。
-- 摘要只忽略可确定的整行单条 HTML 注释。授权与注释混排、跨行注释、代码围栏、引用块、重复或超长授权段都可能使授权显示尚未确认。用 `wk task show` 核对原卡，不能从下一步推断授权。查询、讨论和审阅默认只读。
+- 摘要只忽略可确定的整行单条 HTML 注释。授权与注释混排、跨行注释、缩进示例、代码围栏、引用块、重复或超长授权段都可能使授权显示尚未确认。用 `wk task show` 核对原卡，不能从下一步推断授权。查询、讨论和审阅默认只读。

@@ -44,7 +44,7 @@
 ## 判断结果能否使用
 
 - `workspaceId` 是稳定身份。关联数组的每项均已登记，`located` 表示读到了有效目标配置。`state` 取 verified、mismatch 或 unavailable。
-- 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。
+- 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。
 - `repo list` 和启动视图中的 `state` 为 unverified 或 unavailable。不可安全定位时 path 为空，`repo path` 失败。status 可返回 clean、modified 或 unavailable。即使有路径也要先读状态。
 

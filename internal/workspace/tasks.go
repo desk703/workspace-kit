@@ -1,17 +1,14 @@
 package workspace
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/desk703/workspace-kit/internal/i18n"
 )
@@ -52,17 +49,13 @@ func brief(s string) string {
 	return string(r)
 }
 
-func endOfHeader(line string) bool {
-	return strings.HasPrefix(line, "##") || strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~")
-}
-
 // Only the card header is structured. Body sections are free Markdown.
 var fieldLine = regexp.MustCompile(`^-\s*((?i:task copies)|任务副本|[A-Za-z]+|当前状态|下一步|类型|负责人|父任务|主领域|关联领域|仓库)\s*[:：](.*)$`)
 var labels = map[string]string{"任务副本": "task copies", "当前状态": "status", "下一步": "next", "类型": "kind", "负责人": "owner", "父任务": "parent", "主领域": "domain", "关联领域": "related", "仓库": "repos"}
 var fields = []string{"status", "next", "kind", "owner", "parent", "domain", "related", "repos", "task copies"}
 
 func field(line string) (string, string) {
-	m := fieldLine.FindStringSubmatch(strings.TrimSpace(line))
+	m := fieldLine.FindStringSubmatch(line)
 	if m == nil {
 		return "", ""
 	}
@@ -85,40 +78,13 @@ func splitNames(v string) []string {
 	}
 	return items
 }
-func parse(r io.Reader) (Task, error) {
-	var t Task
-	header := map[string]string{}
-	const limit = 64 << 10
-	scan := bufio.NewScanner(io.LimitReader(r, limit+1))
-	scan.Buffer(make([]byte, 4096), limit+2)
-	size := 0
-	for scan.Scan() {
-		size += len(scan.Bytes()) + 1
-		if size > limit {
-			return t, fmt.Errorf("card header exceeds 64 KiB")
-		}
-		line := strings.TrimSpace(strings.TrimPrefix(scan.Text(), "\uFEFF"))
-		if !utf8.ValidString(line) {
-			return t, fmt.Errorf("invalid UTF-8")
-		}
-		if endOfHeader(line) {
-			break
-		}
-		if t.Title == "" && strings.HasPrefix(line, "# ") {
-			t.Title = brief(line[2:])
-		}
-		key, v := field(line)
-		if key == "" {
-			continue
-		}
-		if _, ok := header[key]; ok {
-			return t, fmt.Errorf("duplicate field %s", key)
-		}
-		header[key] = strings.TrimSpace(v)
+func parse(body string) (Task, error) {
+	h, err := readHeader(body)
+	if err != nil {
+		return Task{}, err
 	}
-	if err := scan.Err(); err != nil {
-		return t, err
-	}
+	t := Task{Title: h.title}
+	header := h.values
 	t.Status = standard[header["status"]]
 	t.Kind = header["kind"]
 	t.Owner = brief(header["owner"])
@@ -174,7 +140,7 @@ func (w *Workspace) card(id string, archive bool) (Task, string, error) {
 	if err != nil {
 		return Task{}, "", err
 	}
-	t, err := parse(strings.NewReader(body))
+	t, err := parse(body)
 	if err != nil {
 		return t, "", fmt.Errorf("%s: %w", name, err)
 	}

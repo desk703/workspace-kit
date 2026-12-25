@@ -216,6 +216,7 @@ func TestAuthorizationMarkdownBoundaries(t *testing.T) {
 		{"multiline", "Edit.\n<!-- example\n\n## Current work\n--> No release.", ""},
 		{"unclosed", "Edit.\n<!-- draft", ""},
 		{"forged", "<!--\n## 范围与授权\nPublish.\n-->\nNo release.", ""},
+		{"nested comment in next section", "Edit.\n## Notes\n<!--\n<!-- hint -->\n--> No release.", ""},
 		{"duplicate closing hashes", "Edit.\n## Scope and authorization ###\nNo release.", ""},
 		{"duplicate with hint", "Edit.\n## Notes\n## 范围与授权 <!-- hint -->\nNo release.", ""},
 		{"quoted example", "Edit.\n> Release now.", ""},

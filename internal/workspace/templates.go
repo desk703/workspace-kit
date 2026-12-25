@@ -21,6 +21,7 @@ type Template struct {
 	Card         string   `json:"card,omitempty"`
 	Instructions string   `json:"instructions,omitempty"`
 	extra        map[string]string
+	repositories []string // derived from the validated starter header, never serialized
 }
 type starter struct {
 	dirs         []string
@@ -109,7 +110,7 @@ func (w *Workspace) Template(kind string) (Template, error) {
 	if err != nil {
 		return t, err
 	}
-	parsed, err := parse(strings.NewReader(t.Card))
+	parsed, err := parse(t.Card)
 	if err != nil {
 		return t, err
 	}
@@ -119,21 +120,7 @@ func (w *Workspace) Template(kind string) (Template, error) {
 	if err := w.references(parsed); err != nil {
 		return t, err
 	}
-	// A direct link to an input in the starter card promises a bundled file.
-	// Outputs and machine-local evidence can be produced after creation.
-	for _, name := range materialPaths(t.Card) {
-		if err := validatePath(name); err != nil {
-			return t, err
-		}
-		if strings.HasPrefix(name, "docs/") || strings.HasPrefix(name, "test/") {
-			if w.excluded(name) {
-				return t, errExcluded
-			}
-			if !files[name] {
-				return t, fmt.Errorf("missing template input %s", name)
-			}
-		}
-	}
+	t.repositories = parsed.Repos
 	return t, nil
 }
 
@@ -223,7 +210,7 @@ func (w *Workspace) NewTask(id, kind string, c Change) (Task, error) {
 	if err != nil {
 		return Task{}, err
 	}
-	card, err := parse(strings.NewReader(body))
+	card, err := parse(body)
 	if err != nil {
 		return Task{}, err
 	}

@@ -107,15 +107,6 @@ func (w *Workspace) ReadDetail(id string, full, handoff, archive bool) (Detail, 
 	return d, nil
 }
 
-func standaloneHint(line string) bool {
-	rest, ok := strings.CutPrefix(line, "<!--")
-	if !ok {
-		return false
-	}
-	content, tail, closed := strings.Cut(rest, "-->")
-	return closed && tail == "" && !strings.Contains(content, "--") && !strings.HasPrefix(content, ">") && !strings.HasPrefix(content, "->")
-}
-
 func (d *Detail) context(body string, lang i18n.Language) {
 	const limit = 1600
 	d.Summary = &Summary{}
@@ -125,51 +116,32 @@ func (d *Detail) context(body string, lang i18n.Language) {
 	}
 	var header, goal, auth, current section
 	active := &header
-	fence := ""
-	inComment := false
+	var blocks cardBlocks
 	for raw := range strings.Lines(body) {
-		s := strings.TrimSpace(raw)
-		if fence != "" {
-			if strings.HasPrefix(s, fence) && strings.Trim(s, fence[:1]) == "" {
-				fence = ""
-			}
+		line := strings.TrimRight(raw, "\r\n")
+		if blocks.comment && strings.Contains(line, "<!--") {
+			auth.unsafe = true
+		}
+		kind := blocks.classify(line)
+		if kind == hint {
 			continue
 		}
-		// Only one complete, standalone template hint can be dropped.
-		// A prefix/suffix check alone swallows visible restrictions between comments.
-		if inComment || strings.Contains(s, "<!--") || strings.Contains(s, "-->") {
-			if !inComment && standaloneHint(s) {
-				continue
-			}
+		if kind != plain {
 			if active != nil {
 				active.unsafe = true
 			}
-			// An ambiguous heading could conceal a second scope section.
-			if strings.Contains(s, "##") || inComment && strings.Contains(s, "<!--") {
+			if (kind == mixed || kind == comment) && strings.Contains(line, "##") {
 				auth.unsafe = true
 			}
-			inComment = strings.LastIndex(s, "<!--") > strings.LastIndex(s, "-->") || inComment && !strings.Contains(s, "-->")
-			continue
-		}
-		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
-			fence = s[:len(s)-len(strings.TrimLeft(s, s[:1]))]
-			if active != nil {
-				active.unsafe = true
-			}
-			if active == &header {
+			if kind == fenced && active == &header {
 				active = nil
 			}
 			continue
 		}
-		if active == &auth && strings.HasPrefix(s, ">") {
+		if active == &auth && strings.HasPrefix(line, ">") {
 			auth.unsafe = true
 		}
-		if strings.HasPrefix(s, "## ") || strings.HasPrefix(s, "##\t") {
-			title := strings.TrimSpace(s[3:])
-			// Markdown permits trailing closing marks after a space.
-			if prefix := strings.TrimRight(title, "#"); strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t") {
-				title = strings.TrimSpace(prefix)
-			}
+		if title, ok := heading(line); ok {
 			if len(d.Sections) < 12 {
 				d.Sections = append(d.Sections, brief(title))
 			}
@@ -199,7 +171,7 @@ func (d *Detail) context(body string, lang i18n.Language) {
 			}
 		}
 		// Keep only literal references, even when a project puts them in a separate handoff table.
-		if len(d.Related) < 12 {
+		if len(d.Related) < 12 && linkCandidate(line) {
 			for _, m := range taskLink.FindAllStringSubmatch(raw, 12-len(d.Related)) {
 				if len(m[1]) <= 512 && !slices.Contains(d.Related, m[1]) {
 					d.Related = append(d.Related, m[1])
@@ -207,7 +179,7 @@ func (d *Detail) context(body string, lang i18n.Language) {
 			}
 		}
 	}
-	if inComment {
+	if blocks.comment {
 		auth.unsafe = true
 	}
 	clip := func(part *section) string {

@@ -297,21 +297,56 @@ func (w *Workspace) Register(key, id string, remove bool) error {
 		if c.Repositories[key] == "" {
 			return fmt.Errorf("unknown repo %q", key)
 		}
-		for _, a := range []bool{false, true} {
-			tasks, err := w.Tasks(Filter{Archived: a})
-			if err != nil {
-				return err
-			}
-			for _, t := range tasks {
-				if slices.Contains(t.Repos, key) {
-					return fmt.Errorf("repo used by %s", t.ID)
-				}
-			}
-		}
-		if w.local.Repositories[key] != "" {
-			return fmt.Errorf("remove local mapping for %q first", key)
+		if err := w.requireUnusedRepo(key); err != nil {
+			return err
 		}
 		delete(c.Repositories, key)
 	}
 	return w.save(c)
+}
+
+// Run under the workspace write lock. Unlike discovery, removal needs a
+// complete inventory, including custom templates that override built-ins.
+func (w *Workspace) requireUnusedRepo(key string) error {
+	used := func(file string) error {
+		return i18n.Errorf("repository %q is used in %s. Remove that reference first", "仓库 %q 仍被 %s 引用，请先解除该引用", key, file)
+	}
+	if w.local.Repositories[key] != "" {
+		return used(localFile)
+	}
+	for _, archived := range []bool{false, true} {
+		tasks, err := w.Tasks(Filter{Archived: archived})
+		if err != nil {
+			return i18n.Errorf("cannot verify task references before removal: %w", "无法完整核对任务引用，已停止撤销登记。%w", err)
+		}
+		for _, t := range tasks {
+			if slices.Contains(t.Repos, key) {
+				return used(t.Path)
+			}
+		}
+	}
+	kinds, issues, protected := w.scanDirs("templates/task")
+	if protected {
+		return i18n.Errorf("cannot verify all templates before removal: %w", "无法完整核对模板引用，已停止撤销登记。%w", errExcluded)
+	}
+	if err := errors.Join(issues...); err != nil {
+		return err
+	}
+	for _, kind := range kinds {
+		source := "templates/task/" + kind
+		t, err := w.Template(kind)
+		if errors.Is(err, errExcluded) {
+			return errExcluded
+		}
+		if err != nil {
+			return i18n.Errorf("check %s/TASK.md and its template before removal: %w", "请先核对 %s/TASK.md 及其模板。%w", source, err)
+		}
+		if t.Source != source {
+			return fmt.Errorf("template changed during removal: %s", source)
+		}
+		if slices.Contains(t.repositories, key) {
+			return used(source + "/TASK.md")
+		}
+	}
+	return nil
 }
