@@ -5,10 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -60,21 +57,21 @@ func TestReleasePolicy(t *testing.T) {
 				body = fmt.Appendf(nil, `{"tag_name":%q}`, tc.tag)
 			}
 			client := fixtureClient(t, map[string][]byte{latestURL: body})
-			r, err := run(client, "1.9.0", "", tc.check, false, nil)
+			r, err := run(client, "1.9.0", tc.check, false, nil)
 			if (err != nil) != tc.fail || r.Available != tc.available || r.Major != tc.major || r.Updated {
 				t.Fatal(r, err)
 			}
 		})
 	}
 	for _, body := range []string{`{"tag_name":"v1.0.1","draft":true}`, `{"tag_name":"v1.0.1","prerelease":true}`, "malformed"} {
-		if _, err := run(fixtureClient(t, map[string][]byte{latestURL: []byte(body)}), "1.0.0", "", true, false, nil); err == nil {
+		if _, err := run(fixtureClient(t, map[string][]byte{latestURL: []byte(body)}), "1.0.0", true, false, nil); err == nil {
 			t.Fatal(body)
 		}
 	}
-	if _, err := run(fixtureClient(t, nil), "dev", "", true, false, nil); err != nil {
+	if _, err := run(fixtureClient(t, nil), "dev", true, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := run(fixtureClient(t, nil), "dev", "", false, false, nil); err == nil {
+	if _, err := run(fixtureClient(t, nil), "dev", false, false, nil); err == nil {
 		t.Fatal("dev install")
 	}
 }
@@ -135,7 +132,7 @@ func TestArchive(t *testing.T) {
 }
 
 // Exercise the real wk version command before and after replacing a disposable copy.
-func TestSignedInstall(t *testing.T) {
+func TestChecksumInstall(t *testing.T) {
 	dir := t.TempDir()
 	windows := runtime.GOOS == "windows"
 	exe, ext := "wk", ".tar.gz"
@@ -143,13 +140,8 @@ func TestSignedInstall(t *testing.T) {
 		exe, ext = "wk.exe", ".zip"
 	}
 	path := filepath.Join(dir, exe)
-	pub, priv, err := ed25519.GenerateKey(nil)
-	must(t, err)
-	der, err := x509.MarshalPKIXPublicKey(pub)
-	must(t, err)
-	key := base64.StdEncoding.EncodeToString(der)
 	build := func(file, v string) []byte {
-		cmd := exec.Command("go", "build", "-ldflags=-s -w -X main.version="+v+" -X main.updatePublicKey="+key, "-o", file, "../../cmd/wk")
+		cmd := exec.Command("go", "build", "-ldflags=-s -w -X main.version="+v, "-o", file, "../../cmd/wk")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v", out, err)
 		}
@@ -163,25 +155,27 @@ func TestSignedInstall(t *testing.T) {
 	base := "https://github.com/desk703/workspace-kit/releases/download/v1.1.0/"
 	name := "wk-v1.1.0-" + runtime.GOOS + "-" + runtime.GOARCH + ext
 	sums := fmt.Appendf(nil, "%x  %s\n", sha256.Sum256(bundle), name)
-	sig := ed25519.Sign(priv, sums)
-	install := func(asset, manifest, signature []byte) (Result, error) {
+	install := func(asset, manifest []byte) (Result, error) {
 		client := fixtureClient(t, map[string][]byte{
-			latestURL:   []byte(`{"tag_name":"v1.1.0"}`),
-			base + name: asset, base + "SHA256SUMS": manifest, base + "SHA256SUMS.sig": signature,
+			latestURL:           []byte(`{"tag_name":"v1.1.0"}`),
+			base + name:         asset,
+			base + "SHA256SUMS": manifest,
 		})
-		return run(client, "1.0.0", key, false, false, func() (string, error) { return path, nil })
+		return run(client, "1.0.0", false, false, func() (string, error) { return path, nil })
 	}
 	for _, tc := range []struct {
-		name                       string
-		asset, manifest, signature []byte
+		name            string
+		asset, manifest []byte
 	}{
-		{"missing", nil, sums, sig},
-		{"bad signature", bundle, sums, make([]byte, 64)},
-		{"modified package", []byte("bad"), sums, sig},
-		{"wrong platform", bundle, []byte("other"), ed25519.Sign(priv, []byte("other"))},
+		{"missing package", nil, sums},
+		{"modified package", []byte("bad"), sums},
+		{"missing checksums", bundle, nil},
+		{"empty checksums", bundle, []byte{}},
+		{"wrong checksum", bundle, fmt.Appendf(nil, "%064x  %s\n", 0, name)},
+		{"wrong platform", bundle, fmt.Appendf(nil, "%x  wk-v1.1.0-other.tar.gz\n", sha256.Sum256(bundle))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if r, err := install(tc.asset, tc.manifest, tc.signature); err == nil || r.Updated {
+			if r, err := install(tc.asset, tc.manifest); err == nil || r.Updated {
 				t.Fatal(r, err)
 			}
 			got, err := os.ReadFile(path)
@@ -202,7 +196,7 @@ func TestSignedInstall(t *testing.T) {
 	}
 	must(t, os.Remove(path+".update.lock"))
 	must(t, verifyVersion(path, "1.0.0"))
-	r, err := install(bundle, sums, sig)
+	r, err := install(bundle, sums)
 	must(t, err)
 	if !r.Updated || r.Latest != "1.1.0" {
 		t.Fatal(r)

@@ -3,10 +3,7 @@ package update
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"go/version"
@@ -35,12 +32,12 @@ type Result struct {
 	Updated   bool   `json:"updated"`
 }
 
-func Run(current, publicKey string, check, major bool) (Result, error) {
+func Run(current string, check, major bool) (Result, error) {
 	client := &http.Client{Timeout: 60 * time.Second}
-	return run(client, current, publicKey, check, major, os.Executable)
+	return run(client, current, check, major, os.Executable)
 }
 
-func run(client *http.Client, current, publicKey string, check, major bool, executable func() (string, error)) (Result, error) {
+func run(client *http.Client, current string, check, major bool, executable func() (string, error)) (Result, error) {
 	r := Result{Current: current}
 	if !stable.MatchString(current) {
 		if check && current == "dev" {
@@ -95,7 +92,7 @@ func run(client *http.Client, current, publicKey string, check, major bool, exec
 	if err != nil {
 		return r, err
 	}
-	binary, err := download(client, release.Tag, publicKey)
+	binary, err := download(client, release.Tag)
 	if err != nil {
 		return r, err
 	}
@@ -133,29 +130,13 @@ func readLimited(reader io.Reader, limit int64) ([]byte, error) {
 	return data, err
 }
 
-func download(client *http.Client, tag, key string) ([]byte, error) {
-	der, err := base64.StdEncoding.DecodeString(key)
-	if err != nil {
-		return nil, err
-	}
-	pub, err := x509.ParsePKIXPublicKey(der)
-	k, ok := pub.(ed25519.PublicKey)
-	if err != nil || !ok {
-		return nil, i18n.Errorf("missing or invalid release key", "缺少有效的发行公钥")
-	}
+func download(client *http.Client, tag string) ([]byte, error) {
 	base := "https://github.com/" + repo + "/releases/download/" + tag + "/"
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	sums, err := get(ctx, client, base+"SHA256SUMS", 4096)
 	if err != nil {
 		return nil, err
-	}
-	sig, err := get(ctx, client, base+"SHA256SUMS.sig", ed25519.SignatureSize)
-	if err != nil {
-		return nil, err
-	}
-	if !ed25519.Verify(k, sums, sig) {
-		return nil, i18n.Errorf("invalid release signature", "发行签名无效")
 	}
 	windows := runtime.GOOS == "windows"
 	name := "wk-" + tag + "-" + runtime.GOOS + "-" + runtime.GOARCH

@@ -25,7 +25,8 @@ Use `wk --help` or `wk task update --help`. Put positional arguments before flag
 ## Versions and upgrades
 
 - `wk update --check --json` only queries GitHub Latest for a stable release. It sends no workspace data and times out after five seconds. If networking is permitted, an agent may run this once after successful initialization or formal task creation. Mention the current and newer versions only when an update is available. Ignore lookup failures. Add this guidance to existing AGENTS.md files as needed. Ordinary commands never trigger checks.
-- Run `wk update` only on explicit user request. It verifies the signature, checksum and executable version and replaces only this executable. For a major upgrade, review the release notes and obtain explicit approval before using `wk update --major`. No downgrades. Install manually for first use or a read-only installation.
+- Run `wk update` only on explicit user request. It downloads the platform archive from the official GitHub release, checks the SHA-256 digest, archive contents and executable version, then replaces only this executable. For a major upgrade, review the release notes and obtain explicit approval before using `wk update --major`. No downgrades. Install manually for first use or a read-only installation.
+- The checksum list and archive come from the same release. SHA-256 detects corrupted downloads but cannot detect replacement of both files together.
 
 ## Workspace
 

@@ -43,11 +43,9 @@
 
 ## 打包与发布
 
-`sh scripts/build.sh` 用 tar、zip、unzip、shasum 在 `dist/dev/` 生成本地包。先对实际候选程序运行完整回归，再检查六个包各只含 wk 或 wk.exe。交叉编译不能代替目标平台验证。升级测试用临时密钥和模拟响应，不访问 GitHub。
+`sh scripts/build.sh` 用 tar、zip、unzip、shasum 在 `dist/dev/` 生成本地包。先对实际候选程序运行完整回归，再检查六个包各只含 wk 或 wk.exe。交叉编译不能代替目标平台验证。升级测试使用模拟响应，不访问 GitHub。
 
-首次发布前到 [Actions 密钥设置](https://github.com/desk703/workspace-kit/settings/secrets/actions) 确认是否已有 `WK_RELEASE_KEY`。仅在尚未配置时，在仓库外的安全目录用 `openssl genpkey -algorithm ED25519 -out wk-release.pem` 生成密钥，妥善备份后将完整 PEM 存入这个仓库密钥。限制可创建发行标签和修改工作流的人员。不要提交私钥。后续沿用同一密钥，换钥后旧程序需手动安装。
-
-获准发布后，先拉取 main 并确认目标提交。首次正式发布时新建标签，只推送这一个标签。
+发布使用 GitHub Actions 自动提供的令牌，无需配置仓库密钥。获准发布后，先拉取 main 并确认目标提交。首次正式发布时新建标签，只推送这一个标签。
 
 ```sh
 git fetch origin main --tags
@@ -56,4 +54,4 @@ git tag v1.0.0 origin/main
 git push origin refs/tags/v1.0.0
 ```
 
-在 [Release 工作流](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) 查看结果，在[发行页](https://github.com/desk703/workspace-kit/releases) 核对附件。Release 工作流提取公钥，通过 `WK_RELEASE_PUBLIC_KEY` 和 `sh scripts/build.sh "$TAG"` 注入公钥与版本。上传六个版本包、SHA256SUMS 及其签名到同名草稿，成功后发布。失败先检查草稿，不覆盖已发布版本。
+在 [Release 工作流](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) 查看结果，在[发行页](https://github.com/desk703/workspace-kit/releases) 核对附件。工作流运行 `sh scripts/build.sh "$TAG"` 注入版本并验证发行包。六个压缩包和 `SHA256SUMS` 全部上传到同名草稿后才发布。失败先检查草稿，不覆盖已发布版本。

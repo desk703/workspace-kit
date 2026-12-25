@@ -21,7 +21,6 @@ import (
 
 // Set by the release build. Source builds never upgrade themselves.
 var version = "dev"
-var updatePublicKey string
 
 type options struct {
 	lang                               i18n.Language
@@ -240,7 +239,7 @@ func (o options) execute(out, errOut io.Writer) error {
 		return send(version)
 	}
 	if o.command == "update" {
-		result, err := update.Run(version, updatePublicKey, o.checkOnly, o.major)
+		result, err := update.Run(version, o.checkOnly, o.major)
 		if err != nil {
 			return err
 		}
