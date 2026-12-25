@@ -33,52 +33,57 @@ func capabilityDomain(id string, domains map[string]bool) (string, bool) {
 	return "", false
 }
 
-// Only inspect the first level. Never open scripts, referenced files or linked
-// workspaces. Checking the catalog doesn't need to read any guide contents.
+// Only inspect first-level names and guide paths. Defer reading file headers
+// until the caller knows which entries it needs.
 func (w *Workspace) catalog(kind string, scope []string) ([]Capability, []Finding) {
 	var items []Capability
 	var issues []Finding
-	names, errs, _ := w.scanDirs("domains")
-	for _, err := range errs {
-		issues = append(issues, Finding{"error", "domains", w.Language.Error(err)})
-	}
+	l := w.Language.Text
 	domains := map[string]bool{}
-	for _, id := range names {
-		domains[id] = true
-	}
 	for _, spec := range []struct{ kind, dir, guide string }{
-		{"skill", "skills", "SKILL.md"}, {"tool", "tools", "AGENTS.md"},
+		{"domain", "domains", "AGENTS.md"}, {"skill", "skills", "SKILL.md"}, {"tool", "tools", "AGENTS.md"},
 	} {
-		if kind != "" && kind != spec.kind || w.excluded(spec.guide) {
+		if spec.kind != "domain" && kind != "" && kind != spec.kind {
 			continue
 		}
 		ids, errs, _ := w.scanDirs(spec.dir)
 		for _, err := range errs {
-			issues = append(issues, Finding{"error", spec.dir, w.Language.Error(err)})
+			issues = append(issues, Finding{"error", spec.dir, w.Language.Error(err), "discovery.directory", l("Check directory IDs and replace links with real directories.", "核对目录 ID，入口目录不能是链接。")})
 		}
 		for _, id := range ids {
 			base := spec.dir + "/" + id
-			domain, ok := capabilityDomain(id, domains)
-			if !ok {
-				issues = append(issues, Finding{"error", base, w.Language.Text("Expected <existing-domain>-<name>, common-<name> or a single word", "请使用已有领域-名称、common-名称或单个词")})
+			c := Capability{Kind: spec.kind, ID: id, Path: base + "/" + spec.guide}
+			if spec.kind == "domain" {
+				domains[id] = true
+				if w.excluded(c.Path) || (kind != "" && kind != "domain") || (len(scope) > 0 && !slices.Contains(scope, id)) {
+					continue
+				}
+			} else {
+				if w.excluded(c.Path) {
+					continue
+				}
+				domain, ok := capabilityDomain(id, domains)
+				if !ok {
+					issues = append(issues, Finding{"error", base, l("Invalid domain prefix or name", "领域前缀或名称无效"), "capability.unknown-domain", l("Use <existing-domain>-<name>, common-<name> or a single word. Update references after renaming.", "请使用已有领域-名称、common-名称或单个词，改名后同步引用。")})
+					continue
+				}
+				if len(scope) > 0 && !slices.Contains(scope, domain) {
+					continue
+				}
+				c.Domain = domain
+			}
+			if err := w.checkFile(c.Path); err != nil {
+				issues = append(issues, Finding{"error", c.Path, w.Language.Error(err), "discovery.guide", l("Provide a regular guide file at this path.", "在此路径提供普通入口文件。")})
 				continue
 			}
-			if len(scope) > 0 && !slices.Contains(scope, domain) {
-				continue
-			}
-			guide := base + "/" + spec.guide
-			if err := w.checkFile(guide); err != nil {
-				issues = append(issues, Finding{"error", guide, w.Language.Error(err)})
-				continue
-			}
-			items = append(items, Capability{Kind: spec.kind, ID: id, Domain: domain, Path: guide})
+			items = append(items, c)
 		}
 	}
 	return items, issues
 }
 
-// A best-effort hint, never an instruction or a prerequisite for discovery.
-// Accept simple SKILL.md front matter or the first prose line after a title.
+// One top-level description in a closed header. Never infer instructions
+// from prose or parse the rest of the document.
 func (w *Workspace) description(c Capability) string {
 	f, err := w.root.Open(c.Path)
 	if err != nil {
@@ -86,43 +91,39 @@ func (w *Workspace) description(c Capability) string {
 	}
 	defer f.Close()
 	scanner := bufio.NewScanner(io.LimitReader(f, 4096))
-	first, header := true, false
+	if !scanner.Scan() || scanner.Text() != "---" {
+		return ""
+	}
+	var desc string
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if first && c.Kind == "skill" && line == "---" {
-			first = false
-			header = true
+		line := scanner.Text()
+		if line == "---" {
+			if r := []rune(desc); len(r) > 120 {
+				return string(r[:119]) + "…"
+			}
+			return desc
+		}
+		value, ok := strings.CutPrefix(line, "description:")
+		if !ok {
 			continue
 		}
-		first = false
-		if header {
-			if line == "---" {
-				header = false
-				continue
-			}
-			value, ok := strings.CutPrefix(line, "description:")
-			if !ok {
-				continue
-			}
-			line = strings.Trim(strings.TrimSpace(value), "'\"")
-			if strings.HasPrefix(line, ">") || strings.HasPrefix(line, "|") {
+		value = strings.TrimSpace(value)
+		if desc != "" || value == "" || !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return ""
+		}
+		switch value[0] {
+		case '|', '>', '#', '[', '{':
+			return ""
+		case '"', '\'':
+			if len(value) < 2 || value[len(value)-1] != value[0] {
 				return ""
 			}
+			value = strings.TrimSpace(value[1 : len(value)-1])
 		}
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		if strings.HasPrefix(line, "```") || strings.HasPrefix(line, "~~~") || strings.HasPrefix(line, "<!--") || !utf8.ValidString(line) {
+		if value == "" {
 			return ""
 		}
-		line = strings.Join(strings.Fields(line), " ")
-		if strings.IndexFunc(line, unicode.IsControl) >= 0 {
-			return ""
-		}
-		if r := []rune(line); len(r) > 120 {
-			return string(r[:119]) + "…"
-		}
-		return line
+		desc = value
 	}
 	return ""
 }
@@ -160,30 +161,41 @@ func (w *Workspace) preview(v *View, domain string) {
 	if len(issues) > 0 {
 		v.Warnings = append(v.Warnings, w.Language.Text("Some capabilities were skipped. Run wk check.", "部分能力已跳过，请运行 wk check。"))
 	}
-	// Alternate the two sorted kinds so a long list of skills cannot crowd
-	// all tools out of the same priority group.
-	split := slices.IndexFunc(items, func(c Capability) bool { return c.Kind == "tool" })
-	if split > 0 {
-		skills, tools := items[:split], items[split:]
-		items = make([]Capability, 0, len(items))
-		for i := range max(len(skills), len(tools)) {
-			if i < len(skills) {
-				items = append(items, skills[i])
+	// Interleave kinds within each priority group so a large domain list
+	// cannot crowd all skills and tools out of a workspace preview.
+	groups := make([]map[string][]Capability, max(1, len(priority)))
+	for _, c := range items {
+		i := 0
+		if len(priority) > 0 {
+			key := c.Domain
+			if c.Kind == "domain" {
+				key = c.ID
 			}
-			if i < len(tools) {
-				items = append(items, tools[i])
+			i = slices.Index(priority, key)
+		}
+		if groups[i] == nil {
+			groups[i] = make(map[string][]Capability)
+		}
+		groups[i][c.Kind] = append(groups[i][c.Kind], c)
+	}
+	v.MoreCapabilities = len(items) > limit
+	for _, group := range groups {
+		for i := 0; ; i++ {
+			before := len(v.Capabilities)
+			for _, kind := range []string{"domain", "skill", "tool"} {
+				if i >= len(group[kind]) {
+					continue
+				}
+				c := group[kind][i]
+				c.Description = w.description(c)
+				v.Capabilities = append(v.Capabilities, c)
+				if len(v.Capabilities) == limit {
+					return
+				}
+			}
+			if len(v.Capabilities) == before {
+				break
 			}
 		}
 	}
-	slices.SortStableFunc(items, func(a, b Capability) int {
-		return slices.Index(priority, a.Domain) - slices.Index(priority, b.Domain)
-	})
-	if len(items) > limit {
-		items = items[:limit]
-		v.MoreCapabilities = true
-	}
-	for i := range items {
-		items[i].Description = w.description(items[i])
-	}
-	v.Capabilities = items
 }

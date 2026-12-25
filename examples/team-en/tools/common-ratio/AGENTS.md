@@ -1,6 +1,8 @@
-# Ratio
+---
+description: Convert a count and total to a percentage with a labeled denominator.
+---
 
-Convert a count and total to a percentage with a labeled denominator.
+# Ratio
 
 Report `count/total (percentage)`, naming the population. Use one decimal place.
 For a zero total, report “undefined”. Manual calculation is fine.

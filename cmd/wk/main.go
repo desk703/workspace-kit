@@ -125,7 +125,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	switch o.command {
 	case "find":
-		f.StringVar(&o.filter.Kind, "kind", "", "capability type (skill or tool)")
+		f.StringVar(&o.filter.Kind, "kind", "", "capability type (domain, skill or tool)")
 	case "update":
 		f.BoolVar(&o.checkOnly, "check", false, "check GitHub for a stable release without installing it")
 		f.BoolVar(&o.major, "major", false, "allow a major version upgrade")
@@ -142,7 +142,7 @@ func run(args []string, out, errOut io.Writer) int {
 		f.StringVar(&o.filter.Kind, "kind", "", "match kind")
 		f.StringVar(&o.filter.Status, "status", "", "match status")
 	case "check":
-		f.BoolVar(&o.git, "git", false, "also verify registered checkouts with local Git")
+		f.BoolVar(&o.git, "git", false, "verify checkouts and local data isolation with Git")
 	case "task show":
 		f.BoolVar(&o.filter.Archived, "archived", false, "read archived task by ID")
 		f.BoolVar(&o.handoff, "handoff", false, "return handoff summary")
@@ -192,8 +192,8 @@ func run(args []string, out, errOut io.Writer) int {
 	case f.NArg() != 0:
 		fmt.Fprintln(errOut, "unexpected argument", f.Arg(0))
 		return 2
-	case o.command == "find" && o.filter.Kind != "" && o.filter.Kind != "skill" && o.filter.Kind != "tool":
-		fmt.Fprintln(errOut, o.lang.Text("--kind must be skill or tool", "--kind 只接受 skill 或 tool"))
+	case o.command == "find" && o.filter.Kind != "" && o.filter.Kind != "domain" && o.filter.Kind != "skill" && o.filter.Kind != "tool":
+		fmt.Fprintln(errOut, o.lang.Text("--kind must be domain, skill or tool", "--kind 只接受 domain、skill 或 tool"))
 		return 2
 	case o.command == "update" && (o.root != "" || (o.checkOnly && o.major) || (!o.checkOnly && (o.json || checkSet))):
 		fmt.Fprintln(errOut, "wk update [--check [--json] | --major]")
@@ -433,6 +433,10 @@ func (o options) render(out io.Writer, r response) error {
 	line := func(a ...any) { fmt.Fprintln(&b, a...) }
 	capabilities := func(items []workspace.Capability) {
 		for _, c := range items {
+			if c.Kind == "domain" {
+				line(c.Kind, c.ID, c.Description, c.Path)
+				continue
+			}
 			domain := c.Domain
 			if domain == "" {
 				domain = l("shared", "公共")
@@ -569,7 +573,8 @@ func (o options) render(out io.Writer, r response) error {
 			line("OK")
 		}
 		for _, s := range v.Findings {
-			line(s.Level, s.Path, s.Message)
+			line(s.Level, s.Code, s.Path, s.Message)
+			line("  ", s.Suggestion)
 		}
 	}
 	if r.Incomplete {
