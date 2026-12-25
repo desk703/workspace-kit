@@ -8,6 +8,11 @@ Run `wk`. Discovery stops at the nearest workspace-kit.json or Git boundary, inc
 
 Use `wk --help` or `wk task update --help`. Put positional arguments before flags. `--lang en|zh|auto` overrides WK_LANG, LC_ALL, LC_MESSAGES, LANG and the system locale in that order. Generated guides and cards retain their creation language. `wk version` reports the CLI version. See [JSON v2](client.md) for `--json`.
 
+## Versions and upgrades
+
+- `wk update --check --json` only queries GitHub Latest for a stable release. It sends no workspace data and times out after five seconds. If networking is permitted, an agent may run this once after successful initialization or formal task creation. Mention the current and newer versions only when an update is available. Ignore lookup failures. Add this guidance to existing AGENTS.md files as needed. Ordinary commands never trigger checks.
+- Run `wk update` only on explicit user request. It verifies the signature, checksum and executable version and replaces only this executable. For a major upgrade, review the release notes and obtain explicit approval before using `wk update --major`. No downgrades. Install manually for first use or a read-only installation.
+
 ## Workspace
 
 Run `wk workspace init --name studio` in an existing folder. It creates README.md, AGENTS.md, workspace-kit.json and context/. Existing regular guides are preserved. Check that they direct agents to run wk. Existing configurations cannot be overwritten. Git does not track empty folders. Include a useful context document when sharing or recreate the empty directory on checkout.
@@ -102,7 +107,7 @@ Hints skip lines with backticks, indented examples, fences, quotes and comments.
 
 ## Migration and rollback
 
-1. Keep the old program, workspace, untracked files and ignored material. Run `wk workspace init` in a separate directory. Register repositories, links and local paths again. Version 2 does not convert old workspaces automatically.
+1. Keep the old program, workspace, untracked files and ignored material. Run `wk workspace init` in a separate directory. Register repositories, links and local paths again. wk does not convert old workspaces automatically.
 2. Place templates under `templates/task/<kind>/`. Use flat task IDs unique within each workspace and record Parent on the child. Verify status, permissions, references, evidence and actual checkouts against each original card. Relocate worktrees through Git.
 3. For local-only tasks ignore `/task/` and `/archive/`. For shared tasks include both AGENTS.md and TASK.md plus required parent cards. Exclude private material and checkouts. Verify with `git check-ignore -v` and `git ls-files`. Ignore rules do not untrack existing files.
 4. Update scripts for [JSON v2](client.md), run `wk check` in a fresh checkout and try a handoff. To roll back, pause writes, account for new work and switch both the executable and the directory.

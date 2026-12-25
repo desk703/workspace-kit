@@ -24,7 +24,6 @@ type Check struct {
 	Command     []string `json:"command"`
 }
 
-const Version = "2.0.0"
 const localFile = "workspace-kit.local.json"
 
 var ErrOutside = i18n.Errorf("outside a workspace. Use wk workspace init to start one", "当前目录不属于工作区。可用 wk workspace init 初始化")

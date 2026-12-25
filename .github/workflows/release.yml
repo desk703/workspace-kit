@@ -1,0 +1,56 @@
+name: Release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a stable tag on main
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Export the public verification key
+        env:
+          KEY: ${{ secrets.WK_RELEASE_KEY }}
+        run: |
+          set -o pipefail
+          test -n "$KEY"
+          pub=$(openssl pkey -in <(printf '%s\n' "$KEY") -pubout -outform DER | openssl base64 -A)
+          echo "WK_RELEASE_PUBLIC_KEY=$pub" >> "$GITHUB_ENV"
+      - name: Test and package
+        run: sh scripts/build.sh "$TAG"
+      - name: Sign and verify checksums
+        env:
+          KEY: ${{ secrets.WK_RELEASE_KEY }}
+        run: |
+          cd "dist/$TAG"
+          openssl pkeyutl -sign -rawin -inkey <(printf '%s\n' "$KEY") -in SHA256SUMS -out SHA256SUMS.sig
+          test "$(wc -c < SHA256SUMS.sig)" -eq 64
+          openssl pkeyutl -verify -rawin -pubin -keyform DER \
+            -inkey <(printf '%s' "$WK_RELEASE_PUBLIC_KEY" | openssl base64 -d -A) \
+            -in SHA256SUMS -sigfile SHA256SUMS.sig
+      - name: Publish only after all assets are uploaded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "dist/$TAG"
+          set -- *.tar.gz *.zip SHA256SUMS SHA256SUMS.sig
+          test "$#" -eq 8
+          gh release create "$TAG" --verify-tag --draft --title "$TAG" --generate-notes "$@"
+          gh release edit "$TAG" --draft=false

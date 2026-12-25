@@ -15,14 +15,18 @@ import (
 	"strings"
 
 	"github.com/desk703/workspace-kit/internal/i18n"
+	"github.com/desk703/workspace-kit/internal/update"
 	"github.com/desk703/workspace-kit/internal/workspace"
 )
 
-const version = workspace.Version
+// Set by the release build. Source builds never upgrade themselves.
+var version = "dev"
+var updatePublicKey string
 
 type options struct {
 	lang                               i18n.Language
 	command, id, arg, root, name, task string
+	checkOnly, major                   bool
 	json, handoff, git                 bool
 	filter                             workspace.Filter
 	change                             workspace.Change
@@ -101,7 +105,7 @@ func run(args []string, out, errOut io.Writer) int {
 		n = 1
 	case "task templates", "task show", "task update", "repo status":
 		n = -1
-	case "", "help", "workspace init", "workspace list", "task list", "repo list", "check list", "check", "version":
+	case "", "help", "workspace init", "workspace list", "task list", "repo list", "check list", "check", "version", "update":
 	case "workspace", "repo", "task":
 		help = true
 	default:
@@ -121,6 +125,9 @@ func run(args []string, out, errOut io.Writer) int {
 		f.Func(name, desc, func(v string) error { *to = &v; return nil })
 	}
 	switch o.command {
+	case "update":
+		f.BoolVar(&o.checkOnly, "check", false, "check GitHub for a stable release without installing it")
+		f.BoolVar(&o.major, "major", false, "allow a major version upgrade")
 	case "workspace init":
 		f.StringVar(&o.id, "id", "", "stable workspace ID")
 		f.StringVar(&o.name, "name", "", "workspace name")
@@ -165,7 +172,11 @@ func run(args []string, out, errOut io.Writer) int {
 		return 0
 	}
 	var empty string
+	var checkSet bool
 	f.Visit(func(x *flag.Flag) {
+		if x.Name == "check" {
+			checkSet = true
+		}
 		if x.Value.String() == "" && (x.Name == "id" || x.Name == "root" || x.Name == "if-match" || x.Name == "task" || x.Name == "kind" || o.command == "task list") {
 			empty = x.Name
 		}
@@ -179,6 +190,9 @@ func run(args []string, out, errOut io.Writer) int {
 		return 2
 	case f.NArg() != 0:
 		fmt.Fprintln(errOut, "unexpected argument", f.Arg(0))
+		return 2
+	case o.command == "update" && (o.root != "" || (o.checkOnly && o.major) || (!o.checkOnly && (o.json || checkSet))):
+		fmt.Fprintln(errOut, "wk update [--check [--json] | --major]")
 		return 2
 	case o.command == "check run" && o.json:
 		fmt.Fprintln(errOut, o.lang.Text("check run does not support --json", "check run 不支持 --json"))
@@ -224,6 +238,13 @@ func (o options) execute(out, errOut io.Writer) error {
 	}
 	if o.command == "version" {
 		return send(version)
+	}
+	if o.command == "update" {
+		result, err := update.Run(version, updatePublicKey, o.checkOnly, o.major)
+		if err != nil {
+			return err
+		}
+		return send(result)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -433,6 +454,21 @@ func (o options) render(out io.Writer, r response) error {
 	case []workspace.LinkedWorkspace:
 		for _, x := range v {
 			line(x.Name, x.ID, x.Path, o.label(x.State))
+		}
+	case update.Result:
+		switch {
+		case v.Current == "dev":
+			line(l("Development build. Install an official release first.", "开发构建，请先安装正式发行版。"))
+		case v.Latest == "":
+			line(l("No stable release found.", "暂无稳定版本。"))
+		case v.Updated:
+			line(l("Updated wk to", "wk 已升级至"), v.Latest)
+		case !v.Available:
+			line(l("No newer release.", "没有更新版本。"), v.Current)
+		case v.Major:
+			line(v.Current, "→", v.Latest, l("Review changes before using wk update --major.", "跨主版本，请先查看变更再决定是否运行 wk update --major。"))
+		default:
+			line(v.Current, "→", v.Latest, l("To install, run wk update.", "如需升级，运行 wk update。"))
 		}
 	case string:
 		line(v)

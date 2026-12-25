@@ -2,12 +2,12 @@
 
 [简体中文](client.zh-CN.md) · [Commands](usage.md)
 
-Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Both are omitted by version. This is the shape of an initial view.
+Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Both are omitted by version and update checks. This is the shape of an initial view.
 
 ```json
 {
   "schemaVersion": 2,
-  "version": "2.0.0",
+  "version": "1.0.0",
   "root": "/example",
   "workspace": "Studio",
   "workspaceId": "studio",
@@ -31,6 +31,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | task show/update | task and revision. Full reads and previews include body. Handoff summaries can include header, goal, authorization, current, sections, related, handoff and warnings |
 | repo add/remove | Name → owner/repo map |
 | repo path, version | String |
+| update --check | current, optional latest (without v), available, major, updated (always false for checks). No latest on dev builds or when no release exists. Notify only if available is true |
 | repo list/status | Repository array with name, id, declared and path. Optional mapped and taskCopy. Status adds state and available Git facts |
 | check list | Name → description map without command arguments |
 | check | ok and findings. Each finding has level, path and message |

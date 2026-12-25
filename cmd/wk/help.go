@@ -24,6 +24,7 @@ func usage(lang i18n.Language) string {
   repo list | path NAME | status [NAME]  [--task ID]
   check [--git] | check list | check run NAME
   version
+  update [--check [--json] | --major]
 `
 }
 
@@ -32,6 +33,7 @@ func printHelp(out io.Writer, flags *flag.FlagSet, lang i18n.Language) {
 	fmt.Fprintln(out, lang.Text("\nOptions", "\n可用选项"))
 	descriptions := map[string]string{
 		"task-copies": "必须使用独立副本的仓库名称，逗号分隔", "id": "稳定的工作区 ID",
+		"check": "仅查询 GitHub 稳定版，不安装", "major": "允许跨主版本升级",
 		"git":      "使用本机 Git 核对工作副本",
 		"help":     "显示帮助",
 		"root":     "指定工作区目录",
