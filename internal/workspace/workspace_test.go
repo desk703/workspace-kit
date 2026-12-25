@@ -66,7 +66,7 @@ func TestInit(t *testing.T) {
 		t.Fatal("unconfigured directory")
 	}
 	must(t, Init(dir, "team", i18n.Chinese))
-	if !slices.Equal(names(t, dir), []string{"AGENTS.md", "README.md", "context", configFile}) {
+	if !slices.Equal(names(t, dir), []string{".gitignore", "AGENTS.md", "context", configFile}) {
 		t.Fatal(names(t, dir))
 	}
 	if Init(dir, "team", i18n.English) == nil {
