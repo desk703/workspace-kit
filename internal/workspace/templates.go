@@ -64,8 +64,8 @@ func (w *Workspace) Template(kind string) (Template, error) {
 	}
 	l := w.Language
 	t := Template{Kind: kind, Source: "builtin", Instructions: l.Text(
-		"# Task\n\nRun wk from this task. Read TASK.md for goal, authorization, current work and next step. Follow workspace guidance and open only relevant sources. Ask before expanding scope or creating another task, including a child. Keep questions, discussions and reviews read-only. When authorized to proceed, record decisions, evidence and next step on this card.\n\ndocs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.\n",
-		"# 任务入口\n\n先在这里运行 wk，读取 TASK.md 中的目标、授权、本轮工作与下一步。遵循工作区约定，按需读取相关资料。新增任务（含子任务）或超出范围前须有人的明确授权。仅查询、讨论或审阅时不要修改任务卡。获准推进工作时再把决定、证据和下一步写回原卡。\n\ndocs/ 审阅文档，repos/ 独立工作副本，test/ 专项验证，output/ 交付成果，local/ 本机输入与证据。按需创建。\n")}
+		"# Task\n\nRun wk from this task. Read TASK.md for goal, authorization, current work and next step. Follow workspace guidance. Use wk find for skills and tools and read only relevant sources. Ask before expanding scope or creating another task, including a child. Keep questions, discussions and reviews read-only. When authorized to proceed, record decisions, evidence and next step on this card.\n\ndocs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.\n",
+		"# 任务入口\n\n先在这里运行 wk，读取 TASK.md 中的目标、授权、本轮工作与下一步。遵循工作区约定，用 wk find 查找技能和工具，按需读取相关资料。新增任务（含子任务）或超出范围前须有人的明确授权。仅查询、讨论或审阅时不要修改任务卡。获准推进工作时再把决定、证据和下一步写回原卡。\n\ndocs/ 审阅文档，repos/ 独立工作副本，test/ 专项验证，output/ 交付成果，local/ 本机输入与证据。按需创建。\n")}
 	src := "templates/task/" + kind
 	if err := w.directory(src, false); err == nil {
 		t.Source = src

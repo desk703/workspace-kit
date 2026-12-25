@@ -102,7 +102,7 @@ func run(args []string, out, errOut io.Writer) int {
 		n = 2
 	case "task new", "repo remove", "workspace unlink", "task archive", "task restore", "repo path", "check run":
 		n = 1
-	case "task templates", "task show", "task update", "repo status":
+	case "find", "task templates", "task show", "task update", "repo status":
 		n = -1
 	case "", "help", "workspace init", "workspace list", "task list", "repo list", "check list", "check", "version", "update":
 	case "workspace", "repo", "task":
@@ -124,6 +124,8 @@ func run(args []string, out, errOut io.Writer) int {
 		f.Func(name, desc, func(v string) error { *to = &v; return nil })
 	}
 	switch o.command {
+	case "find":
+		f.StringVar(&o.filter.Kind, "kind", "", "capability type (skill or tool)")
 	case "update":
 		f.BoolVar(&o.checkOnly, "check", false, "check GitHub for a stable release without installing it")
 		f.BoolVar(&o.major, "major", false, "allow a major version upgrade")
@@ -167,7 +169,7 @@ func run(args []string, out, errOut io.Writer) int {
 		return 2
 	}
 	if help || o.command == "help" {
-		printHelp(out, f, o.lang)
+		printHelp(out, f, o.lang, o.command)
 		return 0
 	}
 	var empty string
@@ -189,6 +191,9 @@ func run(args []string, out, errOut io.Writer) int {
 		return 2
 	case f.NArg() != 0:
 		fmt.Fprintln(errOut, "unexpected argument", f.Arg(0))
+		return 2
+	case o.command == "find" && o.filter.Kind != "" && o.filter.Kind != "skill" && o.filter.Kind != "tool":
+		fmt.Fprintln(errOut, o.lang.Text("--kind must be skill or tool", "--kind 只接受 skill 或 tool"))
 		return 2
 	case o.command == "update" && (o.root != "" || (o.checkOnly && o.major) || (!o.checkOnly && (o.json || checkSet))):
 		fmt.Fprintln(errOut, "wk update [--check [--json] | --major]")
@@ -294,6 +299,15 @@ func (o options) execute(out, errOut io.Writer) error {
 			return err
 		}
 		return send(v)
+	case "find":
+		items, issues := w.Find(o.filter.Kind, o.id)
+		if len(issues) > 0 {
+			r.Incomplete = true
+			for _, issue := range issues {
+				r.Warnings = append(r.Warnings, issue.Path+" "+issue.Message)
+			}
+		}
+		return send(items)
 	case "workspace list", "workspace link", "workspace unlink":
 		if o.command != "workspace list" {
 			if err := w.Link(o.id, o.arg, o.command == "workspace unlink"); err != nil {
@@ -417,6 +431,15 @@ func (o options) render(out io.Writer, r response) error {
 	var b strings.Builder
 	l := o.lang.Text
 	line := func(a ...any) { fmt.Fprintln(&b, a...) }
+	capabilities := func(items []workspace.Capability) {
+		for _, c := range items {
+			domain := c.Domain
+			if domain == "" {
+				domain = l("shared", "公共")
+			}
+			line(c.Kind, c.ID, "["+domain+"]", c.Description, c.Path)
+		}
+	}
 	task := func(t workspace.Task) {
 		fmt.Fprintf(&b, "[%s] %s · %s (%s)  %s\n", o.label(t.Status), t.ID, t.Title, t.Kind, t.Path)
 		if t.ParentID != "" {
@@ -471,6 +494,8 @@ func (o options) render(out io.Writer, r response) error {
 		}
 	case string:
 		line(v)
+	case []workspace.Capability:
+		capabilities(v)
 	case workspace.View:
 		line("wk", r.Version, "·", r.Workspace, r.WorkspaceID, "·", r.Root)
 		line(l("Scope", "范围"), v.Scope, v.Location)
@@ -490,6 +515,10 @@ func (o options) render(out io.Writer, r response) error {
 		}
 		for _, p := range v.Entries {
 			line("  ", p)
+		}
+		capabilities(v.Capabilities)
+		if v.MoreCapabilities {
+			line(l("More capabilities available via wk find", "使用 wk find 查看更多能力"))
 		}
 		for _, w := range v.Warnings {
 			line("!", w)
@@ -544,7 +573,11 @@ func (o options) render(out io.Writer, r response) error {
 		}
 	}
 	if r.Incomplete {
-		line(l("Incomplete list", "清单不完整"), *r.ValidCount, l("valid", "有效"), *r.InvalidCount, l("invalid", "异常"))
+		if r.ValidCount != nil {
+			line(l("Incomplete list", "清单不完整"), *r.ValidCount, l("valid", "有效"), *r.InvalidCount, l("invalid", "异常"))
+		} else {
+			line(l("Incomplete list", "清单不完整"))
+		}
 		for _, warning := range r.Warnings {
 			line("!", warning)
 		}

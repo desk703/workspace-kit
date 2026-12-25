@@ -34,14 +34,23 @@ Windows 使用 `go build -o bin/wk.exe ./cmd/wk`，把 `bin` 的完整路径加�
 
 | 命令 | 行为 |
 | --- | --- |
-| `wk workspace init --name studio` | 在已有目录建立 README.md、AGENTS.md、workspace-kit.json、context/。已有普通说明文件保留，已有配置拒绝覆盖 |
+| `wk workspace init --name studio` | 建立 AGENTS.md、workspace-kit.json、context/ 和 .gitignore。保留已有指引和 Git 规则，拒绝覆盖已有工作区配置 |
 | `wk workspace link notes ../notes` | 登记另一个已经初始化的工作区。相对路径从本工作区根计算 |
 | `wk workspace list` | 查看直接关联。不会展开对方的任务或能力 |
 | `wk workspace unlink notes` | 仅删除本地关联记录 |
 
-保留已有 AGENTS 时，检查其中是否已有「启动时执行 wk」的引导。Git 不保存空目录。共享检出应提交一份真正有用的 context 文档或重新建立这个空目录。共享配置中的路径会随文件提交，跨机器优先使用相对位置。根据项目策略排除 `/workspace-kit.local.json`、`/repos/`、`/task/*/repos/`、`/task/*/local/`、`/archive/*/repos/` 和 `/archive/*/local/`。不要把私有材料写进任务摘要。
+根目录的 `AGENTS.md` 是工作入口。已有指引可补充「先运行 wk，按需用 wk find 找方法和工具」。README.md 可选。初始化为空的 context/ 写入 .gitkeep，随仓库提交即可保留目录。
 
-领域可在 `domains/<id>/AGENTS.md` 介绍资料、方法与工具。其他目录可以保持空缺。工作区根只提示入口，任务优先显示本卡关联的领域。导航可用不代表内容已读或已获授权。
+把团队知识、能力和选定的任务交付物提交到 Git。根目录 `local/` 放本副本的工具数据，内部结构自定，按需创建。任务私有材料放在 `task/<id>/local/`。不同克隆各自独立，共用同一份检出的人也共用其本机目录。已有 `.gitignore` 请核对[示例规则](../examples/minimal/.gitignore)，排除本机映射、运行数据和工作副本。忽略规则不保护已跟踪的文件，也不控制他人的读取权限。
+
+## 发现技能与工具
+
+`wk` 在工作区根目录最多展示六项能力。任务目录优先显示主领域、关联领域，再列公共能力。领域目录只提示该领域和公共能力。运行 `wk find` 查看本工作区全部入口，`wk find research` 按目录名或简介搜索，`wk find --kind tool` 仅列工具。可组合使用，如 `wk find 问卷 --kind skill --json`。
+
+- 技能使用 [skills/&lt;id&gt;/SKILL.md](../examples/team/skills/research-verify/SKILL.md)，工具使用 [tools/&lt;id&gt;/AGENTS.md](../examples/team/tools/common-ratio/AGENTS.md)。领域指引可放在 [domains/&lt;id&gt;/AGENTS.md](../examples/team/domains/research/AGENTS.md)。技能私有脚本留在技能目录，公共工具由多个技能按路径引用。
+- ID 沿用任务命名规则。`research-verify` 对应已有的 `domains/research/`。多个前缀匹配时取最长领域 ID。`common-` 是公共前缀，无连字符的 ID 也算公共能力。旧目录如 `code-review` 若无对应领域，可改为 `common-code-review` 并同步引用。只有 README.md 的工具需补充 AGENTS.md。
+- 只看一级子目录，跳过隐藏和排除项，拒绝链接。摘要读取入口前 4 KiB，优先取技能头部的单行 description，否则尝试标题后的首行正文，最多 120 个字符。简介可省略。`wk check` 检查命名、领域和入口文件。个别条目损坏时，`wk find` 仍列出有效项。
+- 发现只提供线索。Agent 可以使用宿主已有的技能加载机制，或按返回的工作区相对路径读取所需原文。Kit 不注册技能、不运行工具、不展开其他工作区。执行前核对任务授权和实际指令。
 
 ## 任务
 

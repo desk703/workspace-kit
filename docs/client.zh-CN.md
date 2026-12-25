@@ -16,7 +16,7 @@
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list"]
+    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find"]
   }
 }
 ```
@@ -24,6 +24,7 @@
 | 命令 | result |
 | --- | --- |
 | wk、workspace init | scope、location、rules、entries、commands。按需提供 task、goal、authorization、current、revision、repositories 和 warnings |
+| find | 能力数组。每项包含 kind（skill 或 tool）、id、path，可选 domain 和 description。公共能力省略 domain |
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
 | task templates | 类型与来源摘要数组。指定 KIND 时返回单个模板，含 card、instructions 和可选的 directories、files |
 | task new/archive/restore | 任务对象 |
@@ -44,6 +45,7 @@
 
 ## 判断结果能否使用
 
+- 启动视图的可选 `capabilities` 与 `find` 元素结构一致。当前范围超过六项时提供 `moreCapabilities: true`。完整查询用 `wk find --json`。无匹配项返回空数组。存在无效入口时，find 的响应信封带 `incomplete: true` 和 `warnings`。
 - `workspaceId` 是稳定身份。关联数组的每项均已登记，`located` 表示读到了有效目标配置。`state` 取 verified、mismatch 或 unavailable。
 - 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。

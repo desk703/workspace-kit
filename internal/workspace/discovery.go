@@ -21,10 +21,12 @@ type View struct {
 	Task     *Task    `json:"task,omitempty"`
 	Revision string   `json:"revision,omitempty"`
 
-	Entries  []string     `json:"entries"`
-	Repos    []Repository `json:"repositories,omitempty"`
-	Commands []string     `json:"commands"`
-	Warnings []string     `json:"warnings,omitempty"`
+	Capabilities     []Capability `json:"capabilities,omitempty"`
+	MoreCapabilities bool         `json:"moreCapabilities,omitempty"`
+	Entries          []string     `json:"entries"`
+	Repos            []Repository `json:"repositories,omitempty"`
+	Commands         []string     `json:"commands"`
+	Warnings         []string     `json:"warnings,omitempty"`
 }
 
 func (w *Workspace) Location(dir string) (string, error) {
@@ -92,6 +94,7 @@ func (w *Workspace) View(loc string) (View, error) {
 	for _, p := range []string{"context", "skills", "tools", "templates/task"} {
 		entry(p, p == "context")
 	}
+	var domainID string
 	switch parts[0] {
 	case "archive":
 		v.Scope = "archive"
@@ -131,6 +134,7 @@ func (w *Workspace) View(loc string) (View, error) {
 		v.Scope = "domains"
 		if len(parts) > 1 {
 			v.Scope = "domain"
+			domainID = parts[1]
 			entry("domains/"+parts[1], true)
 			v.Commands[0] = "wk task list --domain " + parts[1]
 		}
@@ -149,6 +153,9 @@ func (w *Workspace) View(loc string) (View, error) {
 			}
 			entry("domains/"+name, true)
 		}
+	}
+	if v.Scope == "workspace" || v.Scope == "domain" || v.Scope == "task" {
+		w.preview(&v, domainID)
 	}
 	return v, nil
 }
@@ -172,11 +179,14 @@ func (w *Workspace) Validate(git bool) Validation {
 			v.Findings = append(v.Findings, Finding{"error", file, w.Language.Error(err)})
 		}
 	}
-	for _, file := range []string{"AGENTS.md", "README.md"} {
-		report(file, w.checkFile(file))
+	report("AGENTS.md", w.checkFile("AGENTS.md"))
+	_, issues := w.catalog("", nil)
+	if len(issues) > 0 {
+		v.OK = false
+		v.Findings = append(v.Findings, issues...)
 	}
 	report("context", w.directory("context", false))
-	for _, dir := range []string{"skills", "tools", "templates", "repos"} {
+	for _, dir := range []string{"templates", "repos"} {
 		if w.excluded(dir) {
 			continue
 		}
@@ -184,8 +194,6 @@ func (w *Workspace) Validate(git bool) Validation {
 			report(dir, err)
 		}
 	}
-	_, err := w.dirs("domains")
-	report("domains", err)
 	list, err := w.Templates()
 	report("templates/task", err)
 	for _, t := range list {

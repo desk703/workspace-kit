@@ -6,6 +6,7 @@
 .DS_Store
 /archive/
 /repos/
+/local/
 /workspace-kit.local.json
 /.wk-write.lock
 

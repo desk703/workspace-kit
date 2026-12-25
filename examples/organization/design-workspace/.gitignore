@@ -1,0 +1,7 @@
+/workspace-kit.local.json
+/local/
+/repos/
+/task/*/local/
+/task/*/repos/
+/archive/*/local/
+/archive/*/repos/

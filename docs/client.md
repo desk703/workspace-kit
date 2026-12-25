@@ -16,7 +16,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list"]
+    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find"]
   }
 }
 ```
@@ -24,6 +24,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | Command | result |
 | --- | --- |
 | wk, workspace init | scope, location, rules, entries, commands. Optional task, goal, authorization, current, revision, repositories and warnings |
+| find | Array of capabilities with kind (skill or tool), id, path and optional domain and description. Shared entries omit domain |
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
 | task templates | Array of kind and source summaries. With KIND, one object with card, instructions and optional directories and files |
 | task new/archive/restore | Task object |
@@ -44,6 +45,7 @@ Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally
 
 ## Reading results safely
 
+- The optional startup `capabilities` preview contains the same items as `find`. More than six in scope sets `moreCapabilities: true`. Use `wk find --json` for the full catalog. No matches returns an empty array. Invalid entries add `incomplete: true` and `warnings` to the find envelope.
 - `workspaceId` identifies the workspace. Each link is registered. `located` means a valid target marker was read. `state` is verified, mismatch or unavailable.
 - Empty `authorization` in startup or handoff means unconfirmed. Duplicate, fenced or overlong sections (over 1600 characters) are withheld with a warning. Indented examples, mixed or multiline comments and blockquotes can also make authorization unreliable. Read `task.path`. Treat `related` links as hints. Use `task.parentId` for the parent relationship.
 - A partial `task list` adds `incomplete: true`, `warnings`, `validCount` and `invalidCount` to the envelope. Counts cover visible entries before filtering. Excluded items count toward neither total. Missing entry files, bad states, duplicate active/archive IDs and invalid parent chains can make the result partial.
