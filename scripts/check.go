@@ -4,6 +4,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,7 +19,7 @@ func run(name string, args ...string) error {
 	}
 	return nil
 }
-func verify() error {
+func verify(regression bool) error {
 	for _, args := range [][]string{{"vet", "./..."}, {"test", "-count=1", "./..."}} {
 		if err := run("go", args...); err != nil {
 			return err
@@ -42,10 +43,19 @@ func verify() error {
 			return err
 		}
 	}
+	if regression {
+		return run("python3", "-B", "tests/regression/run.py", exe, "--report", "tests/regression/.runs/latest.json")
+	}
 	return nil
 }
 func main() {
-	if err := verify(); err != nil {
+	regression := flag.Bool("regression", false, "also test the freshly built CLI against the regression workspaces")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
+	if err := verify(*regression); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

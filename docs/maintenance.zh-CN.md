@@ -15,6 +15,7 @@ Desk 703 负责 Workspace Kit 的通用规范、命令行、兼容性测试、�
 | `cmd/wk` | CLI、工具版本、输出与退出码 |
 | `examples/team`、`examples/team-en` | 无需业务仓即可运行的中英文平铺任务和自定义模板样例 |
 | `docs` | [工作流约定](usage.zh-CN.md)、[JSON v2 客户端接口](client.zh-CN.md)和维护入口 |
+| [开发回归](../tests/regression/README.md) | 固定样例和面向已构建 CLI 的独立测试，可跨版本复用 |
 | `scripts/check.go` | 在当前操作系统运行静态检查、单元测试和团队示例 |
 | `scripts/build.sh` | 在 macOS 或 Linux 上执行检查、跨平台构建并校验压缩包 |
 
@@ -29,9 +30,12 @@ Go 核心保持标准库依赖，便于构建独立文件。外部检查通过 J
 | 用途 | 已安装 wk | 仅有源码 |
 | --- | --- | --- |
 | 日常验证，含 Windows PowerShell | `wk check run verify` | `go run ./scripts/check.go` |
-| 验证并打包，限 macOS 或 Linux | `wk check run package` | `sh scripts/build.sh` |
+| 交付前完整回归，限 macOS 或 Linux | `wk check run regression` | `go run ./scripts/check.go -regression` |
+| 完整回归并打包，限 macOS 或 Linux | `wk check run package` | `sh scripts/build.sh` |
 
-日常验证依次运行 `go vet`、禁用结果缓存的单元测试，以及七个示例工作区的 `wk` 和 `wk check`。任一步失败即停止。打包还需要 tar、zip、unzip、shasum，将六份压缩包和 `SHA256SUMS` 写到 `dist/` 并核对。交叉编译只验证能否构建，目标系统运行结果以该系统上的本地验证为准。
+日常验证依次运行 `go vet`、禁用结果缓存的单元测试，以及七个示例工作区的 `wk` 和 `wk check`。任一步失败即停止。完整回归复用刚编译的程序，另需 Python 3.10+（python3）、Git 2.30+ 和符号链接支持。先查看本次退出码和观察项，报告在 `tests/regression/.runs/latest.json`。启动失败时旧报告可能仍在。只在源码仓提供检查入口，构建单个 wk、安装和使用均无需运行回归。
+
+打包先通过完整回归，还需要 tar、zip、unzip、shasum，将六份压缩包和 `SHA256SUMS` 写到 `dist/` 并核对。交叉编译只验证能否构建，目标系统运行结果以该系统上的本地验证为准。
 
 ## 获取和核对工具
 

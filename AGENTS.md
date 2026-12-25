@@ -4,4 +4,5 @@
 
 - 目录与工作关系放在 `internal/workspace`，命令参数、展示与退出码在 `cmd/wk`。保持查询只读、离线。只有明确选择才运行本机 Git 或受信任的外部检查。
 - 同步中英文说明、示例和 JSON 契约。只使用虚构样例和临时目录验证写操作。不要提交真实业务资料、本机配置、凭据或用户任务。
-- 在本地运行 `wk check run verify` 或 `go run ./scripts/check.go`。打包使用 `sh scripts/build.sh`。提交标题和正文使用中文，发布另行授权。
+- 日常运行 `wk check run verify` 或 `go run ./scripts/check.go`。版本交付前按[开发回归方案](tests/regression/README.md)运行 `wk check run regression` 或 `go run ./scripts/check.go -regression`，说明失败和观察项。改动用例要单独说明行为依据与前后结果，禁止为消除失败直接重写预期。
+- 打包使用 `sh scripts/build.sh`，包含完整回归。提交标题和正文使用中文，发布另行授权。

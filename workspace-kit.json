@@ -6,8 +6,12 @@
       "description": "在本机运行 Go 静态检查、单元测试和团队示例",
       "command": ["go", "run", "./scripts/check.go"]
     },
+    "regression": {
+      "description": "完成日常验证，再用本次构建的 wk 运行开发回归",
+      "command": ["go", "run", "./scripts/check.go", "-regression"]
+    },
     "package": {
-      "description": "在 macOS 或 Linux 上先验证，再生成并校验六个平台包",
+      "description": "在 macOS 或 Linux 上通过完整回归后生成并校验六个平台包",
       "command": ["sh", "scripts/build.sh"]
     }
   }
