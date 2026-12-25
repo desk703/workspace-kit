@@ -43,11 +43,9 @@ Keep expectations stable for routine changes. For a new capability, approved bre
 
 ## Packaging and releases
 
-`sh scripts/build.sh` uses tar, zip, unzip and shasum to build in `dist/dev/`. It tests the candidate executable before checking that all six packages contain only wk or wk.exe. Cross-compilation cannot verify native execution. Upgrade tests use ephemeral keys and simulated responses without contacting GitHub.
+`sh scripts/build.sh` uses tar, zip, unzip and shasum to build in `dist/dev/`. It tests the candidate executable before checking that all six packages contain only wk or wk.exe. Cross-compilation cannot verify native execution. Upgrade tests use simulated responses without contacting GitHub.
 
-Before the first release, check [Actions secrets](https://github.com/desk703/workspace-kit/settings/secrets/actions) for `WK_RELEASE_KEY`. If missing, generate an Ed25519 key outside the checkout with `openssl genpkey -algorithm ED25519 -out wk-release.pem`. Back it up securely and save the full PEM as that repository secret. Restrict release tag creation and workflow edits. Never commit the private key. Keep using the same key or existing installations will need a manual reinstall.
-
-Only with release authorization, fetch main and verify the intended commit. For the first stable release, create a fresh tag and push that tag alone.
+GitHub Actions provides the release token automatically. No custom repository secret is required. Only with release authorization, fetch main and verify the intended commit. For the first stable release, create a fresh tag and push that tag alone.
 
 ```sh
 git fetch origin main --tags
@@ -56,4 +54,4 @@ git tag v1.0.0 origin/main
 git push origin refs/tags/v1.0.0
 ```
 
-Check [Release runs](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) and [published assets](https://github.com/desk703/workspace-kit/releases). The Release workflow extracts the public key and passes `WK_RELEASE_PUBLIC_KEY` to `sh scripts/build.sh "$TAG"` to embed the key and product version. It uploads six versioned archives, SHA256SUMS and its signature to a matching draft, then publishes. Inspect any draft after a failure. Never overwrite a published version.
+Check [Release runs](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) and [published assets](https://github.com/desk703/workspace-kit/releases). The workflow runs `sh scripts/build.sh "$TAG"` to embed the version and verify the packages. It publishes the matching draft only after uploading all six archives and `SHA256SUMS`. Inspect any draft after a failure. Never overwrite a published version.
