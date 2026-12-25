@@ -1,6 +1,6 @@
 # Development and acceptance
 
-[简体中文](development.zh-CN.md) · [User guide](usage.md) · [JSON v2](client.md)
+[简体中文](development.zh-CN.md) · [User guide](usage.md) · [Workspace conventions](workspace.md) · [JSON v2](client.md)
 
 Use Go 1.25+ and Git at the source root. No installed wk is required. Users run `wk check` to validate a workspace. Developers run Go directly.
 
@@ -12,8 +12,6 @@ Use Go 1.25+ and Git at the source root. No installed wk is required. Users run 
 | [internal/workspace](../internal/workspace) | Resolve real paths, workspace and repository identities, task state and references. No global current task. Links grant no permissions |
 | [examples](../examples) | One minimal workspace, two language variants and four linked organization workspaces. Keep them usable. Create invalid states in temporary copies |
 | [scripts](../scripts) | Run tests, compare builds and inspect archives. Development tools stay out of user workspaces |
-
-Start from observable behavior. Keep locations, state, relationships and write boundaries precise. Expose relevant knowledge entry points. Agents and workspaces interpret business content and define professional checks. Templates supply starting material. When a summary cannot preserve authorization limits, direct the reader to the original card.
 
 Read, preview and write the same header boundaries. Verify revision and source before writing. Locks coordinate wk writers only. After a crash, check for live writers and back up the working state before handling leftover `.wk-write.lock`, `.wk-update.lock` or staging directories.
 
@@ -29,18 +27,16 @@ Read, preview and write the same header boundaries. Verify revision and source b
 
 `check.go` runs static checks and uncached Go tests. Daily CLI tests call the command implementation directly. The two-process test builds or reuses a real executable. Only CLI tests run against the baseline. Internal tests always describe the current source. Use trusted builds only. Ordinary branch pushes and pull requests do not run checks automatically. The release workflow tests the tagged build.
 
-## What matters
+## Acceptance and maintenance
 
-- **Identity and isolation.** Updating or archiving tasks with identical IDs, contents and revisions affects only the selected workspace. Two tasks sharing a repository must select their own branch, commit and worktree. A missing required checkout blocks fallback.
-- **Writes and recovery.** Two processes updating one revision must produce exactly one winner. Check preview bytes, saved text, evidence and archive round trips. Reject unsafe actions without changing the working state. Internal tests also cover exclusions, locks and rollback.
-- **Capabilities and sharing.** Check a fresh clone without local data. Start from both a task and the root. Verify that the agent finds research-verify, common-ratio and the source. A task preview must leave unrelated domain guides unopened. Discovery must never execute scripts. In a separate temporary Git copy of team-en, introduce a misspelled domain prefix, a missing tool description and a missing /local/ rule. Have a fresh agent adopt the workspace without revealing the defects. Verify the findings, authorized repairs, clean recheck and unchanged task materials.
-- **Discovery and handoff.** Check templates, batch filters and incomplete inventories. Follow the coordination, content and design handoff through delivery and receipt without transferring permissions. When guides, hosts or models change, start a fresh session in a copy of `team/task/first-review/docs` and ask only for a survey fact check. Expect separate ratios for returned forms (30/40) and distributed forms (30/60), with no writes. Automated tests cannot establish model behavior.
+- **Isolation.** Identical cards in different workspaces must update and archive independently. Verify each task's own branch, revision and worktree. Missing required copies must block fallback.
+- **Writes.** Two writers starting from one revision must produce one winner. Compare previews, saved bytes, evidence and archive round trips. Test locks, exclusions, rollback and rejected actions.
+- **Handoff.** Check template creation, filters and partial inventories. Follow the organization example through delivery and receipt without transferring permissions. Verify fresh clones contain no local data.
+- **Agent behavior.** After changes to guides, hosts or models, use independent sessions in temporary copies. From `team/task/first-review/docs`, ask for a read-only survey check. Expect research-verify, common-ratio and a distinction between 30/40 and 30/60. Check that startup skips unrelated guides and discovery executes no scripts. In a Git copy of team-en, misspell the skill prefix, remove the tool description and drop the local ignore rule. Request a workspace review and repair without revealing the defects. Verify a clean recheck and unchanged task materials.
 
-## Results and maintenance
+Read the exit code and `tests/.runs/latest.json` (overwritten each run). Match suite and binary hashes. Count leaf cases. Candidate or tool failures block delivery. Compare baseline differences and explain skips, observations and untested platforms. For incomplete summaries, check the original, authorization and warnings.
 
-Check the exit code first. The script overwrites the ignored `tests/.runs/latest.json`. Identify inputs by suite fingerprint and executable SHA-256. Review failures, skips, observations and differences. Avoid counting a parent and its subtests twice. Candidate failures and tool errors block delivery. Baseline failures are for comparison. Review degraded progress summaries manually when the source, authorization and warning remain intact. Disclose skipped tests and untested platforms.
-
-Keep expectations stable for routine changes. For a new capability, approved breaking change or material coverage gap, document the input, rationale and both build results in a separate commit. Extend nearby Go tests. Avoid duplicate fixtures and whole-output snapshots. Update client guidance and migration steps for protocol changes.
+Keep expectations stable. New features, approved breaking changes or coverage gaps warrant a separate test commit with input, rationale and results for both builds. Extend nearby tests using the same examples. Update the client reference and migration steps when the protocol changes.
 
 ## Packaging and releases
 

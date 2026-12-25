@@ -1,6 +1,6 @@
 # JSON v2
 
-[简体中文](client.zh-CN.md) · [Commands](usage.md)
+[简体中文](client.zh-CN.md) · [User guide](usage.md) · [Conventions](workspace.md)
 
 Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Both are omitted by version and update checks. This is the shape of an initial view.
 
@@ -45,7 +45,7 @@ Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally
 
 ## Reading results safely
 
-- Branch on `code` and `level` for diagnostics. Only `error` makes a completed check fail. For example, `discovery.guide` and `capability.unknown-domain` are errors, while `discovery.description` is a warning. With `--git`, `local.tracked` is an error and `local.ignore` a warning. Treat `suggestion` as advice and tolerate new codes.
+- Use `code` and `level` for [check findings](workspace.md#checks-and-repairs). Allow new codes. Only `error` fails a completed check. Treat localized `suggestion` as advice.
 - The optional startup `capabilities` preview contains the same items as `find`. More than six in scope sets `moreCapabilities: true`. Use `wk find --json` for the full catalog. No matches returns an empty array. Invalid entries add `incomplete: true` and `warnings` to the find envelope.
 - `workspaceId` identifies the workspace. Each link is registered. `located` means a valid target marker was read. `state` is verified, mismatch or unavailable.
 - Empty `authorization` in startup or handoff means unconfirmed. Duplicate, fenced or overlong sections (over 1600 characters) are withheld with a warning. Indented examples, mixed or multiline comments and blockquotes can also make authorization unreliable. Read `task.path`. Treat `related` links as hints. Use `task.parentId` for the parent relationship.
