@@ -12,7 +12,7 @@ Use `wk --help` or `wk task update --help`. Put positional arguments before flag
 
 Run `wk workspace init --name studio` in an existing folder. It creates README.md, AGENTS.md, workspace-kit.json and context/. Existing regular guides are preserved. Check that they direct agents to run wk. Existing configurations cannot be overwritten. Git does not track empty folders. Include a useful context document when sharing or recreate the empty directory on checkout.
 
-`wk workspace link notes ../notes` registers an initialized workspace relative to this root. `wk workspace list` shows direct links. `wk workspace unlink notes` drops the reference only. Prefer relative paths for shared links. Keep private material out of headers and exclude machine paths and working copies from Git, e.g. `/workspace-kit.local.json`, `/repos/`, `/task/*/repos/`, `/task/*/local/` and `/archive/*/local/`.
+`wk workspace link notes ../notes` registers an initialized workspace relative to this root. `wk workspace list` shows direct links. `wk workspace unlink notes` drops the reference only. Prefer relative paths for shared links. Keep private material out of headers and exclude machine paths and working copies from Git, e.g. `/workspace-kit.local.json`, `/repos/`, `/task/*/repos/`, `/task/*/local/`, `/archive/*/repos/` and `/archive/*/local/`.
 
 A domain can provide navigation in `domains/<id>/AGENTS.md`. Only open relevant sources. Discovery grants no permission.
 
@@ -99,3 +99,10 @@ Hints skip lines with backticks, indented examples, fences, quotes and comments.
 
 - Archive and restore check combinations of Git administrative entries in the same directory. Bare repositories, separate Git directories and worktree registrations can block a move regardless of suffix. Identify dependent worktrees and relocate them through the owning project's workflow. Check `git worktree list` and each checkout's `git status` before retrying. Avoid moving administrative files manually. Kit does no cleanup or repair.
 - Only clear standalone HTML comment hints are ignored. Mixed or multiline comments, indented examples, fences, blockquotes, duplicate or overlong authorization sections can leave authorization unconfirmed. Read `wk task show`. Never infer permission from the next step. Keep questions, discussions and reviews read-only.
+
+## Migration and rollback
+
+1. Keep the old program, workspace, untracked files and ignored material. Run `wk workspace init` in a separate directory. Register repositories, links and local paths again. Version 2 does not convert old workspaces automatically.
+2. Place templates under `templates/task/<kind>/`. Use flat task IDs unique within each workspace and record Parent on the child. Verify status, permissions, references, evidence and actual checkouts against each original card. Relocate worktrees through Git.
+3. For local-only tasks ignore `/task/` and `/archive/`. For shared tasks include both AGENTS.md and TASK.md plus required parent cards. Exclude private material and checkouts. Verify with `git check-ignore -v` and `git ls-files`. Ignore rules do not untrack existing files.
+4. Update scripts for [JSON v2](client.md), run `wk check` in a fresh checkout and try a handoff. To roll back, pause writes, account for new work and switch both the executable and the directory.

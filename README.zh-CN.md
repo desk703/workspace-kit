@@ -4,7 +4,7 @@
 
 **从工作区进入，从一件事接着做。** 在根目录运行 `wk` 查看共享知识、领域和能力入口。在一项任务或其普通子目录中运行同一命令，定位原卡、当前版本和下一步。无需先选任务，也没有全局的「当前任务」。
 
-[使用指南](docs/usage.zh-CN.md) · [设计与验收](docs/design.md) · [JSON v2](docs/client.zh-CN.md) · [切换与回退](docs/changes.zh-CN.md) · [本地验证](docs/maintenance.zh-CN.md)
+[使用指南](docs/usage.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与验收](docs/development.zh-CN.md)
 
 从[最小工作区](examples/minimal)看默认入口，或用[多工作区交接练习](examples/organization)验证父子任务、独立副本和跨组授权。
 
@@ -39,4 +39,4 @@ wk check
 
 根入口是 AGENTS.md，任务入口是 AGENTS.md 和 TASK.md。人明确要求或授权后才建卡。已有业务约定和上下文由使用者维护。默认仅在本机处理文件，任务目录可包含私有材料。首次提交前检查忽略规则。
 
-这是一次破坏性升级。旧目录和旧命令不会自动转换。请先在独立目录验证 [v2 工作区](docs/changes.zh-CN.md)。
+v2 更改了命令和文件格式。旧工作区请先在独立目录验证[迁移与回退](docs/usage.zh-CN.md#迁移与回退)。

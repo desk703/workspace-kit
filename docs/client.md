@@ -48,4 +48,4 @@ Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally
 - A partial `task list` adds `incomplete: true`, `warnings`, `validCount` and `invalidCount` to the envelope. Counts cover visible entries before filtering. Excluded items count toward neither total. Missing entry files, bad states, duplicate active/archive IDs and invalid parent chains can make the result partial.
 - Startup and `repo list` return unverified or unavailable. Unsafe selection leaves path empty and fails `repo path`. Status can return clean, modified or unavailable. Check state even when a path is present.
 
-[Script migration and rollback](changes.md) · [Regression scenarios](acceptance.md)
+[Migration and rollback](usage.md#migration-and-rollback) · [Legacy command reference](https://github.com/desk703/workspace-kit/blob/483ee40eb08aea0c09d737244cabee4c174ae6ab/docs/changes.md)

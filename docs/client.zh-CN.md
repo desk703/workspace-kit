@@ -48,4 +48,4 @@
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。
 - `repo list` 和启动视图中的 `state` 为 unverified 或 unavailable。不可安全定位时 path 为空，`repo path` 失败。status 可返回 clean、modified 或 unavailable。即使有路径也要先读状态。
 
-[旧脚本切换与回退](changes.zh-CN.md) · [回归场景](acceptance.md)
+[迁移与回退](usage.zh-CN.md#迁移与回退) · [历史命令对照](https://github.com/desk703/workspace-kit/blob/483ee40eb08aea0c09d737244cabee4c174ae6ab/docs/changes.zh-CN.md#脚本切换对照)
