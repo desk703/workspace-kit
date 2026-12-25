@@ -66,7 +66,7 @@ A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.js
 
 - **Loading.** A minimal marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Shared configuration and optional `workspace-kit.local.json` must be regular JSON files of at most 64 KiB each. Unknown fields and trailing data are rejected. Shared configuration may declare `repositories`, `links`, `checks` and `exclude`. Local configuration allows only `repositories`, `links` and `exclude`.
 - **IDs.** Workspace and object IDs, template kinds and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be valid local filenames. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
-- **Scope.** Combine shared and local `exclude` patterns. Use case-sensitive Go `path.Match` on individual names at every depth, with no path separators in patterns. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated.
+- **Scope.** Combine shared and local `exclude` patterns. Use case-sensitive Go `path.Match` on individual names at every depth, with no path separators in patterns. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated. Stop checkout resolution if exclusions prevent an unambiguous selection.
 
 ## Domains and capabilities
 

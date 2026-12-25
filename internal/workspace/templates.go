@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/desk703/workspace-kit/internal/i18n"
 )
 
 type Template struct {
@@ -90,18 +92,6 @@ func (w *Workspace) Template(kind string) (Template, error) {
 	} else {
 		return t, err
 	}
-	// Validate the complete layout during preview and check, before staging.
-	files := map[string]bool{"AGENTS.md": true, "TASK.md": true}
-	for _, f := range t.Files {
-		files[f] = true
-	}
-	for _, dir := range t.Dirs {
-		for p := dir; p != "."; p = path.Dir(p) {
-			if files[p] {
-				return t, fmt.Errorf("file and directory collide at %s", p)
-			}
-		}
-	}
 	if strings.TrimSpace(t.Instructions) == "" {
 		return t, fmt.Errorf("empty task instructions")
 	}
@@ -120,8 +110,46 @@ func (w *Workspace) Template(kind string) (Template, error) {
 	if err := w.references(parsed); err != nil {
 		return t, err
 	}
+	if err := w.checkOutputs(t, parsed); err != nil {
+		return t, err
+	}
 	t.repositories = parsed.Repos
 	return t, nil
+}
+
+// Check the destination layout without creating it. directories.txt and
+// generated files have no corresponding source entry for read to validate.
+func (w *Workspace) checkOutputs(t Template, task Task) error {
+	files := make(map[string]bool, len(t.Files)+2)
+	for _, file := range append([]string{"AGENTS.md", "TASK.md"}, t.Files...) {
+		files[file] = true
+		if slices.Contains(taskDirs, file) {
+			return i18n.Errorf("expected a task directory at %s", "任务目录位置不能写入普通文件：%s", file)
+		}
+		if w.excluded(file) {
+			return i18n.Errorf("%s: %w", "%s：%w", file, errExcluded)
+		}
+		if file == "repo" || path.Dir(file) == "repos" {
+			return i18n.Errorf("unexpected checkout file at %s", "工作副本位置不能写入普通文件：%s", file)
+		}
+	}
+	for _, dir := range t.Dirs {
+		if w.excluded(dir) {
+			return i18n.Errorf("%s: %w", "%s：%w", dir, errExcluded)
+		}
+		for p := dir; p != "."; p = path.Dir(p) {
+			if files[p] {
+				return i18n.Errorf("file and directory collide at %s", "文件和目录同名：%s", p)
+			}
+			if p == "local" && w.excluded("local/.gitignore") {
+				return i18n.Errorf("local/.gitignore: %w", "local/.gitignore：%w", errExcluded)
+			}
+			if p == "repo" || (path.Dir(p) == "repos" && !slices.Contains(task.TaskCopies, path.Base(p))) {
+				return i18n.Errorf("unexpected checkout directory at %s. Check Task Copies", "工作副本目录未声明，请检查任务副本字段：%s", p)
+			}
+		}
+	}
+	return nil
 }
 
 // Only copy plain files. The template is passive data, never an initializer program.
@@ -218,9 +246,10 @@ func (w *Workspace) NewTask(id, kind string, c Change) (Task, error) {
 	if err = w.references(card); err != nil {
 		return Task{}, err
 	}
-	for _, p := range append(append([]string{"TASK.md", "AGENTS.md"}, t.Files...), t.Dirs...) {
-		if w.excluded(p) {
-			return Task{}, errExcluded
+	// An explicit override can remove a copy declared by the template.
+	if c.TaskCopies != nil {
+		if err = w.checkOutputs(t, card); err != nil {
+			return Task{}, err
 		}
 	}
 	if err = w.directory("task", true); err != nil {
