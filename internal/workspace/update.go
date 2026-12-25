@@ -63,7 +63,7 @@ func (w *Workspace) Update(id string, c Change) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	t, err := parse(strings.NewReader(result))
+	t, err := parse(result)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -130,43 +130,45 @@ func edit(body string, c Change, kind *string) (string, error) {
 	if !changed {
 		return "", fmt.Errorf("no changes supplied")
 	}
-	lines := strings.SplitAfter(body, "\n")
-	eol := "\n"
-	if strings.Contains(body, "\r\n") {
-		eol = "\r\n"
+	header, err := readHeader(body)
+	if err != nil {
+		return "", err
+	}
+	if kind != nil && header.values["kind"] != "" && header.values["kind"] != *kind {
+		return "", fmt.Errorf("template kind must match directory %q", *kind)
 	}
 	var out strings.Builder
-	for i, line := range lines {
-		if endOfHeader(strings.TrimSpace(line)) {
-			for _, key := range fields {
-				if v := update[key]; v != nil {
-					fmt.Fprintf(&out, "- %s: %s%s", key, strings.TrimSpace(*v), eol)
-				}
-			}
-			out.WriteString(strings.Join(lines[i:], ""))
-			return out.String(), nil
+	pos := 0
+	for _, span := range header.spans {
+		v := update[span.key]
+		if v == nil {
+			continue
 		}
-		key, old := field(line)
-		if v := update[key]; v != nil {
-			val := strings.TrimSpace(*v)
-			if key == "status" && strings.Contains(line, "当前状态") {
-				val = chineseStatus[val]
-			}
-			raw := strings.TrimRight(line, "\r\n")
-			prefix := strings.TrimSuffix(strings.TrimSpace(raw), old)
-			if strings.HasSuffix(prefix, ":") && val != "" {
-				prefix += " "
-			}
-			out.WriteString(raw[:len(raw)-len(strings.TrimLeft(raw, " \t"))] + prefix + val + line[len(raw):])
-			delete(update, key)
-		} else {
-			out.WriteString(line)
+		val := strings.TrimSpace(*v)
+		if span.chineseStatus {
+			val = chineseStatus[val]
 		}
+		out.WriteString(body[pos:span.start])
+		if val != "" && body[span.start-1] == ':' {
+			out.WriteByte(' ')
+		}
+		out.WriteString(val)
+		pos = span.end
+		delete(update, span.key)
+	}
+	out.WriteString(body[pos:header.end])
+	eol := "\n"
+	if strings.Contains(body[:header.end], "\r\n") {
+		eol = "\r\n"
 	}
 	for _, key := range fields {
 		if v := update[key]; v != nil {
-			fmt.Fprintf(&out, "%s- %s: %s", eol, key, strings.TrimSpace(*v))
+			if out.Len() > 0 && !strings.HasSuffix(out.String(), "\n") {
+				out.WriteString(eol)
+			}
+			fmt.Fprintf(&out, "- %s: %s%s", key, strings.TrimSpace(*v), eol)
 		}
 	}
+	out.WriteString(body[header.end:])
 	return out.String(), nil
 }

@@ -20,7 +20,9 @@ go build -o bin/wk ./cmd/wk
 | 选择真正的任务副本 | TestCheckoutLifecycleFromDocs、TestTwoWorktreesAndGitValidation、TestRefuseAmbiguousCopiesAndRestore | 干净主仓、缺失副本、分支差异、未提交改动、错配指针、旧目录冲突、解除要求后迁出与往返移动 |
 | 授权与版本 | TestAuthorizationSurfaces、TestAuthorizationMarkdownBoundaries、TestConcurrentTaskUpdates | 在任务根和 docs 验证中英文启动与交接的文本和 JSON。父任务无权替子任务授权，旧版本不能覆盖新卡 |
 | 受保护路径 | TestExcludedAcrossDiscoveryAndWrites、TestNoProtectedOpens | 共享和本机规则叠加。Linux 用 inotify 监听被保护的文件和目录，另读可见卡验证监听生效 |
-| 查询与变更 | TestPartialSearch、TestInvalidInventoryEntries、TestTemplateDependencyBoundary、TestMaterialWarnings | 零匹配也提示清单缺口，阻止不完整的撤销登记。模板输入缺失时不创建目录，未来产物可后补 |
+| 示例与卡头 | TestExampleNeverGrantsPermission、TestHeaderReadAndEditAgree、TestHeaderDoesNotLoseTaskCopies | 示例不产生授权。预览和写回只改真实字段。缩进标题不能隐藏必需副本 |
+| 模板与链接 | TestTemplateDependencyBoundary、TestTemplateProseAndHints、TestMaterialWarnings | 结构化引用或实际路径无效时不创建任务。正文可以引用未来材料，简单链接缺失只提示 |
+| 查询与撤销 | TestPartialSearch、TestInvalidInventoryEntries、TestRepoRemovalChecksEverySource、TestRemoveOnlyAfterLastReferenceReleased | 零匹配也提示清单缺口。活动卡、归档卡、模板或本机映射有引用，或检查不完整时，保留登记 |
 | 身份与显式执行 | TestWorkspaceLinkIdentityAndMachineOverrides、TestOrganizationHandoff、TestExplicitRun | 替换、缺失或损坏目标，本机映射与解除关联。查询检查项不产生标记，显式运行传递诊断和退出码 |
 
 在合并基线 `f57740d` 上，两个方向都能把裸仓库移走，外部工作树的 `git status` 从 0 变成 128。修复后移动退出 1，原工作树状态查询仍为 0。基线把 `<!-- a -->禁止发布。<!-- b -->` 误当整行注释，保留了前一行的许可。现在这类摘要的 authorization 为空，明确提示尚未确认。原文不变。

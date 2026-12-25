@@ -306,7 +306,7 @@ func TestTemplateDependencyBoundary(t *testing.T) {
 	w := openTemp(t, dir)
 	const starter = "# <task-id>\n- Status: planned\n"
 	const path = "templates/task/brief/"
-	for _, input := range []string{"- Parent: unknown", "- Repos: absent", "- Domain: missing", "## Inputs\n[brief](docs/absent.md)", "## Inputs\n[fixture](./test/data.txt#section)", "## Inputs\n[escape](docs/../other)"} {
+	for _, input := range []string{"- Parent: unknown", "- Repos: absent", "- Domain: missing", "- Related: missing", "- Task Copies: absent", "- Kind: wrong", "- Status: active"} {
 		put(t, dir, path+"TASK.md", starter+input)
 		if _, err := w.NewTask("work", "brief", Change{}); err == nil {
 			t.Fatalf("accepted %s", input)

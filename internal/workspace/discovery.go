@@ -273,20 +273,9 @@ var materialLink = regexp.MustCompile(`\]\((?:\./)?((?:docs|test|output|local)/[
 func materialPaths(body string) []string {
 	var paths []string
 	seen := map[string]bool{}
-	fence := ""
+	var blocks cardBlocks
 	for line := range strings.Lines(body) {
-		s := strings.TrimSpace(line)
-		if fence != "" {
-			if strings.HasPrefix(s, fence) && strings.Trim(s, fence[:1]) == "" {
-				fence = ""
-			}
-			continue
-		}
-		if strings.HasPrefix(s, "~~~") || strings.HasPrefix(s, "```") {
-			fence = s[:len(s)-len(strings.TrimLeft(s, s[:1]))]
-			continue
-		}
-		if standaloneHint(s) {
+		if blocks.classify(line) != plain || !linkCandidate(line) {
 			continue
 		}
 		for _, match := range materialLink.FindAllStringSubmatch(line, -1) {

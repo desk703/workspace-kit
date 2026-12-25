@@ -36,7 +36,7 @@ IDs use 1–80 lowercase ASCII letters, digits, hyphens or underscores, starting
 
 - Both `new` and `update` accept `--parent`, `--owner`, `--domain`, `--related research,design` and `--repos api,web`. Domains must exist and repositories must be registered. Clear references with an empty value on update. Filter lists with `--status`, `--kind`, `--query`, `--domain` or `--parent`.
 - Inside the task, omit the ID for `show` and `update`. Show returns the entire card unless you request a handoff. Preview with `--dry-run`. Pass the last read revision to `--if-match REV` when applying an update. States are planned, active, blocked, review and done.
-- The header is a Markdown list before the first second-level heading or fence. Include a title, Status and Kind. Other fields are Next, Owner, Parent, Domain, Related, Repos and Task Copies. Each may occur once. Chinese equivalents are supported. Edit the body directly. Put progress under `## Current work`. The card limit is 16 MiB, the header limit 64 KiB.
+- The header ends at the first flush-left second-level heading or code fence. Start titles and fields in column one. Reads, previews and writes use the same boundary. Fields in comments are ignored. Move indented examples of fields into the body or align real fields to the left. Include a title, Status and Kind. Other fields are Next, Owner, Parent, Domain, Related, Repos and Task Copies. Each may occur once. Chinese equivalents are supported. Edit the body directly. Put progress under `## Current work`. The card limit is 16 MiB, the header limit 64 KiB.
 
 ## Templates
 
@@ -57,7 +57,9 @@ wk check
 wk check --git
 ```
 
-Remove unused registrations with `wk repo remove api`. The default is `repos/api`. Override it in workspace-kit.local.json with `{"repositories":{"api":"../local-api"}}`. Isolated checkouts live at `task/<id>/repos/api`. The CLI stays `wk repo`.
+`wk repo remove api` drops only the registration. First clear references in active and archived cards, custom template headers and local mappings. An incomplete inventory blocks removal. A mention in prose does not.
+
+The default is `repos/api`. Override it in workspace-kit.local.json with `{"repositories":{"api":"../local-api"}}`. Isolated checkouts live at `task/<id>/repos/api`. The CLI stays `wk repo`.
 
 | Card and directory | Resolution |
 | --- | --- |
@@ -88,13 +90,12 @@ Task startup and handoff read the Goal, Scope and authorization, and Current wor
 | Reference | Validation |
 | --- | --- |
 | Parent, Domain, Related, Repos and Task Copies in the starter header | Preview, check and creation validate existing parents and domains, registered repositories and the copy subset. Checkout may follow later |
-| Direct links to `docs/` and `test/` in a starter TASK.md | Bundle each input such as `[input](docs/brief.md)`. Missing inputs and escaping paths fail before task creation |
-| Future deliverables or local evidence | Links to `output/` and `local/` may precede the files. Describe future documents in prose and link them after creation |
-| Existing cards and ordinary business documents | Missing simple links to the four conventional material directories in existing cards yield warnings. Projects own external URLs and links in ordinary documents |
+| Files and directories the template creates | Preview validates the layout. Unsafe paths, symlinks, hidden or excluded materials block creation |
+| Links in the body | Write `[report](docs/report.md)` before the report exists. After creation, `wk check` only warns about missing simple links under docs, test, output and local |
 
-Only simple inline file links are recognized here. Fenced examples and single standalone comment hints are ignored. Kit does not recursively fetch documents or execute scripts. Templates affect new tasks only.
+Hints skip lines with backticks, indented examples, fences, quotes and comments. Kit never follows links recursively. If your project requires a specific input, explicitly run its own check with `wk check run`.
 
 ## Handling uncertainty
 
 - Archive and restore check combinations of Git administrative entries in the same directory. Bare repositories, separate Git directories and worktree registrations can block a move regardless of suffix. Identify dependent worktrees and relocate them through the owning project's workflow. Check `git worktree list` and each checkout's `git status` before retrying. Avoid moving administrative files manually. Kit does no cleanup or repair.
-- Only clear standalone HTML comment hints are ignored. Mixed or multiline comments, fences, blockquotes, duplicate or overlong authorization sections can leave authorization unconfirmed. Read `wk task show`. Never infer permission from the next step. Keep questions, discussions and reviews read-only.
+- Only clear standalone HTML comment hints are ignored. Mixed or multiline comments, indented examples, fences, blockquotes, duplicate or overlong authorization sections can leave authorization unconfirmed. Read `wk task show`. Never infer permission from the next step. Keep questions, discussions and reviews read-only.
