@@ -20,10 +20,12 @@ func TestNoProtectedOpens(t *testing.T) {
 	_, err := w.Move("old", false)
 	must(t, err)
 	put(t, dir, "templates/task/brief/TASK.md", "# Brief\n- Status: planned\n")
+	put(t, dir, "skills/demo/SKILL.md", "---\ndescription: test\n---")
+	put(t, dir, "tools/example/AGENTS.md", "---\ndescription: test\n---")
 	fd, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
 	must(t, err)
 	defer syscall.Close(fd)
-	for _, p := range []string{"task/tmp-x/TASK.md", "domains/restricted/AGENTS.md", "templates/task/private/TASK.md", "templates/task/brief/restricted/input", "private/app/.git", "task/visible/private/notes", "archive/old/restricted/notes", "skills/tmp-test/SKILL.md", "tools/restricted/AGENTS.md", "local/private/state"} {
+	for _, p := range []string{"task/tmp-x/TASK.md", "domains/restricted/AGENTS.md", "templates/task/private/TASK.md", "templates/task/brief/restricted/input", "private/app/.git", "task/visible/private/notes", "archive/old/restricted/notes", "skills/tmp-test/SKILL.md", "tools/restricted/AGENTS.md", "local/private/state", "skills/demo/scripts/helper", "tools/example/src/program"} {
 		put(t, dir, p, "protected")
 		for _, name := range []string{filepath.Dir(p), p} {
 			_, err = syscall.InotifyAddWatch(fd, filepath.Join(dir, name), syscall.IN_OPEN)
@@ -87,22 +89,24 @@ func TestPreviewReadsOnlySelectedGuides(t *testing.T) {
 	fd, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
 	must(t, err)
 	defer syscall.Close(fd)
-	for _, p := range []string{"skills/g/SKILL.md", "tools/research-log/AGENTS.md", "tools/research-log/src/main", "local/session", "skills/a/scripts/helper"} {
+	for _, p := range []string{"domains/research/AGENTS.md", "skills/g/SKILL.md", "tools/research-log/AGENTS.md", "tools/research-log/src/main", "local/session", "skills/a/scripts/helper"} {
 		put(t, dir, p, "not for this task")
 		_, err = syscall.InotifyAddWatch(fd, filepath.Join(dir, p), syscall.IN_OPEN)
 		must(t, err)
 	}
 	v, err := w.View("task/plan")
 	must(t, err)
-	if len(v.Capabilities) != 6 || !v.MoreCapabilities || !w.Check().OK {
+	if len(v.Capabilities) != 6 || !v.MoreCapabilities {
 		t.Fatal(v)
 	}
 	buf := make([]byte, 4096)
 	if n, err := syscall.Read(fd, buf); err != syscall.EAGAIN {
 		t.Fatalf("unexpected open events %d: %v", n, err)
 	}
-	w.Find("tool", "")
+	if !w.Check().OK {
+		t.Fatal("structure check failed")
+	}
 	if n, err := syscall.Read(fd, buf); n == 0 || err != nil {
-		t.Fatalf("missing explicit lookup event %d: %v", n, err)
+		t.Fatalf("missing explicit validation event %d: %v", n, err)
 	}
 }

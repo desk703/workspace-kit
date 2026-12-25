@@ -18,17 +18,17 @@ func TestCapabilityScope(t *testing.T) {
 	for _, s := range []string{"verify", "order-risk-review", "other-check", "order-plan"} {
 		put(t, dir, "skills/"+s+"/SKILL.md", "---\r\nname: "+s+"\r\ndescription: \"Quick check\"\r\n---\r\nprivate")
 	}
-	put(t, dir, "tools/common-log/AGENTS.md", "# Tool\n\nFilter logs\n\nprivate")
+	put(t, dir, "tools/common-log/AGENTS.md", "---\ndescription: Filter logs\n---\nprivate")
 	makeTask(t, w, "review", "general", Change{Domain: str("order-risk"), Related: str("order")})
 	v, err := w.View("task/review")
 	must(t, err)
 	items := v.Capabilities
-	if len(items) != 4 || items[0].Domain != "order-risk" || items[1].Domain != "order" || items[2].Domain != "" || items[3].Domain != "" {
+	if len(items) != 6 || items[0].ID != "order-risk" || items[1].Domain != "order-risk" || items[2].ID != "order" || items[3].Domain != "order" || items[4].ID != "verify" || items[5].ID != "common-log" || v.MoreCapabilities {
 		t.Fatal(items)
 	}
 	v, err = w.View("domains/order")
 	must(t, err)
-	if len(v.Capabilities) != 3 || v.Capabilities[0].ID != "order-plan" {
+	if len(v.Capabilities) != 4 || v.Capabilities[0].ID != "order" || v.Capabilities[1].ID != "order-plan" {
 		t.Fatal(v)
 	}
 	all, issues := w.Find("", "Quick Check")
@@ -42,11 +42,11 @@ func TestCapabilityScope(t *testing.T) {
 		t.Fatal(got)
 	}
 	for i := range 48 {
-		put(t, dir, fmt.Sprintf("skills/order-test%d/SKILL.md", i), strings.Repeat("一", 300))
+		put(t, dir, fmt.Sprintf("skills/order-test%d/SKILL.md", i), "---\ndescription: "+strings.Repeat("一", 300)+"\n---")
 	}
 	v, err = w.View(".")
 	must(t, err)
-	if len(v.Capabilities) != 6 || !v.MoreCapabilities || v.Capabilities[1].Kind != "tool" {
+	if len(v.Capabilities) != 6 || !v.MoreCapabilities || v.Capabilities[2].Kind != "tool" {
 		t.Fatal(v)
 	}
 	all, issues = w.Find("skill", "一")
@@ -62,18 +62,18 @@ func TestCapabilityGuideBoundary(t *testing.T) {
 	put(t, dir, "skills/starter/scripts/ignored/SKILL.md", "nested")
 	put(t, dir, "tools/.private/AGENTS.md", "hidden")
 	put(t, dir, "tools/report/AGENTS.md", strings.Repeat("\n", 4096)+"too far")
-	put(t, dir, "skills/broken/SKILL.md", "---\nname: bad\n")
-	put(t, dir, "tools/test/AGENTS.md", "\x1b[31mcontrol")
+	put(t, dir, "skills/broken/SKILL.md", "---\ndescription: bad\n")
+	put(t, dir, "tools/test/AGENTS.md", "---\ndescription: \x1b[31mcontrol\n---")
 	all, issues := w.Find("", "")
 	if len(issues) != 0 || len(all) != 4 {
 		t.Fatal(all, issues)
 	}
 	for _, c := range all {
-		if c.ID == "starter" && c.Description != "Plain intro" || c.ID != "starter" && c.Description != "" {
+		if c.Description != "" {
 			t.Fatal(c)
 		}
 	}
-	if v := w.Check(); !v.OK {
+	if v := w.Check(); !v.OK || len(v.Findings) != 4 {
 		t.Fatal(v)
 	}
 	outside := t.TempDir()
@@ -103,5 +103,18 @@ func TestInitPreservesLocalRules(t *testing.T) {
 	}
 	if v := w.Check(); !v.OK {
 		t.Fatal(v)
+	}
+}
+
+func TestDescriptionHeader(t *testing.T) {
+	dir := t.TempDir()
+	w := openTemp(t, dir)
+	for _, header := range []string{"description:", "description: |\n  prose", "description: ok\ndescription: duplicate", "other:\n  description: nested", "description: 'unfinished", "description: " + strings.Repeat("a", 4096)} {
+		put(t, dir, "domains/news/AGENTS.md", "---\n"+header+"\n---\n\ndescription: body")
+		hits, issues := w.Find("domain", "")
+		v := w.Check()
+		if len(issues) > 0 || len(hits) != 1 || hits[0].Description != "" || !v.OK || len(v.Findings) != 1 || v.Findings[0].Code != "discovery.description" {
+			t.Fatal(hits, issues, v)
+		}
 	}
 }
