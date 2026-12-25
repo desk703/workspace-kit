@@ -59,7 +59,7 @@ func (w *Workspace) resolve(name string, t Task, status bool) ([]Repository, err
 	}
 	var layoutErr error
 	if t.ID != "" {
-		layoutErr = w.copyLayout(t)
+		layoutErr = w.copyLayout(t, true)
 	}
 	out := []Repository{}
 	for _, key := range keys {
@@ -85,19 +85,20 @@ func (w *Workspace) resolve(name string, t Task, status bool) ([]Repository, err
 	return out, nil
 }
 
-// Inspect only the checkout namespace, never arbitrary task materials.
-// The presence of an unrelated or obsolete candidate makes selection unsafe.
-func (w *Workspace) copyLayout(t Task) error {
+// Validation covers visible paths. Resolution must also rule out hidden
+// alternatives before it can select a checkout.
+func (w *Workspace) copyLayout(t Task, requireComplete bool) error {
 	base := "task/" + t.ID + "/"
-	if err := w.directory(base+"repo", false); !errors.Is(err, fs.ErrNotExist) {
-		if err != nil {
+	if requireComplete || !w.excluded(base+"repo") {
+		if err := w.directory(base+"repo", false); err == nil {
+			return i18n.Errorf("ambiguous checkout: unexpected repo/ directory", "存在非标准 repo/ 目录，无法确定工作副本")
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		return i18n.Errorf("ambiguous checkout: unexpected repo/ directory", "存在非标准 repo/ 目录，无法确定工作副本")
 	}
 	dir := base + "repos"
 	if err := w.directory(dir, false); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrNotExist) || (!requireComplete && errors.Is(err, errExcluded)) {
 			return nil
 		}
 		return err
@@ -109,7 +110,10 @@ func (w *Workspace) copyLayout(t Task) error {
 	for _, entry := range entries {
 		name := entry.Name()
 		if w.excluded(name) {
-			return errExcluded
+			if requireComplete {
+				return errExcluded
+			}
+			continue
 		}
 		if !entry.IsDir() || !slices.Contains(t.TaskCopies, name) {
 			return i18n.Errorf("unexpected checkout entry at %s. Check Task Copies", "工作副本目录中存在未确认的条目 %s，请核对任务副本字段", dir+"/"+name)

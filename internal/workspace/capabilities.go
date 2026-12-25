@@ -82,50 +82,53 @@ func (w *Workspace) catalog(kind string, scope []string) ([]Capability, []Findin
 	return items, issues
 }
 
-// One top-level description in a closed header. Never infer instructions
-// from prose or parse the rest of the document.
-func (w *Workspace) description(c Capability) string {
+// Discovery and validation share the same bounded header read. A repeated
+// field is ambiguous, even if one occurrence is empty.
+func (w *Workspace) guideFields(c Capability) (description, name string) {
 	f, err := w.root.Open(c.Path)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	defer f.Close()
 	scanner := bufio.NewScanner(io.LimitReader(f, 4096))
 	if !scanner.Scan() || scanner.Text() != "---" {
-		return ""
+		return "", ""
 	}
-	var desc string
+	var seenDescription, seenName bool
 	for scanner.Scan() {
 		line := scanner.Text()
 		if line == "---" {
-			if r := []rune(desc); len(r) > 120 {
-				return string(r[:119]) + "…"
+			if r := []rune(description); len(r) > 120 {
+				description = string(r[:119]) + "…"
 			}
-			return desc
+			return description, name
 		}
-		value, ok := strings.CutPrefix(line, "description:")
-		if !ok {
-			continue
+		if value, ok := strings.CutPrefix(line, "description:"); ok {
+			description = guideValue(value, seenDescription)
+			seenDescription = true
+		} else if value, ok := strings.CutPrefix(line, "name:"); ok && c.Kind == "skill" {
+			name = guideValue(value, seenName)
+			seenName = true
 		}
-		value = strings.TrimSpace(value)
-		if desc != "" || value == "" || !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
-			return ""
-		}
-		switch value[0] {
-		case '|', '>', '#', '[', '{':
-			return ""
-		case '"', '\'':
-			if len(value) < 2 || value[len(value)-1] != value[0] {
-				return ""
-			}
-			value = strings.TrimSpace(value[1 : len(value)-1])
-		}
-		if value == "" {
-			return ""
-		}
-		desc = value
 	}
-	return ""
+	return "", ""
+}
+
+func guideValue(value string, repeated bool) string {
+	value = strings.TrimSpace(value)
+	if repeated || value == "" || !utf8.ValidString(value) || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+		return ""
+	}
+	switch value[0] {
+	case '|', '>', '#', '[', '{':
+		return ""
+	case '"', '\'':
+		if len(value) < 2 || value[len(value)-1] != value[0] {
+			return ""
+		}
+		value = strings.TrimSpace(value[1 : len(value)-1])
+	}
+	return value
 }
 
 func (w *Workspace) Find(kind, query string) ([]Capability, []Finding) {
@@ -133,7 +136,7 @@ func (w *Workspace) Find(kind, query string) ([]Capability, []Finding) {
 	matches := []Capability{}
 	query = strings.ToLower(query)
 	for _, c := range items {
-		c.Description = w.description(c)
+		c.Description, _ = w.guideFields(c)
 		if strings.Contains(c.ID, query) || strings.Contains(strings.ToLower(c.Description), query) {
 			matches = append(matches, c)
 		}
@@ -187,7 +190,7 @@ func (w *Workspace) preview(v *View, domain string) {
 					continue
 				}
 				c := group[kind][i]
-				c.Description = w.description(c)
+				c.Description, _ = w.guideFields(c)
 				v.Capabilities = append(v.Capabilities, c)
 				if len(v.Capabilities) == limit {
 					return

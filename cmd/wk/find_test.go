@@ -221,3 +221,85 @@ func TestLocalGitIsolation(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func expectFinding(t *testing.T, level, code, path string, options ...string) {
+	t.Helper()
+	exit := 0
+	if level == "error" {
+		exit = 1
+	}
+	out, _ := invokeWK(t, exit, append([]string{"check", "--json"}, options...)...)
+	var v struct{ Result workspace.Validation }
+	if err := json.Unmarshal([]byte(out), &v); err != nil || v.Result.OK != (exit == 0) || len(v.Result.Findings) != 1 {
+		t.Fatalf("expected %s at %s, got %s", code, path, out)
+	}
+	f := v.Result.Findings[0]
+	if f.Code != code || f.Path != path || f.Level != level || f.Message == "" || f.Suggestion == "" {
+		t.Fatal(f)
+	}
+}
+
+func TestCheckGuides(t *testing.T) {
+	for _, tc := range []struct{ path, body, code string }{
+		{"AGENTS.md", "", "guide.empty"},
+		{"task/first-review/AGENTS.md", " \t\n\u3000", "guide.empty"},
+		{"archive/past/AGENTS.md", "\r\n", "guide.empty"},
+		{"skills/research-verify/SKILL.md", "---\nname: 'other'\ndescription: Review\n---\n", "skill.name"},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			root := exampleTree(t)
+			t.Chdir(filepath.Join(root, "team"))
+			if strings.HasPrefix(tc.path, "archive/") {
+				invokeWK(t, 0, "task", "new", "past")
+				invokeWK(t, 0, "task", "archive", "past")
+			}
+			original := fixtureText(t, tc.path)
+			writeFixture(t, tc.path, tc.body)
+			before := snapshot(t, root)
+			for _, lang := range []string{"en", "zh"} {
+				expectFinding(t, "warning", tc.code, tc.path, "--lang", lang)
+			}
+			if tc.code == "skill.name" {
+				hits := result[[]workspace.Capability](t, "find", "--kind", "skill")
+				if len(hits) != 1 || hits[0].ID != "research-verify" || hits[0].Description != "Review" {
+					t.Fatal(hits)
+				}
+			}
+			if !maps.Equal(before, snapshot(t, root)) {
+				t.Fatal("check changed files")
+			}
+			writeFixture(t, tc.path, original)
+			if got := result[workspace.Validation](t, "check"); len(got.Findings) != 0 {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestLocalBoundary(t *testing.T) {
+	t.Run("file", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		invokeWK(t, 0, "workspace", "init")
+		writeFixture(t, "local", "private")
+		expectFinding(t, "error", "structure.invalid", "local")
+		writeFixture(t, "workspace-kit.local.json", `{"exclude":["local"]}`)
+		if v := result[workspace.Validation](t, "check"); len(v.Findings) != 0 || fixtureText(t, "local") != "private" {
+			t.Fatal(v)
+		}
+	})
+	for _, mode := range []string{"outside", "excluded"} {
+		t.Run(mode, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+			invokeWK(t, 0, "workspace", "init")
+			if mode == "excluded" {
+				gitAt(t, dir, "init", "-q")
+				writeFixture(t, "workspace-kit.local.json", `{"exclude":[".git"]}`)
+			}
+			if got := result[workspace.Validation](t, "check"); len(got.Findings) != 0 {
+				t.Fatal(got)
+			}
+			expectFinding(t, "warning", "local.skipped", ".git", "--git")
+		})
+	}
+}

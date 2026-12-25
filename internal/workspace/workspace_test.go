@@ -329,3 +329,39 @@ func TestTemplateDependencyBoundary(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestTemplateCopiesAndOverrides(t *testing.T) {
+	dir := t.TempDir()
+	w := openTemp(t, dir)
+	must(t, w.Register("app", "team/app", false))
+	const base = "templates/task/brief/"
+	put(t, dir, base+"TASK.md", "# <task-id>\n- Status: planned\n- Repos: app\n- Task Copies: app\n")
+	put(t, dir, base+"directories.txt", "repos/app\n")
+	if _, err := w.Template("brief"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.NewTask("review", "brief", Change{TaskCopies: str("")}); err == nil {
+		t.Fatal("accepted output after clearing the copy declaration")
+	}
+	makeTask(t, w, "review", "brief", Change{})
+	if v := w.Check(); !v.OK || len(v.Findings) != 0 {
+		t.Fatal(v)
+	}
+	put(t, dir, base+"directories.txt", "")
+	put(t, dir, base+"repos/app", "file")
+	put(t, dir, "templates/task/Bad/TASK.md", "invalid ID")
+	if v := w.Check(); v.OK || len(v.Findings) != 2 || v.Findings[1].Path != "templates/task/brief" || v.Findings[1].Code != "template.invalid" {
+		t.Fatal("invalid ID masked a separate template issue", v)
+	}
+}
+
+func TestLocalDirectoryLink(t *testing.T) {
+	dir := t.TempDir()
+	w := openTemp(t, dir)
+	if err := os.Symlink("context", filepath.Join(dir, "local")); err != nil {
+		t.Skip(err)
+	}
+	if v := w.Check(); v.OK || len(v.Findings) != 1 || v.Findings[0].Path != "local" || v.Findings[0].Code != "structure.invalid" {
+		t.Fatal(v)
+	}
+}

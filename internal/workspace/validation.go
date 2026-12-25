@@ -1,11 +1,14 @@
 package workspace
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 type Finding struct {
@@ -25,9 +28,9 @@ func (w *Workspace) Validate(git bool) Validation {
 	v := Validation{OK: true, Findings: []Finding{}}
 	l := w.Language.Text
 	structure := v.reporter(w, "structure.invalid", l("Restore the required file or directory at this path.", "核对路径并恢复所需文件或目录。"))
-	structure("AGENTS.md", w.checkFile("AGENTS.md"))
+	w.checkGuide(&v, "AGENTS.md", structure)
 	structure("context", w.directory("context", false))
-	for _, dir := range []string{"templates", "repos"} {
+	for _, dir := range []string{"templates", "repos", "local"} {
 		if w.excluded(dir) {
 			continue
 		}
@@ -61,26 +64,60 @@ func (v *Validation) reporter(w *Workspace, code, suggestion string) func(string
 	}
 }
 
+// Only an explicit check reads root and task guidance. Stop at the first
+// non-space rune without buffering a potentially large document.
+func (w *Workspace) checkGuide(v *Validation, file string, report func(string, error)) {
+	if err := w.checkFile(file); err != nil {
+		report(file, err)
+		return
+	}
+	f, err := w.root.Open(file)
+	if err != nil {
+		report(file, err)
+		return
+	}
+	defer f.Close()
+	reader := bufio.NewReader(f)
+	for {
+		r, _, err := reader.ReadRune()
+		if err == io.EOF {
+			l := w.Language.Text
+			v.Findings = append(v.Findings, Finding{"warning", file, l("Empty guide", "指引为空"), "guide.empty",
+				l("Explain where to start and when to confirm permission.", "说明从哪里开始以及何时需要确认授权。")})
+			return
+		}
+		if err != nil || !unicode.IsSpace(r) {
+			report(file, err)
+			return
+		}
+	}
+}
+
 func (w *Workspace) checkDiscovery(v *Validation) {
 	items, issues := w.catalog("", nil)
 	v.Findings = append(v.Findings, issues...)
 	l := w.Language.Text
 	for _, c := range items {
-		if w.description(c) == "" {
+		description, name := w.guideFields(c)
+		if description == "" {
 			v.Findings = append(v.Findings, Finding{"warning", c.Path, l("Missing or invalid description", "简介缺失或无效"), "discovery.description", l("Add a single description: line between opening and closing --- within the first 4 KiB.", "在文件开头 4 KiB 内的两行 --- 之间写入单行 description: 简介。")})
+		}
+		if name != "" && name != c.ID {
+			v.Findings = append(v.Findings, Finding{"warning", c.Path, l("Skill name differs from its directory ID", "技能名称与目录 ID 不一致"), "skill.name",
+				l("Verify the intended name and directory ID, then update references.", "核对技能名称和目录 ID，改名后同步引用。")})
 		}
 	}
 }
 
 func (w *Workspace) checkTemplates(v *Validation) {
-	report := v.reporter(w, "template.invalid", w.Language.Text("Check the template structure and task header.", "核对模板结构和任务卡头。"))
-	list, err := w.Templates()
-	report("templates/task", err)
-	for _, t := range list {
-		if t.Source != "builtin" {
-			_, err := w.Template(t.Kind)
-			report(t.Source, err)
-		}
+	report := v.reporter(w, "template.invalid", w.Language.Text("Check the task header, output paths and exclusions.", "核对任务卡头、模板输出路径及排除规则。"))
+	ids, issues, _ := w.scanDirs("templates/task")
+	for _, issue := range issues {
+		report("templates/task", issue)
+	}
+	for _, id := range ids {
+		_, err := w.Template(id)
+		report("templates/task/"+id, err)
 	}
 }
 
@@ -99,6 +136,8 @@ func (w *Workspace) checkRepos(v *Validation, task Task) {
 	}
 }
 
+var taskDirs = []string{"docs", "repos", "test", "local", "output"}
+
 func (w *Workspace) checkTasks(v *Validation, git bool) {
 	l := w.Language.Text
 	report := v.reporter(w, "task.structure", l("Check task IDs, guides and directory layout.", "核对任务 ID、入口和目录结构。"))
@@ -116,7 +155,7 @@ func (w *Workspace) checkTasks(v *Validation, git bool) {
 				report(base, fmt.Errorf("duplicate task ID %q", id))
 			}
 			seen[id] = true
-			report(base+"/AGENTS.md", w.checkFile(base+"/AGENTS.md"))
+			w.checkGuide(v, base+"/AGENTS.md", report)
 			t, body, err := w.card(id, dir == "archive")
 			card(base+"/TASK.md", err)
 			if err == nil {
@@ -127,11 +166,11 @@ func (w *Workspace) checkTasks(v *Validation, git bool) {
 			if err == nil && dir == "task" {
 				if git && len(t.Repos) > 0 {
 					w.checkRepos(v, t)
-				} else if !w.excluded(base + "/repos") {
-					report(base+"/repos", w.copyLayout(t))
+				} else {
+					report(base+"/repos", w.copyLayout(t, false))
 				}
 			}
-			for _, p := range []string{"docs", "repos", "test", "local", "output"} {
+			for _, p := range taskDirs {
 				if w.excluded(base + "/" + p) {
 					continue
 				}

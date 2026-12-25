@@ -17,7 +17,12 @@ var localPatterns = []string{localFile, "local/", "repos/", "task/*/local/", "ta
 func (w *Workspace) checkLocal(v *Validation) {
 	l := w.Language.Text
 	failed := v.reporter(w, "local.git", l("Verify the Git worktree and index, then rerun wk check --git.", "核对 Git 工作树和索引后重新运行 wk check --git。"))
+	skipped := func(reason string) {
+		v.Findings = append(v.Findings, Finding{"warning", ".git", reason, "local.skipped",
+			l("Verify local isolation in an authorized Git worktree.", "请在获准检查的 Git 工作树中核对本机数据隔离。")})
+	}
 	if w.excluded(".git") {
+		skipped(l("Local isolation not checked because .git is excluded", ".git 已排除，未检查本机数据隔离"))
 		return
 	}
 	for dir := w.Root(); ; dir = filepath.Dir(dir) {
@@ -35,6 +40,7 @@ func (w *Workspace) checkLocal(v *Validation) {
 			return
 		}
 		if dir == filepath.Dir(dir) {
+			skipped(l("No Git worktree found. Local isolation not checked.", "没有找到 Git 工作树，未检查本机数据隔离。"))
 			return
 		}
 	}

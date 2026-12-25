@@ -233,3 +233,30 @@ func TestAuthorizationMarkdownBoundaries(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckScopeDoesNotAuthorizeCheckout(t *testing.T) {
+	for _, excluded := range []string{"repo", "private"} {
+		t.Run(excluded, func(t *testing.T) {
+			dir := t.TempDir()
+			w := openTemp(t, dir)
+			must(t, w.Register("app", "team/app", false))
+			put(t, dir, localFile, `{"exclude":["`+excluded+`"]}`)
+			makeTask(t, w, "draft", "general", Change{Repos: str("app")})
+			if excluded == "private" {
+				put(t, dir, "task/draft/repos/private/notes", "hidden")
+			}
+			if v := w.Check(); !v.OK || len(v.Findings) != 0 {
+				t.Fatal(v)
+			}
+			repos, err := w.Checkouts("app", "draft", false)
+			must(t, err)
+			if len(repos) != 1 || repos[0].State != "unavailable" || repos[0].Path != "" {
+				t.Fatal("incomplete inventory allowed checkout selection", repos)
+			}
+			put(t, dir, "task/draft/repos/extra/notes", "visible")
+			if v := w.Check(); v.OK || len(v.Findings) != 1 || v.Findings[0].Code != "task.structure" {
+				t.Fatal(v)
+			}
+		})
+	}
+}

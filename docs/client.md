@@ -45,7 +45,7 @@ Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally
 
 ## Reading results safely
 
-- Use `code` and `level` for [check findings](workspace.md#checks-and-repairs). Allow new codes. Only `error` fails a completed check. Treat localized `suggestion` as advice.
+- Use `code` and `level` for [check findings](workspace.md#checks-and-repairs). Allow new codes. Only `error` fails a completed check. Treat localized `suggestion` as advice. With `--git`, surface `local.skipped` even when `ok` is true. Local isolation was not verified.
 - The optional startup `capabilities` preview contains the same items as `find`. More than six in scope sets `moreCapabilities: true`. Use `wk find --json` for the full catalog. No matches returns an empty array. Invalid entries add `incomplete: true` and `warnings` to the find envelope.
 - `workspaceId` identifies the workspace. Each link is registered. `located` means a valid target marker was read. `state` is verified, mismatch or unavailable.
 - Empty `authorization` in startup or handoff means unconfirmed. Duplicate, fenced or overlong sections (over 1600 characters) are withheld with a warning. Indented examples, mixed or multiline comments and blockquotes can also make authorization unreliable. Read `task.path`. Treat `related` links as hints. Use `task.parentId` for the parent relationship.

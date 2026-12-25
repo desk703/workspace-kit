@@ -45,7 +45,7 @@
 
 ## 判断结果能否使用
 
-- 按 `code` 和 `level` 处理[检查结果](workspace.zh-CN.md#检查与修复)，允许新编码。检查完成后仅 `error` 导致失败。本地化的 `suggestion` 仅供参考。
+- 按 `code` 和 `level` 处理[检查结果](workspace.zh-CN.md#检查与修复)，允许新编码。检查完成后仅 `error` 导致失败。本地化的 `suggestion` 仅供参考。若显式使用 `--git`，遇到 `local.skipped` 表示本机隔离未核实，即使 `ok` 为 true 也应提示。
 - 启动视图的可选 `capabilities` 与 `find` 元素结构一致。当前范围超过六项时提供 `moreCapabilities: true`。完整查询用 `wk find --json`。无匹配项返回空数组。存在无效入口时，find 的响应信封带 `incomplete: true` 和 `warnings`。
 - `workspaceId` 是稳定身份。关联数组的每项均已登记，`located` 表示读到了有效目标配置。`state` 取 verified、mismatch 或 unavailable。
 - 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
