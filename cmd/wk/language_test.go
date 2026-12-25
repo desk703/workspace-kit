@@ -45,7 +45,8 @@ func TestLanguageSelection(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"", []string{"--help"}, "跟随系统"},
+		{"", []string{"--help"}, "Run wk"},
+		{"auto", []string{"--help"}, "跟随系统"},
 		{"en", []string{"--help"}, "follows the system"},
 		{"en", []string{"--help", "--lang", "auto"}, "跟随系统"},
 		{"zh", []string{"--lang=en", "help"}, "follows the system"},
@@ -60,6 +61,28 @@ func TestLanguageSelection(t *testing.T) {
 		if !strings.Contains(got, tc.want) {
 			t.Errorf("%v: %q", tc.args, got)
 		}
+	}
+}
+
+func TestNewFilesDefaultToEnglish(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("LC_ALL", "zh_CN.UTF-8")
+	t.Setenv("WK_LANG", "")
+	invokeWK(t, 0, "workspace", "init", "--name", "Studio")
+	invokeWK(t, 0, "task", "new", "export", "--kind", "dev")
+	for file, marker := range map[string]string{
+		"AGENTS.md":             "# Workspace",
+		"task/export/AGENTS.md": "# Task",
+		"task/export/TASK.md":   "## Goal",
+	} {
+		if !strings.Contains(fixtureText(t, file), marker) {
+			t.Errorf("%s missing %q", file, marker)
+		}
+	}
+	t.Setenv("WK_LANG", "auto")
+	invokeWK(t, 0, "task", "new", "review")
+	if !strings.Contains(fixtureText(t, "task/review/TASK.md"), "## 目标") {
+		t.Error("auto did not follow the Chinese locale")
 	}
 }
 
