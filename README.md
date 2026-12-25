@@ -2,9 +2,19 @@
 
 English · [简体中文](README.zh-CN.md)
 
-**Give the next person or agent a place to pick up the work.** Workspace Kit keeps the record in local Markdown files. A small CLI, `wk`, helps agents find the current task, relevant knowledge and reusable methods. Share the files through Git without running a service.
+**A lightweight workspace for AI agents that evolves with your team.**
 
-[Quick start](#quick-start) · [Core concepts](#core-concepts) · [How domains work together](#how-domains-work-together) · [Workspace conventions](docs/workspace.md)
+Keep knowledge, capabilities and tasks in a workspace that different people and agents can understand, reuse and continue. Workspace Kit combines file conventions with a small CLI, `wk`. It works with local files and Git without an extra service.
+
+| Design principle | What it means in practice |
+| --- | --- |
+| **Local First** | Keep work in readable, editable files. Share changes and track their history with Git. |
+| **Domain Driven** | Organize knowledge around recurring questions and connect it to relevant methods and tools. |
+| **Progressive Disclosure** | Discover what is available, understand what matters, then read the sources you need. |
+| **Continuous Work** | Resume tasks, build on past decisions and reuse capabilities across sessions. |
+| **Agent Friendly** | Kit locates files and checks structure. Agents interpret evidence, make judgments and act within scope. |
+
+[Quick start](#quick-start) · [Core concepts](#core-concepts) · [Domain-driven organization](#domain-driven-organization) · [Progressive disclosure](#progressive-disclosure) · [Continuous work and collaboration](#continuous-work-and-collaboration) · [Agent-friendly CLI](#agent-friendly-cli) · [Validation and evolution](#validation-and-evolution)
 
 ## Quick start
 
@@ -24,51 +34,104 @@ Compare the answer with `task/export/TASK.md`. The new session should know the c
 
 ## Core concepts
 
-Some information matters for one delivery. Other decisions will shape how a team handles similar work for years. **Ask who will need this again to decide where to keep it.**
+**Tasks drive individual pieces of work. Knowledge and capabilities accumulate across tasks.** A task card preserves the evidence and decisions for one delivery. When other tasks need that experience, the team can document the reasoning and turn repeated steps into reusable methods and tools.
 
-| Who needs it next? | What should carry over? | Where it lives |
-| --- | --- | --- |
-| Whoever resumes this work | Goal, scope, progress, evidence and next step | Task card and supporting files |
-| Anyone facing the same specialist question | Definitions, sources, decisions and when they apply | Domain |
-| People working across several domains | Common ground such as citation style or environment notes | Context |
-| Anyone starting a similar task | Initial card, files and directories | Template |
-| Anyone repeating a workflow | Decision steps, cautions and acceptance criteria | Skill |
-| Anyone using the same operation in different workflows | An independently maintained program | Tool |
-| Whoever uses this checkout | Personal path mappings, caches and databases | Local configuration and `local/` |
+| Layer | Object | Question it answers | Scope |
+| --- | --- | --- | --- |
+| Knowledge | Context | What conventions, terminology and environment notes does the team share? | The whole workspace |
+| Knowledge | Domain | How do we decide a specialist question, and on what evidence? | Tasks involving that domain |
+| Capabilities | Skill | What steps, decisions and acceptance criteria guide the work? | A recurring workflow |
+| Capabilities | Tool | What operation can run independently and repeatedly? | Multiple workflows or domains |
+| Work | Template | Which files and directories should a new task start with? | Tasks of the same kind |
+| Work | Task | What are we delivering, what is authorized and where did we stop? | One assignment and its handoffs |
+| Environment | Local | Where do personal path mappings, caches and runtime data belong? | This checkout |
 
-Start with one card. When a decision or procedure proves useful beyond that task, give it a shared home and link future work to the same source.
+Start with one card. A refund review can leave its verdict on the card, record general eligibility rules in the order domain, capture the review procedure in a skill and maintain the order lookup program as a separate tool.
 
-## How domains work together
+## Domain-driven organization
 
-[Chapter two](examples/team-en/task/first-review/docs/draft.md) says half the respondents requested more examples. Reviewing that claim raises two independent questions. **Which count belongs in the denominator? Does this review authorize publication?**
+**A domain groups questions that share knowledge, evidence and decision rules.** When the same term means different things across a team, the domain tells an agent which definitions and sources apply.
 
-**Group recurring questions that share evidence and rules into a domain.** Several articles can cite one survey while publication policy evolves independently. The primary domain frames the deliverable. Related domains supply additional expertise.
+Consider a support request asking whether an order can be refunded. Canceling an order, getting a payment provider to accept a refund and confirming settlement are distinct decisions. One task can name `order` as its primary domain and draw on three related domains.
 
-| Role on the [review card](examples/team-en/task/first-review/TASK.md) | Question this domain answers |
+| Domain | Questions it answers |
 | --- | --- |
-| Primary domain [publishing](examples/team-en/domains/publishing/AGENTS.md) | What can we deliver? An internal recommendation. Publication needs separate approval. |
-| Related domain [research](examples/team-en/domains/research/AGENTS.md) | Who counts as a respondent? The [survey](examples/team-en/domains/research/survey.md) records 60 forms sent, 40 returned and 30 requests for examples. |
+| Order | Does the order state allow a refund? How much is eligible? |
+| Payment | Can the original payment method receive the refund? How does the provider confirm it? |
+| Finance | How do we record the refund and reconcile it with provider statements? |
+| Risk | Which cases require manual review? |
 
-The [verification skill](examples/team-en/skills/research-verify/SKILL.md) distinguishes responses from invitations. The [shared ratio tool](examples/team-en/tools/common-ratio/AGENTS.md) explains how to label the denominator. The editor can now suggest “Of the 40 respondents, 30 (75.0%) requested more examples.” Dividing 30 by 60 answers a different question.
+Each domain can evolve independently. A change to provider rules can be documented once in payment and reused by refund, cancellation and reconciliation tasks.
 
-**`domains/`, `skills/` and `tools/` are peers.** The prefix associates `research-verify` with research. The skill references `common-ratio` in its instructions. Other domains can use the same tool with their own rules for choosing a denominator.
+**`domains/`, `skills/` and `tools/` are peer directories at the workspace root.** The arrows below show associations and references.
+
+```mermaid
+flowchart LR
+    T["Task · Refund review"] -->|primary domain| O["Domain · order"]
+    T -->|related domain| P["Domain · payment"]
+    T -->|related domain| F["Domain · finance"]
+    T -->|related domain| R["Domain · risk"]
+    S["Skill · order-review"] -->|name prefix| O
+    Q["Tool · order-query"] -->|name prefix| O
+    S -->|references| Q
+    S -->|references| C["Tool · common-export"]
+    A["Skill · finance-reconcile"] -->|name prefix| F
+    A -->|references| C
+```
+
+A task selects domains in its card header. Skills and tools use name prefixes to associate with domains. A skill can reference several tools in its instructions, and skills across domains can share the same tool.
 
 ## Progressive disclosure
 
-1. **Locate the work.** The root [AGENTS.md](examples/team-en/AGENTS.md) directs the agent to run `wk`. The root gives an overview. A task directory selects that task. Two sessions can work on different tasks independently.
-2. **Choose what to read.** `wk` previews up to six entries. Inside a task it prioritizes the primary domain, related domains and shared capabilities. Use `wk find` to search names and summaries across the workspace.
-3. **Verify the details.** The agent opens the guides and evidence it needs. Discovering a tool grants no permission to run it.
+As a workspace grows, each task usually needs only a fraction of its contents. The root [AGENTS.md](examples/team-en/AGENTS.md) directs the agent to run `wk` first. Inside a task, `wk` prioritizes the primary domain, related domains and shared capabilities.
 
-## Commands for handoff
+| Stage | What the agent learns | How |
+| --- | --- | --- |
+| Discover | Current task, relevant domains, capability names, summaries and paths | `wk` previews up to six entries. Search further with `wk find` |
+| Understand | Domain conventions, decision steps and tool usage | Read the relevant AGENTS.md, SKILL.md and original task card |
+| Execute | Evidence, code and runtime inputs | Follow references to sources and confirm permission before acting |
 
-`wk` and `wk find` are read-only. In a task folder, `wk --json` gives the agent a card path and revision to verify against the original. Preview a task update with `--dry-run` and apply it with `--if-match` to protect another person's changes.
+In the [editorial example](examples/team-en/task/first-review), a publishing task leads to a research [verification skill](examples/team-en/skills/research-verify/SKILL.md). The [ratio guide](examples/team-en/tools/common-ratio/AGENTS.md) and [original survey](examples/team-en/domains/research/survey.md) help the agent choose between 60 forms sent and 40 returned as the denominator.
 
-After authorized work, record decisions, evidence and the next step on the original card. Teams can share selected tasks and long-lived knowledge through Git while each clone keeps its own runtime data. Tasks spanning repositories can require isolated checkouts.
+## Continuous work and collaboration
 
-## Conventions and checks
+**Agents can change while the workspace persists.** Every handoff starts with the task card.
 
-When taking over or restructuring a workspace, the agent runs `wk check`, reviews the findings, makes authorized repairs and checks again. For example, wk can flag the unknown domain in a misspelled `reserch-verify`. **A person or agent still has to verify the survey claim against the source.**
+```text
+Agent A → Record goal and scope → Work and update the card → Agent B resumes
+                                            ↓
+                              Reusable knowledge, skills and tools
+```
 
-[Minimal workspace](examples/minimal) · [Editorial review](examples/team-en) · [Cross-team handoff](examples/organization) (in Chinese)
+1. Record the goal, scope and next step when creating a task. The working directory selects the current task so two sessions can work independently.
+2. After authorized work, write decisions, evidence, results and remaining work back to the same card. The next person or agent runs `wk` in the task directory and checks the card before continuing.
+3. Share selected tasks, deliverables, knowledge and capabilities through Git. Each clone can map personal paths in `workspace-kit.local.json` and keep runtime data in `local/`.
 
-[User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md)
+The [cross-team example](examples/organization) follows a delivery across four workspaces. Each team confirms its own permissions.
+
+## Agent-friendly CLI
+
+Commands follow the questions an agent needs to answer as work progresses.
+
+| Command | Question |
+| --- | --- |
+| `wk` | Where am I? What is the current goal and scope? |
+| `wk find` | Which domains, skills and tools are available? |
+| `wk task` | How do I create, advance and resume a task? |
+| `wk repo` | Where are the source repositories and task-specific checkouts? |
+| `wk workspace` | How do I initialize a workspace and link to others? |
+| `wk check` | Which conventions need attention and what might fix them? |
+
+Discovery and queries are read-only by default. Agents can request structured results with `--json`, preview task updates with `--dry-run` and use `--if-match` to protect another person's changes.
+
+## Validation and evolution
+
+[Workspace conventions](docs/workspace.md) cover directory roles, naming, entry files, relationships and sharing boundaries. Agents can follow the same process when taking over an existing workspace or adapting it after a Kit upgrade.
+
+```text
+wk check --json → Review codes, paths and suggestions → Make authorized repairs → Check again
+```
+
+For example, if someone misspells `order-review` as `oder-review`, wk can flag the unknown domain. The agent checks the existing rules and references before correcting the typo and rerunning the check. Deciding whether a particular refund qualifies still requires domain rules and evidence.
+
+[Minimal workspace](examples/minimal) · [User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md)
