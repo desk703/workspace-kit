@@ -78,8 +78,8 @@ func TestExampleWorkspaces(t *testing.T) {
 				t.Fatal(err, text)
 			}
 			invokeWK(t, 0, "--root", dir, "check")
-			if !result[workspace.Validation](t, "--root", dir, "check").OK {
-				t.Fatal("unexpected check failure")
+			if v := result[workspace.Validation](t, "--root", dir, "check"); !v.OK || len(v.Findings) != 0 {
+				t.Fatal("unexpected findings in official example", v)
 			}
 		})
 	}
@@ -383,5 +383,63 @@ func TestSameTaskIDDifferentWorkspaces(t *testing.T) {
 	t.Chdir(filepath.Join(en, task, "docs"))
 	if got := result[workspace.Detail](t, "task", "show"); got.Revision != other.Revision || got.Task.Owner != "" {
 		t.Fatal(got)
+	}
+}
+
+func TestTemplateOutputChecks(t *testing.T) {
+	const src = "templates/task/article"
+	for _, bad := range []string{"docs", "repos", "test", "local", "output", "repo", "repos/extra", "excluded", "generated"} {
+		t.Run(bad, func(t *testing.T) {
+			root := exampleTree(t)
+			t.Chdir(filepath.Join(root, "team"))
+			dirs := src + "/directories.txt"
+			writeFixture(t, dirs, "")
+			switch bad {
+			case "excluded":
+				writeFixture(t, dirs, "docs/private\n")
+				writeFixture(t, "workspace-kit.local.json", `{"exclude":["private"]}`)
+			case "generated":
+				writeFixture(t, dirs, "local/cache\n")
+				writeFixture(t, "workspace-kit.local.json", `{"exclude":[".gitignore"]}`)
+			case "repos/extra":
+				writeFixture(t, dirs, "repos/extra/src\n")
+			default:
+				writeFixture(t, src+"/"+bad, "file")
+			}
+			before := snapshot(t, root)
+			expectFinding(t, "error", "template.invalid", src)
+			invokeWK(t, 1, "task", "templates", "article", "--json")
+			invokeWK(t, 1, "task", "new", "review", "--kind", "article")
+			if !maps.Equal(before, snapshot(t, root)) {
+				t.Fatal("invalid template caused writes")
+			}
+		})
+	}
+	t.Run("builtin", func(t *testing.T) {
+		root := exampleTree(t)
+		t.Chdir(filepath.Join(root, "minimal"))
+		writeFixture(t, "workspace-kit.local.json", `{"exclude":["local"]}`)
+		if v := result[workspace.Validation](t, "check"); len(v.Findings) != 0 {
+			t.Fatal(v)
+		}
+		rejectUnchanged(t, root, "task", "templates", "dev")
+		rejectUnchanged(t, root, "task", "new", "review", "--kind", "dev")
+	})
+	for _, team := range []string{"team", "team-en"} {
+		t.Run(team, func(t *testing.T) {
+			t.Chdir(filepath.Join(exampleTree(t), team))
+			guide := fixtureText(t, src+"/AGENTS.md")
+			preview := result[workspace.Template](t, "task", "templates", "article")
+			if !strings.Contains(preview.Instructions, guide) || !slices.Contains(preview.Dirs, "local") {
+				t.Fatal(preview)
+			}
+			invokeWK(t, 0, "task", "new", "review", "--kind", "article")
+			if !strings.Contains(fixtureText(t, "task/review/AGENTS.md"), guide) || fixtureText(t, "task/review/local/.gitignore") != "*\n" {
+				t.Fatal("task does not match its template")
+			}
+			if got := result[workspace.Validation](t, "check"); len(got.Findings) != 0 {
+				t.Fatal(got)
+			}
+		})
 	}
 }

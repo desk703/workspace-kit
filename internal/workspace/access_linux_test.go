@@ -25,7 +25,7 @@ func TestNoProtectedOpens(t *testing.T) {
 	fd, err := syscall.InotifyInit1(syscall.IN_NONBLOCK | syscall.IN_CLOEXEC)
 	must(t, err)
 	defer syscall.Close(fd)
-	for _, p := range []string{"task/tmp-x/TASK.md", "domains/restricted/AGENTS.md", "templates/task/private/TASK.md", "templates/task/brief/restricted/input", "private/app/.git", "task/visible/private/notes", "archive/old/restricted/notes", "skills/tmp-test/SKILL.md", "tools/restricted/AGENTS.md", "local/private/state", "skills/demo/scripts/helper", "tools/example/src/program"} {
+	for _, p := range []string{"task/tmp-x/TASK.md", "domains/restricted/AGENTS.md", "templates/task/private/TASK.md", "templates/task/brief/restricted/input", "private/app/.git", "task/visible/private/notes", "archive/old/restricted/notes", "skills/tmp-test/SKILL.md", "tools/restricted/AGENTS.md", "local/session", "local/private/state", "skills/demo/scripts/helper", "tools/example/src/program"} {
 		put(t, dir, p, "protected")
 		for _, name := range []string{filepath.Dir(p), p} {
 			_, err = syscall.InotifyAddWatch(fd, filepath.Join(dir, name), syscall.IN_OPEN)

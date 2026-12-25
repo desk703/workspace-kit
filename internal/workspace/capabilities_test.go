@@ -118,3 +118,19 @@ func TestDescriptionHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestOptionalSkillName(t *testing.T) {
+	dir := t.TempDir()
+	w := openTemp(t, dir)
+	const file = "skills/starter/SKILL.md"
+	for _, header := range []string{"", "name: starter", "name: \" starter \"", "name: 'starter'", "name: other\nname: again", "  name: nested", "name: |\n  other", "name: 'unfinished"} {
+		put(t, dir, file, "---\ndescription: Hello\n"+header+"\n---\nname: body\n")
+		if v := w.Check(); len(v.Findings) != 0 {
+			t.Fatalf("%q: %v", header, v)
+		}
+	}
+	put(t, dir, file, "---\nname: other\ndescription: |\n---\n")
+	if v := w.Check(); !v.OK || len(v.Findings) != 2 || v.Findings[0].Code != "discovery.description" || v.Findings[1].Code != "skill.name" {
+		t.Fatal(v)
+	}
+}
