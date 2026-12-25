@@ -2,43 +2,49 @@
 
 [English](README.md) · 简体中文
 
-**从工作区进入，从一件事接着做。** 在根目录运行 `wk` 查看共享知识、领域和能力入口。在一项任务或其普通子目录中运行同一命令，定位原卡、当前版本和下一步。无需先选任务，也没有全局的「当前任务」。
+**换一个会话，Agent 也能接着做。** Workspace Kit 把任务目标、已有进展、授权范围和下一步写在工作目录里的 Markdown 文件中。你和 Agent 都能读到同一份记录。
 
-[使用指南](docs/usage.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与验收](docs/development.zh-CN.md)
+打开工作区，可以了解团队约定和项目入口。进入某项任务的目录，就能从那件事继续。Agent 在两处都可以用同一个命令行工具 `wk` 找到相关文件。
 
-从[最小工作区](examples/minimal)看默认入口，或用[多工作区交接练习](examples/organization)验证父子任务、独立副本和跨组授权。
+[快速开始](#快速开始) · [核心理念](#核心理念) · [设计思路](#设计思路) · [示例](#示例)
 
-从 [GitHub Releases](https://github.com/desk703/workspace-kit/releases) 下载对应系统与架构的正式包，核对 SHA256SUMS，解压到 PATH 中的可写目录，运行 `wk version`。用 `wk update --check` 查新版，需要时运行 `wk update`。源码构建显示 `dev`，不参与升级。
+## 快速开始
 
-## 试用
+准备一个能读写本地文件、运行终端命令的 Agent。[安装 wk](docs/usage.zh-CN.md#安装-wk) 后打开一个空目录。直接把下面两段话分别发给两个会话即可。
 
-需要 Go 1.25 或更新版本。从源码仓根目录构建，把二进制所在目录加入当前终端的 PATH。Windows 可使用 `go build -o bin/wk.exe ./cmd/wk`。
+**1. 在空目录里开始一项任务。**
 
-```sh
-go build -o bin/wk ./cmd/wk
-export PATH="$PWD/bin:$PATH"
-wk --root examples/team
-cd examples/team/task/first-review/docs
-wk
-wk task show --handoff
-```
+> 先用 `wk --help` 查需要的命令。在这里初始化一个叫 Studio 的中文工作区，创建一张名为 `export` 的中文开发任务卡。把目标（将订单导出为 CSV）、下一步（确认导出列名）和授权范围（仅做规划）写到卡上，先不要写代码。
 
-尝试核对[初稿](examples/team/task/first-review/docs/draft.md)里的数字。第一步应看到任务和研究领域的入口，沿[研究指引](examples/team/domains/research/AGENTS.md)找到方法后，再读问卷原文。从同级的 `welcome` 进入时，不应看到待审稿件的进度。
+打开 **`task/export/TASK.md`**，你应该能直接读到目标和下一步。
 
-## 新建工作区
+**2. 换个会话接手。** 在 `task/export/` 里打开新会话，不粘贴前面的聊天记录。
 
-在自己选定的空目录中执行。以下示例会创建一项正式开发任务。
+> 在这里运行 `wk`，读一下任务原卡。我们要做什么？还有什么没定？这次我允许你做到哪一步？只回答，不改文件。
 
-```sh
-wk workspace init --name Studio --lang zh
-wk task templates
-wk task new export --kind dev --lang zh
-cd task/export
-wk
-wk task update --status active --next "确定导出格式"
-wk check
-```
+Agent 应该能说出要把订单导出为 CSV、列名还有待确认，并停在回答这一步。你也可以换一个能访问同一目录的 Agent 再试一次。
 
-根入口是 AGENTS.md，任务入口是 AGENTS.md 和 TASK.md。人明确要求或授权后才建卡。已有业务约定和上下文由使用者维护。默认仅在本机处理文件，任务目录可包含私有材料。首次提交前检查忽略规则。
+## 核心理念
 
-正式版从 v1.0.0 开始，工作区和 JSON 协议沿用 schemaVersion 2。旧工作区请先在独立目录验证[迁移与回退](docs/usage.zh-CN.md#迁移与回退)。
+- **把决定留在工作现场。** 人能直接查看、修改任务卡，也可以用 Git 管理版本。获准推进后，Agent 把决定、证据和下一步写回原卡。
+- **从所在目录判断上下文。** 两个会话分别打开不同任务，就能各自推进，无需切换全局的「当前任务」。
+- **把授权范围说清楚。** 只要求评审时保持只读。创建任务或子任务需要人明确授权。关联仓库或其他工作区不会自动获得修改权限。
+
+## 设计思路
+
+| Agent 要解决的问题 | 去哪里找 |
+| --- | --- |
+| 我在哪个工作区，该遵守什么约定？ | `workspace-kit.json` 标识工作区，`AGENTS.md` 说明协作规则。 |
+| 这件事需要哪些知识？ | `context/` 存放共享背景，`domains/` 提供领域指引，`skills/` 记录可复用的方法。 |
+| 上次做到哪里了？ | `task/<id>/TASK.md` 记录目标、授权、进展和下一步。相关材料就放在卡片旁边。 |
+| 需要改哪些代码？ | 一张卡可以关联多个仓库，也可以要求独立工作副本。缺少指定副本时，Kit 会阻止误用共享副本。 |
+
+从一个工作区和一张任务卡开始。需要时再加模板、领域指南或关联其他工作区。Kit 负责定位文件、检查结构，Agent 按指引阅读资料、判断证据。
+
+## 示例
+
+- [最小工作区](examples/minimal) 展示还没有任务时的基本结构。
+- [编辑审稿](examples/team/task/first-review) 展示怎样从初稿追溯来源。可以让 Agent 判断「一半受访者」是否准确。[问卷原文](examples/team/domains/research/survey.md)里发出 60 份、收回 40 份，其中 30 份要求增加案例。
+- [跨团队交接](examples/organization) 展示一份交付物怎样在四个工作区间流转，各组分别确认授权。
+
+[使用指南](docs/usage.zh-CN.md) · [版本与升级](docs/usage.zh-CN.md#版本与升级) · [迁移与回退](docs/usage.zh-CN.md#迁移与回退) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md)

@@ -2,12 +2,26 @@
 
 [English](usage.md) · [首页](../README.zh-CN.md)
 
+## 安装 wk
+
+从 [GitHub Releases](https://github.com/desk703/workspace-kit/releases) 下载对应系统和处理器架构的压缩包。核对压缩包的 SHA-256 与 `SHA256SUMS` 中对应的值一致后，再解压。将 `wk` 或 `wk.exe` 放到 Agent 的 PATH 中，在 Agent 使用的终端运行 `wk version` 验证安装。
+
+如果还没有正式版，可用 Go 1.25 或更新版本在源码仓根目录构建。
+
+```sh
+go build -o bin/wk ./cmd/wk
+export PATH="$PWD/bin:$PATH"
+wk version
+```
+
+Windows 使用 `go build -o bin/wk.exe ./cmd/wk`，把 `bin` 的完整路径加入 PATH。源码构建显示 `dev`，不参与升级。正式版本从 v1.0.0 开始，工作区和 JSON 格式采用 schemaVersion 2。
+
 ## 从哪里开始
 
 运行 `wk`。向上查找最近的 `workspace-kit.json`，在 Git 仓或 worktree 的 .git 边界停止。没有配置时说明如何初始化。`--root DIR` 精确打开指定工作区根，从根视角查询。进入独立工程时要回到外层任务，可显式传根和任务 ID。无需为普通子目录生成说明文件。
 
 - `wk --help` 查看命令。`wk task update --help` 查看更新选项。先写命令和位置参数，再写选项。
-- `--lang en|zh|auto` 选择语言，依次参考 WK_LANG、LC_ALL、LC_MESSAGES、LANG、系统地区。生成的指引和模板沿用创建时的语言。切换语言不会翻译已有材料。
+- 命令行和新生成的文件默认使用英文。在 Agent 的环境中设置 `WK_LANG=zh` 使用中文，或设置 `WK_LANG=auto` 跟随系统。单次 `--lang en|zh|auto` 优先于 WK_LANG。仅在 auto 模式下依次参考 LC_ALL、LC_MESSAGES、LANG 和系统地区。切换语言不会翻译已有指引和任务卡。
 - `--json` 指定 [JSON v2](client.zh-CN.md)。`wk version` 返回程序版本。
 
 ## 版本与升级

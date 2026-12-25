@@ -27,7 +27,7 @@ Read, preview and write the same header boundaries. Verify revision and source b
 | Compare builds | `go run ./scripts/check.go -compare /path/to/old/wk`. Add `-candidate /path/to/new/wk` to supply an existing candidate |
 | Package | `sh scripts/build.sh` on macOS or Linux. A failed pre-release check stops new packages |
 
-`check.go` runs static checks and uncached Go tests. Daily CLI tests call the command implementation directly. The two-process test builds or reuses a real executable. Only CLI tests run against the baseline. Internal tests always describe the current source. Use trusted builds only. Pushes and pull requests do not run checks automatically.
+`check.go` runs static checks and uncached Go tests. Daily CLI tests call the command implementation directly. The two-process test builds or reuses a real executable. Only CLI tests run against the baseline. Internal tests always describe the current source. Use trusted builds only. Ordinary branch pushes and pull requests do not run checks automatically. The release workflow tests the tagged build.
 
 ## What matters
 
@@ -45,6 +45,15 @@ Keep expectations stable for routine changes. For a new capability, approved bre
 
 `sh scripts/build.sh` uses tar, zip, unzip and shasum to build in `dist/dev/`. It tests the candidate executable before checking that all six packages contain only wk or wk.exe. Cross-compilation cannot verify native execution. Upgrade tests use ephemeral keys and simulated responses without contacting GitHub.
 
-Before the first release, generate and back up a signing key in a secure location with `openssl genpkey -algorithm ED25519 -out wk-release.pem`. Store the PEM as the Actions secret `WK_RELEASE_KEY`. Restrict release tag creation and workflow edits. Never commit the private key. Keep using the same key or existing installations will need a manual reinstall.
+Before the first release, check [Actions secrets](https://github.com/desk703/workspace-kit/settings/secrets/actions) for `WK_RELEASE_KEY`. If missing, generate an Ed25519 key outside the checkout with `openssl genpkey -algorithm ED25519 -out wk-release.pem`. Back it up securely and save the full PEM as that repository secret. Restrict release tag creation and workflow edits. Never commit the private key. Keep using the same key or existing installations will need a manual reinstall.
 
-Only with authorization, push a new stable tag such as `v1.0.0` on a commit merged into main. The Release workflow extracts the public key and passes `WK_RELEASE_PUBLIC_KEY` to `sh scripts/build.sh "$TAG"` to embed the key and product version. It uploads six versioned archives, SHA256SUMS and its signature to a matching draft, then publishes. Inspect any draft after a failure. Never overwrite a published version.
+Only with release authorization, fetch main and verify the intended commit. For the first stable release, create a fresh tag and push that tag alone.
+
+```sh
+git fetch origin main --tags
+git log -1 --oneline origin/main
+git tag v1.0.0 origin/main
+git push origin refs/tags/v1.0.0
+```
+
+Check [Release runs](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) and [published assets](https://github.com/desk703/workspace-kit/releases). The Release workflow extracts the public key and passes `WK_RELEASE_PUBLIC_KEY` to `sh scripts/build.sh "$TAG"` to embed the key and product version. It uploads six versioned archives, SHA256SUMS and its signature to a matching draft, then publishes. Inspect any draft after a failure. Never overwrite a published version.

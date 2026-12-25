@@ -2,11 +2,25 @@
 
 [简体中文](usage.zh-CN.md) · [Home](../README.md)
 
+## Install wk
+
+Download the archive for your operating system and processor from [GitHub Releases](https://github.com/desk703/workspace-kit/releases). Compare its SHA-256 with the matching line in `SHA256SUMS` before extracting it. Put `wk` or `wk.exe` in a directory on the agent's PATH and run `wk version` from the same terminal the agent uses.
+
+If there is no release yet, build from the repository root using Go 1.25 or newer.
+
+```sh
+go build -o bin/wk ./cmd/wk
+export PATH="$PWD/bin:$PATH"
+wk version
+```
+
+On Windows, use `go build -o bin/wk.exe ./cmd/wk` and add the full path to `bin` to PATH. Source builds report `dev` and skip upgrades. Product releases start at v1.0.0. The workspace and JSON formats use schemaVersion 2.
+
 ## Entry points
 
 Run `wk`. Discovery stops at the nearest workspace-kit.json or Git boundary, including a worktree .git file. A missing workspace reports how to initialize one. `--root DIR` uses that exact workspace root as the starting location. From a nested repository specify both the outer root and a task ID.
 
-Use `wk --help` or `wk task update --help`. Put positional arguments before flags. `--lang en|zh|auto` overrides WK_LANG, LC_ALL, LC_MESSAGES, LANG and the system locale in that order. Generated guides and cards retain their creation language. `wk version` reports the CLI version. See [JSON v2](client.md) for `--json`.
+Use `wk --help` or `wk task update --help`. Put positional arguments before flags. The CLI and newly generated files default to English. Use `WK_LANG=zh` for Chinese or `WK_LANG=auto` to follow the system. A single `--lang en|zh|auto` overrides WK_LANG. Only auto consults LC_ALL, LC_MESSAGES, LANG and the system locale in that order. Switching languages leaves existing guides and cards untouched. `wk version` reports the CLI version. See [JSON v2](client.md) for `--json`.
 
 ## Versions and upgrades
 

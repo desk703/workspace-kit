@@ -10,7 +10,7 @@ import (
 )
 
 func usage(lang i18n.Language) string {
-	return lang.Text("Run wk to locate your work. --lang auto follows the system.\n", "运行 wk 定位工作。--lang auto 跟随系统。\n") +
+	return lang.Text("Run wk to locate your work. English is the default. --lang auto follows the system.\n", "运行 wk 定位工作。默认使用英文，--lang auto 跟随系统。\n") +
 		`wk [--root DIR] [--json] [--lang auto|en|zh]
   workspace init [--name NAME] [--id ID] | list | link NAME PATH | unlink NAME
   task templates [KIND]
