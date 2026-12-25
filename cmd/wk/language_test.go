@@ -38,18 +38,6 @@ func TestSystemLanguage(t *testing.T) {
 	}
 }
 
-func invokeWK(t *testing.T, want int, args ...string) (string, string) {
-	t.Helper()
-	var out, stderr bytes.Buffer
-	if rc := run(args, &out, &stderr); rc != want || (rc == 0 && stderr.Len() != 0) || (rc != 0 && stderr.Len() == 0 && out.Len() == 0) {
-		t.Fatalf("%v: exit %d, stdout %q, stderr %q", args, rc, out.String(), stderr.String())
-	}
-	if strings.Contains(out.String()+stderr.String(), "%!") {
-		t.Fatalf("bad format: %s %s", out.String(), stderr.String())
-	}
-	return out.String(), stderr.String()
-}
-
 func TestLanguageSelection(t *testing.T) {
 	t.Setenv("LC_ALL", "zh_CN.UTF-8")
 	for _, tc := range []struct {

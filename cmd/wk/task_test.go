@@ -2,8 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +20,7 @@ func result[T any](t *testing.T, args ...string) T {
 		Version       string
 		Result        T
 	}
-	if err := json.Unmarshal([]byte(s), &data); err != nil || data.SchemaVersion != 2 || data.Version != version {
+	if err := json.Unmarshal([]byte(s), &data); err != nil || data.SchemaVersion != 2 || data.Version == "" || data.Version != testVersion() {
 		t.Fatalf("%s %v", s, err)
 	}
 	return data.Result
@@ -27,7 +29,12 @@ func TestFreshStartAndLifecycle(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	invokeWK(t, 1)
+	writeFixture(t, "AGENTS.md", "keep")
 	result[workspace.View](t, "workspace", "init", "--name", "Group")
+	if fixtureText(t, "AGENTS.md") != "keep" {
+		t.Fatal("existing guide changed")
+	}
+	rejectUnchanged(t, dir, "workspace", "init", "--id", "other")
 	result[workspace.Task](t, "task", "new", "root", "--kind", "dev")
 	result[workspace.Task](t, "task", "new", "child", "--kind", "research", "--parent", "root")
 	invokeWK(t, 1, "task", "show")
@@ -46,12 +53,26 @@ func TestFreshStartAndLifecycle(t *testing.T) {
 		t.Fatal(d)
 	}
 	result[workspace.Detail](t, "task", "update", "--status", "active", "--next", "Follow up", "--if-match", v.Revision)
-	invokeWK(t, 1, "task", "update", "--status", "done", "--if-match", v.Revision)
+	if fixtureText(t, "../TASK.md") != d.Body || d.Revision != v.Revision {
+		t.Fatal("preview mismatch")
+	}
+	rejectUnchanged(t, dir, "task", "update", "--status", "done", "--if-match", v.Revision)
 	summary := result[workspace.Detail](t, "task", "show", "--handoff")
 	if summary.Task.Next != "Follow up" || summary.Body != "" || len(summary.Handoff) == 0 {
 		t.Fatal(summary)
 	}
 	t.Chdir(dir)
+	before := snapshot(t, "task/root")
+	result[workspace.Task](t, "task", "archive", "root")
+	rejectUnchanged(t, dir, "task", "new", "root")
+	rejectUnchanged(t, dir, "task", "update", "root", "--status", "done")
+	if !result[workspace.Detail](t, "task", "show", "root", "--archived").Task.Archived {
+		t.Fatal("archive state")
+	}
+	result[workspace.Task](t, "task", "restore", "root")
+	if !maps.Equal(before, snapshot(t, "task/root")) {
+		t.Fatal("archive roundtrip changed data")
+	}
 	result[workspace.Task](t, "task", "archive", "root")
 	result[workspace.Detail](t, "task", "update", "child", "--next", "Continue independently")
 	result[workspace.Validation](t, "check")
@@ -70,6 +91,23 @@ func TestDiscoveryCLI(t *testing.T) {
 	}
 	if len(result[[]workspace.Template](t, "task", "templates")) != 4 {
 		t.Fatal("templates")
+	}
+	if result[string](t, "version") != testVersion() {
+		t.Fatal("version mismatch")
+	}
+	for kind, dirs := range map[string][]string{"general": {}, "dev": {"docs", "local", "repos", "test"}, "debug": {"docs", "local", "test"}, "research": {"docs", "local", "output"}} {
+		invokeWK(t, 0, "task", "new", kind, "--kind", kind)
+		entries, err := os.ReadDir(filepath.Join("task", kind))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		if !slices.Equal(names, append([]string{"AGENTS.md", "TASK.md"}, dirs...)) {
+			t.Fatal(kind, names)
+		}
 	}
 	template := result[workspace.Template](t, "task", "templates", "debug")
 	if len(template.Dirs) != 3 || template.Card == "" {
@@ -91,12 +129,9 @@ func TestDiscoveryCLI(t *testing.T) {
 }
 
 func TestExampleScopes(t *testing.T) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
+	examples := exampleTree(t)
 	for _, name := range []string{"team", "team-en"} {
-		root := filepath.Join(cwd, "../../examples", name)
+		root := filepath.Join(examples, name)
 		for dir, scope := range map[string]string{".": "workspace", "task": "tasks", "task/first-review/docs": "task", "task/welcome": "task", "domains/research": "domain"} {
 			t.Chdir(filepath.Join(root, dir))
 			v := result[workspace.View](t)
@@ -171,6 +206,16 @@ func TestPartialSearch(t *testing.T) {
 			t.Fatal(out)
 		}
 	}
+	empty, _ := invokeWK(t, 0, "task", "list", "--query", "zero", "--json")
+	var listing struct {
+		Incomplete               bool
+		ValidCount, InvalidCount int
+		Result                   []workspace.Task
+		Warnings                 []string
+	}
+	if err := json.Unmarshal([]byte(empty), &listing); err != nil || !listing.Incomplete || listing.ValidCount != 1 || listing.InvalidCount != 1 || len(listing.Result) != 0 || len(listing.Warnings) == 0 {
+		t.Fatal(empty, err)
+	}
 	invokeWK(t, 1, "check")
 	invokeWK(t, 1, "repo", "remove", "web")
 	invokeWK(t, 0, "task", "new", "another")
@@ -183,10 +228,7 @@ func TestPartialSearch(t *testing.T) {
 }
 
 func TestOrganizationHandoff(t *testing.T) {
-	base, err := filepath.Abs("../../examples/organization")
-	if err != nil {
-		t.Fatal(err)
-	}
+	base := filepath.Join(exampleTree(t), "organization")
 	t.Chdir(filepath.Join(base, "content-workspace/task/title"))
 	v := result[workspace.View](t)
 	if v.Task.ID != "title" || !strings.Contains(v.Current, "v2") || !strings.Contains(v.Authorization, "不得改设计稿") {

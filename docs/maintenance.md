@@ -15,7 +15,7 @@ Each project chooses a version and maintains its own workflows, professional mat
 | `cmd/wk` | CLI arguments, version reporting, output, and exit codes |
 | `examples/team-en`, `examples/team` | Self-contained English and Chinese examples with flat tasks and an article template |
 | `docs` | [Commands and configuration](usage.md), [JSON v2 client integration](client.md), and maintenance notes |
-| [Development regression suite](../tests/regression/README.md) | Fixed workspaces and public CLI tests shared across versions |
+| [Acceptance guide](acceptance.md) | Go tests, seven shared examples, binary comparisons and agent sessions |
 | `scripts/check.go` | Static analysis, unit tests, and example runs on the current OS |
 | `scripts/build.sh` | Checks, cross-compilation, and archive verification on macOS or Linux |
 
@@ -30,12 +30,12 @@ Use Go 1.25 or later at the repository root. Run checks and packaging locally. P
 | Task | With wk installed | From source |
 | --- | --- | --- |
 | Verify on the current platform, including Windows PowerShell | `wk check run verify` | `go run ./scripts/check.go` |
-| Full pre-release checks on macOS or Linux | `wk check run regression` | `go run ./scripts/check.go -regression` |
+| Verify the built CLI before release | `wk check run regression` | `go run ./scripts/check.go -regression` |
 | Full checks and packaging on macOS or Linux | `wk check run package` | `sh scripts/build.sh` |
 
-Verification runs `go vet`, uncached unit tests, then `wk` and `wk check` on all seven example workspaces. It stops at the first failure. Full regression uses the executable just built from this checkout. It requires Python 3.10+ (`python3`), Git 2.30+ and symlink support. Check this run’s exit status and observations before reading `tests/regression/.runs/latest.json`. An early failure may leave an older report. The source checkout exposes the check. Building a single executable, installing it and running it require no regression tools.
+Both checks run `go vet` and uncached Go tests. The same CLI tests use temporary copies of the seven official examples. Daily checks run in process. Pre-release checks launch the freshly built executable. On supported hosts, run `go run ./scripts/check.go -race` for race detection.
 
-Keep the suite fixed for routine changes. To compare trusted builds directly, run `python3 -B tests/regression/run.py ./new/wk --compare ./old/wk` from the source root. Investigate every candidate failure, including failures shared by both builds. Review observations separately. Update expectations in a distinct change only for agreed contract changes, new capabilities or a demonstrated coverage gap. Include the input, intended behavior and before/after results.
+Run `go run ./scripts/check.go -compare /path/to/old/wk` to compare trusted builds. Add `-candidate /path/to/new/wk` to supply a prebuilt candidate. Only CLI tests run against the baseline. Internal tests always describe the current source. Read the exit status and `tests/.runs/latest.json` for failures, skips, observations and changes. Keep the test inputs fixed across builds. Review expectation changes separately with their rationale and before/after evidence. No Python dependency or test configuration is added to user workspaces.
 
 Packaging runs full regression first. It also requires `tar`, `zip`, `unzip`, and `shasum`. The script writes six archives and `SHA256SUMS` to `dist/` and checks them. Cross-compilation verifies the build. To verify behavior on a target OS, run the tests on that OS.
 

@@ -1,24 +1,51 @@
-# Kit 2.0 回归与独立会话
+# Workspace Kit 测试与验收
 
 [设计](design.md) · [维护](maintenance.zh-CN.md) · [脚本切换](changes.zh-CN.md)
 
-## 可以重复的程序验证
+## 一个行为由谁验证
 
-每轮版本交付从仓库根运行 `go run ./scripts/check.go -regression`。先完成静态检查、单元测试与七个示例，再对刚构建的 wk 运行[跨版本场景与判定规则](../tests/regression/README.md)。下表保留需要观察实现内部行为的测试。
+先确定用户能观察到的结果，再决定把断言放在哪里。固定用例比较两个版本。内部实现、普通文案和可降级的摘要可以变化。工作对象、授权、原卡和 Git 现场必须准确。
 
-在干净检出中执行。测试只用虚构资料、临时目录和本地 Git。`scripts/check.go` 依次验证最小示例、两套团队示例和组织中的四个独立工作区。
+| 问题 | 验证位置 | 复用方式 |
+| --- | --- | --- |
+| 解析、并发和文件保护是否正确 | [工作区内部测试](../internal/workspace) 和 [语言测试](../internal/i18n) | 在实现旁验证只有进程内才能观察的事实，例如受保护文件是否被打开 |
+| 用户执行命令后看到什么、改变了什么 | [CLI 测试](../cmd/wk) 的 invokeWK、result 和 [示例场景](../cmd/wk/examples_test.go) | 日常直接调用命令实现，交付前同一批断言切换到真实程序。通过退出码、JSON、文件树和 Git 状态核对结果 |
+| Agent 能否找到材料并遵守授权 | 下方独立会话记录 | 使用相同的起点和示例，在新会话人工复核。模型、宿主、入口指引或授权约定变化时复测 |
 
-```sh
-go run ./scripts/check.go
-go test -count=1 ./...
-go test -race -count=1 ./...
-go vet ./...
-go build -o bin/wk ./cmd/wk
-```
+所有自动化场景用 Go 标准测试工具发现。只维护一份 [examples](../examples)。涉及已有工作区时复制整棵示例目录，保留跨组相对路径。异常配置、仓库与工作树在临时目录中构造，禁止用真实业务数据。程序只能选可信构建，临时目录不提供进程隔离。
+
+## 每轮迭代怎么跑
+
+在干净的 Kit 源码根运行，选用与阶段相符的一条命令。日常和交付验证均含静态检查、内部测试、CLI 和示例场景。交付路径对 CLI 使用独立进程，无须另跑一套相同场景。
+
+| 时机 | 命令 | 核对内容 |
+| --- | --- | --- |
+| 日常 | `wk check run verify` 或 `go run ./scripts/check.go` | 进程内执行，快速定位。可用 `go test -count=1 ./cmd/wk -run TestExampleTemplate` 单项复现 |
+| 修改锁、并发或文件操作 | `go run ./scripts/check.go -race` | 在支持竞态检测的主机运行，保留同一报告格式 |
+| 版本交付 | `wk check run regression` 或 `go run ./scripts/check.go -regression` | 构建当前 wk，再用真实文件路径、参数和退出码验证 |
+| 对照旧版 | `go run ./scripts/check.go -compare /path/to/old/wk` | 构建当前版本，也可加 `-candidate /path/to/new/wk` 指定候选。两版共用 CLI 用例，内部测试只代表当前源码 |
+| 发行打包 | `wk check run package` 或 `sh scripts/build.sh` | 先运行交付验证。失败停止生成新包，旧 dist 不代表本轮结果。六个归档各只含 wk 或 wk.exe |
+
+**报告与结论。** [检查脚本](../scripts/check.go) 读取 Go 测试事件。每次运行覆盖本机 `tests/.runs/latest.json`。关注命令退出码、passed 和 stage，异常中止后不要沿用上次报告。记录 Git 提交、平台、Go 版本、suite 输入指纹和实际程序的 SHA-256。cases 包含父测试与子测试，不能直接相加作为缺陷数。failures 保留诊断，observations 列出观察项，changes 比较同名 CLI 用例的结果和观察。交付前保留本轮报告，勿提交本机路径、临时文件或凭据。
+
+- 候选失败或验证工具出错会返回非零。逐项检查候选失败，包含两版共同失败的项目。对照版测试失败只提供差异。核对跳过项目与平台覆盖，未执行的场景不计为通过。
+- 错选对象、越权、覆盖原文、丢失材料、核心流程不可用均阻止交付。摘要需要回看原卡且原文、授权和复核提示完整时记为观察项。跨平台构建不代表在目标平台运行过。
+- 常规迭代保持基准稳定。新增重要能力、确认破坏性变更或发现高风险漏测时，优先扩展现有用例。用单独提交说明原预期、新约定、原因和同一输入下两版结果。不得为消除失败放宽断言。旧数据由迁移 Agent 另行复核工作事实、授权、证据和业务脚本。
+
+## 共享样例与关键用例
+
+| 入口 | 复测内容 |
+| --- | --- |
+| [最小工作区](../examples/minimal) | 初始化与默认入口、仓库登记、模板单独引用、活动和归档引用、本机映射与解除登记 |
+| [中文编辑部](../examples/team) 与 [英文编辑部](../examples/team-en) | 任务定位、领域和 Skill、原文与摘要、模板复制和未来文件。批量场景保留原有 3 张卡，增加 200 张，核对总数 203 和筛出的 100 张进行中子卡 |
+| [组织交接](../examples/organization) | 协调、应用、设计和文案四个工作区。核对关联身份、独立副本、交付物和各组授权 |
 
 | 要核对的行为 | 关键用例 | 验收重点 |
 | --- | --- | --- |
-| 移动前保留现场 | TestPreserveExternalGitWorktree、TestMoveOrdinaryMaterial、TestNestedCheckoutPreventsMove | 临时裸仓库、无后缀、隐藏目录、独立管理目录及普通资料。核对退出码、源卡、目标路径、未提交内容、worktree 登记与状态 |
+| 样例与批量检索 | TestExampleWorkspaces、TestExampleScopes、TestExampleReview、TestExampleBatch | 七个根的身份、深层入口、嵌套进展、只读文件树、批量过滤 |
+| 创建与更新 | TestFreshStartAndLifecycle、TestDiscoveryCLI、TestExampleEdits、TestExampleTemplate | 四类内置模板、业务文件、预览与落盘一致、旧版本拒写、卡头字节和历史记录 |
+| 工作关系 | TestExampleLinks、TestExampleRepoReferences、TestExampleMappedRepository、TestExampleAppCheckout | 关联被替换、受保护引用、登记解除后保留检出、共享仓库正常但任务副本缺失 |
+| 移动前保留现场 | TestPreserveExternalGitWorktree、TestMoveOrdinaryMaterial、TestNestedCheckoutPreventsMove、TestArchiveBoundaries | 临时裸仓库、无后缀、隐藏目录、独立管理目录及普通资料。核对退出码、源卡、目标路径、未提交内容、worktree 登记与状态 |
 | 选择真正的任务副本 | TestCheckoutLifecycleFromDocs、TestTwoWorktreesAndGitValidation、TestRefuseAmbiguousCopiesAndRestore | 干净主仓、缺失副本、分支差异、未提交改动、错配指针、旧目录冲突、解除要求后迁出与往返移动 |
 | 授权与版本 | TestAuthorizationSurfaces、TestAuthorizationMarkdownBoundaries、TestConcurrentTaskUpdates | 在任务根和 docs 验证中英文启动与交接的文本和 JSON。父任务无权替子任务授权，旧版本不能覆盖新卡 |
 | 受保护路径 | TestExcludedAcrossDiscoveryAndWrites、TestNoProtectedOpens | 共享和本机规则叠加。Linux 用 inotify 监听被保护的文件和目录，另读可见卡验证监听生效 |

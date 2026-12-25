@@ -2,12 +2,50 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+// All CLI scenarios use the same assertions in process and against a build.
+// Only the test executable reads these variables, never the shipped CLI.
+func execute(t *testing.T, args []string, out, stderr *bytes.Buffer) int {
+	t.Helper()
+	binary := os.Getenv("WK_TEST_BINARY")
+	if binary == "" {
+		return run(args, out, stderr)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Stdout, cmd.Stderr = out, stderr
+	err := cmd.Run()
+	if err == nil {
+		return 0
+	}
+	if e, ok := err.(*exec.ExitError); ok && e.Exited() {
+		return e.ExitCode()
+	}
+	t.Fatalf("wk %q: %v", args, err)
+	return -1
+}
+
+func invokeWK(t *testing.T, want int, args ...string) (string, string) {
+	t.Helper()
+	var out, stderr bytes.Buffer
+	if rc := execute(t, args, &out, &stderr); rc != want || (rc == 0 && stderr.Len() != 0) || (rc != 0 && stderr.Len() == 0 && out.Len() == 0) {
+		t.Fatalf("%v: exit %d, stdout %q, stderr %q", args, rc, out.String(), stderr.String())
+	}
+	if strings.Contains(out.String()+stderr.String(), "%!") {
+		t.Fatalf("bad format: %s %s", out.String(), stderr.String())
+	}
+	return out.String(), stderr.String()
+}
 
 // Run the test executable as a portable helper with a literal argument.
 func TestCheckHelper(t *testing.T) {
@@ -55,7 +93,7 @@ func TestExplicitRun(t *testing.T) {
 	}
 	for _, args := range [][]string{{}, {"check"}, {"check", "list"}, {"check", "run", "sample"}} {
 		var out, stderr bytes.Buffer
-		if code := run(append(args, "--root", dir), &out, &stderr); code != 0 {
+		if code := execute(t, append(args, "--root", dir), &out, &stderr); code != 0 {
 			t.Fatal(code, stderr.String())
 		}
 		if len(args) == 2 && out.String() != "failure negative\nsample test\n" {
@@ -66,4 +104,11 @@ func TestExplicitRun(t *testing.T) {
 			t.Fatalf("%v: %v", args, err)
 		}
 	}
+}
+
+func testVersion() string {
+	if os.Getenv("WK_TEST_BINARY") != "" && os.Getenv("WK_TEST_VERSION") != "" {
+		return os.Getenv("WK_TEST_VERSION")
+	}
+	return version
 }

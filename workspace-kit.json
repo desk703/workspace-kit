@@ -3,11 +3,11 @@
   "id": "workspace-kit", "name": "Workspace Kit",
   "checks": {
     "verify": {
-      "description": "在本机运行 Go 静态检查、单元测试和团队示例",
+      "description": "静态检查、内部测试和 CLI 场景（进程内）",
       "command": ["go", "run", "./scripts/check.go"]
     },
     "regression": {
-      "description": "完成日常验证，再用本次构建的 wk 运行开发回归",
+      "description": "静态检查、内部测试和同一套 CLI 场景（本次构建的 wk）",
       "command": ["go", "run", "./scripts/check.go", "-regression"]
     },
     "package": {

@@ -189,3 +189,21 @@ func TestCheckoutLifecycleFromDocs(t *testing.T) {
 		invokeWK(t, 0, "check", "--git")
 	}
 }
+
+func TestArchiveBoundaries(t *testing.T) {
+	for _, material := range []string{"nested-workspace", "symlink"} {
+		t.Run(material, func(t *testing.T) {
+			root := exampleTree(t)
+			t.Chdir(filepath.Join(root, "team"))
+			const target = "task/first-review/docs/other"
+			if material == "symlink" {
+				if err := os.Symlink("draft.md", target); err != nil {
+					t.Skip(err)
+				}
+			} else {
+				writeFixture(t, filepath.Join(target, "workspace-kit.json"), `{"schemaVersion":2,"id":"inner","name":"Inner"}`)
+			}
+			rejectUnchanged(t, root, "task", "archive", "first-review")
+		})
+	}
+}
