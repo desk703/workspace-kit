@@ -2,12 +2,12 @@
 
 [English](client.md) · [命令](usage.zh-CN.md)
 
-加 `--json` 后先核对 schemaVersion 为 2，再按命令读取 result。version 是程序版本。root 为工作区绝对路径，workspace 为显示名称。版本查询省略后两项。最小根视图如下。
+加 `--json` 后先核对 schemaVersion 为 2，再按命令读取 result。version 是程序版本。root 为工作区绝对路径，workspace 为显示名称。version 和 update 查询省略后两项。最小根视图如下。
 
 ```json
 {
   "schemaVersion": 2,
-  "version": "2.0.0",
+  "version": "1.0.0",
   "root": "/example",
   "workspace": "Studio",
   "workspaceId": "studio",
@@ -31,6 +31,7 @@
 | task show/update | task、revision。完整读取和预览带 body。交接摘要按需返回 header、goal、authorization、current、sections、related、handoff、warnings |
 | repo add/remove | 名称到 owner/repo 的映射 |
 | repo path、version | 字符串 |
+| update --check | current、可选 latest（无 v 前缀）、available、major、updated（查询恒为 false）。开发构建或暂无正式版时省略 latest。仅在 available 为 true 时提示 |
 | repo list/status | 仓库数组，包含 name、id、declared、path。可选 mapped、taskCopy。状态查询补充 state 和可用的 Git 信息 |
 | check list | 检查名称到用途的映射，不含执行参数 |
 | check | ok、findings。每个问题包含 level、path、message |

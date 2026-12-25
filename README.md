@@ -1,4 +1,4 @@
-# Workspace Kit 2
+# Workspace Kit
 
 English · [简体中文](README.zh-CN.md)
 
@@ -7,6 +7,8 @@ English · [简体中文](README.zh-CN.md)
 [User guide](docs/usage.md) · [JSON v2](docs/client.md) · [Development and acceptance](docs/development.md)
 
 Try the [minimal workspace](examples/minimal) or follow the [multi-workspace handoff](examples/organization) with independent checkouts and review scopes.
+
+Download a matching archive from [GitHub Releases](https://github.com/desk703/workspace-kit/releases), check SHA256SUMS, extract to a writable directory on PATH and run `wk version`. Check with `wk update --check` and install on request with `wk update`. Source builds report `dev` and skip updates.
 
 ## Try the editorial example
 
@@ -39,4 +41,4 @@ wk check
 
 The workspace starts with AGENTS.md. Each task has its own AGENTS.md and TASK.md. Agents should create tasks only with explicit human authorization. Keep private evidence and machine settings out of version control. Queries operate locally.
 
-Version 2 changes commands and file formats. Test [migration and rollback](docs/usage.md#migration-and-rollback) in a separate directory first.
+Stable releases start at v1.0.0. Workspaces and JSON retain schemaVersion 2. Test [migration and rollback](docs/usage.md#migration-and-rollback) in a separate directory first.

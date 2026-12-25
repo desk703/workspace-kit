@@ -3,3 +3,5 @@
 先运行 wk，按需读取相关指南。没有当前任务时才用 wk task list 查找工作，不默认选择任务。仅在人明确要求或授权建卡时才创建任务，子任务同样适用。超出范围前说明影响并取得授权。仅查询、讨论或审阅时保持只读。获准推进工作时再将决定、结果和下一步写回原卡。
 
 context/ 共享知识，domains/ 专业领域，skills/ 方法，tools/ 工具，templates/task/ 自定义模板，repos/ 工作副本，task/ 任务，archive/ 归档。目录按需创建。用 wk task templates 查看模板。妥善保管 workspace-kit.local.json 与 local/ 本机材料。
+
+初始化工作区或新建正式任务后，若允许联网，可运行一次 wk update --check --json。有新版时提醒用户，查询失败不影响任务。仅在用户明确要求时升级。

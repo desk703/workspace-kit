@@ -39,6 +39,12 @@ Read, preview and write the same header boundaries. Verify revision and source b
 
 Check the exit code first. The script overwrites the ignored `tests/.runs/latest.json`. Identify inputs by suite fingerprint and executable SHA-256. Review failures, skips, observations and differences. Avoid counting a parent and its subtests twice. Candidate failures and tool errors block delivery. Baseline failures are for comparison. Review degraded progress summaries manually when the source, authorization and warning remain intact. Disclose skipped tests and untested platforms.
 
-Keep expectations stable for routine changes. For a new capability, approved breaking change or material coverage gap, document the input, rationale and both build results in a separate commit. Extend nearby Go tests. Avoid duplicate fixtures and whole-output snapshots. Update client guidance and migration steps for protocol changes. The CLI version lives in `internal/workspace/config.go`.
+Keep expectations stable for routine changes. For a new capability, approved breaking change or material coverage gap, document the input, rationale and both build results in a separate commit. Extend nearby Go tests. Avoid duplicate fixtures and whole-output snapshots. Update client guidance and migration steps for protocol changes.
 
-Packaging needs tar, zip, unzip and shasum. Record the Git commit and Go version. In `dist/` run `shasum -a 256 -c SHA256SUMS`. Each macOS, Linux and Windows archive for amd64 or arm64 contains only wk or wk.exe. Cross-compilation does not verify execution on those systems. Packaging runs locally without signing, notarization or upload.
+## Packaging and releases
+
+`sh scripts/build.sh` uses tar, zip, unzip and shasum to build in `dist/dev/`. It tests the candidate executable before checking that all six packages contain only wk or wk.exe. Cross-compilation cannot verify native execution. Upgrade tests use ephemeral keys and simulated responses without contacting GitHub.
+
+Before the first release, generate and back up a signing key in a secure location with `openssl genpkey -algorithm ED25519 -out wk-release.pem`. Store the PEM as the Actions secret `WK_RELEASE_KEY`. Restrict release tag creation and workflow edits. Never commit the private key. Keep using the same key or existing installations will need a manual reinstall.
+
+Only with authorization, push a new stable tag such as `v1.0.0` on a commit merged into main. The Release workflow extracts the public key and passes `WK_RELEASE_PUBLIC_KEY` to `sh scripts/build.sh "$TAG"` to embed the key and product version. It uploads six versioned archives, SHA256SUMS and its signature to a matching draft, then publishes. Inspect any draft after a failure. Never overwrite a published version.
