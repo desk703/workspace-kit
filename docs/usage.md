@@ -82,3 +82,19 @@ Initialization generates a stable id or accepts `wk workspace init --id studio`.
 Each `exclude` pattern matches individual file or directory names at any depth using case-sensitive Go `path.Match` without separators. Shared and local patterns add together. Root markers and configuration bootstrap discovery. Kit checks exclusions before subsequent file reads and directory traversal. Direct requests fail, listings skip protected entries and templates containing excluded entries cannot be copied. Host, Git and external commands enforce their own access controls.
 
 Task startup and handoff read the Goal, Scope and authorization, and Current work level-two headings. Missing or unreliable authorization is unconfirmed. Check the card before acting. `wk task list` can return a partial result with warnings. Broken cards still fail `wk check` and incomplete inventories block deregistration. `wk check list` shows names and purposes only.
+
+## Template reference checks
+
+| Reference | Validation |
+| --- | --- |
+| Parent, Domain, Related, Repos and Task Copies in the starter header | Preview, check and creation validate existing parents and domains, registered repositories and the copy subset. Checkout may follow later |
+| Direct links to `docs/` and `test/` in a starter TASK.md | Bundle each input such as `[input](docs/brief.md)`. Missing inputs and escaping paths fail before task creation |
+| Future deliverables or local evidence | Links to `output/` and `local/` may precede the files. Describe future documents in prose and link them after creation |
+| Existing cards and ordinary business documents | Missing simple links to the four conventional material directories in existing cards yield warnings. Projects own external URLs and links in ordinary documents |
+
+Only simple inline file links are recognized here. Fenced examples and single standalone comment hints are ignored. Kit does not recursively fetch documents or execute scripts. Templates affect new tasks only.
+
+## Handling uncertainty
+
+- Archive and restore check combinations of Git administrative entries in the same directory. Bare repositories, separate Git directories and worktree registrations can block a move regardless of suffix. Identify dependent worktrees and relocate them through the owning project's workflow. Check `git worktree list` and each checkout's `git status` before retrying. Avoid moving administrative files manually. Kit does no cleanup or repair.
+- Only clear standalone HTML comment hints are ignored. Mixed or multiline comments, fences, blockquotes, duplicate or overlong authorization sections can leave authorization unconfirmed. Read `wk task show`. Never infer permission from the next step. Keep questions, discussions and reviews read-only.

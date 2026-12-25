@@ -270,34 +270,48 @@ func (w *Workspace) Validate(git bool) Validation {
 // user-defined directories and references to other tasks have their own owners.
 var materialLink = regexp.MustCompile(`\]\((?:\./)?((?:docs|test|output|local)/[^#?)\s]+)(?:#[^)]*)?\)`)
 
-func (v *Validation) checkMaterials(w *Workspace, base, body string) {
+func materialPaths(body string) []string {
+	var paths []string
 	seen := map[string]bool{}
 	fence := ""
 	for line := range strings.Lines(body) {
 		s := strings.TrimSpace(line)
 		if fence != "" {
-			if strings.HasPrefix(s, fence) {
+			if strings.HasPrefix(s, fence) && strings.Trim(s, fence[:1]) == "" {
 				fence = ""
 			}
 			continue
 		}
 		if strings.HasPrefix(s, "~~~") || strings.HasPrefix(s, "```") {
-			fence = s[:3]
+			fence = s[:len(s)-len(strings.TrimLeft(s, s[:1]))]
+			continue
+		}
+		if standaloneHint(s) {
 			continue
 		}
 		for _, match := range materialLink.FindAllStringSubmatch(line, -1) {
 			name := match[1]
-			if seen[name] || validatePath(name) != nil {
+			if seen[name] {
 				continue
 			}
 			seen[name] = true
-			file := base + "/" + name
-			if w.excluded(file) {
-				continue
-			}
-			if err := w.checkFile(file); err != nil {
-				v.Findings = append(v.Findings, Finding{"warning", file, w.Language.Text("Check material reference in TASK.md", "请核对任务卡中的材料引用")})
-			}
+			paths = append(paths, name)
+		}
+	}
+	return paths
+}
+
+func (v *Validation) checkMaterials(w *Workspace, base, body string) {
+	for _, name := range materialPaths(body) {
+		if validatePath(name) != nil {
+			continue
+		}
+		file := base + "/" + name
+		if w.excluded(file) {
+			continue
+		}
+		if err := w.checkFile(file); err != nil {
+			v.Findings = append(v.Findings, Finding{"warning", file, w.Language.Text("Check material reference in TASK.md", "请核对任务卡中的材料引用")})
 		}
 	}
 }

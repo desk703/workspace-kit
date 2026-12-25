@@ -300,3 +300,32 @@ func TestMaterialWarnings(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestTemplateDependencyBoundary(t *testing.T) {
+	dir := t.TempDir()
+	w := openTemp(t, dir)
+	const starter = "# <task-id>\n- Status: planned\n"
+	const path = "templates/task/brief/"
+	for _, input := range []string{"- Parent: unknown", "- Repos: absent", "- Domain: missing", "## Inputs\n[brief](docs/absent.md)", "## Inputs\n[fixture](./test/data.txt#section)", "## Inputs\n[escape](docs/../other)"} {
+		put(t, dir, path+"TASK.md", starter+input)
+		if _, err := w.NewTask("work", "brief", Change{}); err == nil {
+			t.Fatalf("accepted %s", input)
+		}
+		if _, err := w.root.Stat("task/work"); !os.IsNotExist(err) {
+			t.Fatal("created partial task", err)
+		}
+		if v := w.Check(); v.OK {
+			t.Fatalf("invalid starter passed check: %s", input)
+		}
+	}
+	put(t, dir, path+"docs/input.md", "source")
+	put(t, dir, path+"test/data.txt", "fixture")
+	put(t, dir, path+"TASK.md", starter+"## Materials\n<!-- [hint](docs/hint.md) -->\n[brief](docs/input.md) [data](test/data.txt#part) [draft](output/later.md) [evidence](local/proof.txt) [manual](https://example.invalid)\n~~~\n[example](docs/ignored.md)\n~~~")
+	makeTask(t, w, "work", "brief", Change{})
+	if body, err := w.document("task/work/docs/input.md"); err != nil || body != "source" {
+		t.Fatal(body, err)
+	}
+	if v := w.Check(); !v.OK || len(v.Findings) != 2 {
+		t.Fatal(v)
+	}
+}

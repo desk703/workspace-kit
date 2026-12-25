@@ -189,6 +189,10 @@ func (w *Workspace) lookup(id string) (Task, error) {
 	return t, err
 }
 func (w *Workspace) references(t Task) error {
+	return w.checkReferences(t, w.lookup)
+}
+
+func (w *Workspace) checkReferences(t Task, lookup func(string) (Task, error)) error {
 	for _, k := range t.Repos {
 		if w.Repositories[k] == "" {
 			return fmt.Errorf("unknown repo %q", k)
@@ -207,7 +211,7 @@ func (w *Workspace) references(t Task) error {
 			return fmt.Errorf("parent cycle at %s", id)
 		}
 		seen[id] = true
-		parent, err := w.lookup(id)
+		parent, err := lookup(id)
 		if err != nil {
 			return fmt.Errorf("missing or invalid parent %q: %w", id, err)
 		}
@@ -295,8 +299,39 @@ func (w *Workspace) Inventory(f Filter) (Inventory, error) {
 	}
 	ids, issues, protected := w.scanDirs(dir)
 	list = Inventory{Tasks: []Task{}, Issues: issues, Protected: protected}
+	// Cache parent lookups only for this inventory. Never scan all archived
+	// cards just to list active work, or keep a global current task.
+	parents := map[string]Task{}
+	lookup := func(id string) (Task, error) {
+		if t, ok := parents[id]; ok {
+			return t, nil
+		}
+		t, err := w.lookup(id)
+		if err == nil {
+			parents[id] = t
+		}
+		return t, err
+	}
 	for _, id := range ids {
 		t, _, err := w.card(id, f.Archived)
+		if err == nil {
+			err = w.checkFile(dir + "/" + id + "/AGENTS.md")
+		}
+		if err == nil {
+			other, _ := cardDir(id, !f.Archived)
+			if !w.excluded(other) {
+				if e := w.directory(other, false); e == nil {
+					err = fmt.Errorf("duplicate task ID %q at %s", id, other)
+				} else if !errors.Is(e, fs.ErrNotExist) {
+					err = e
+				}
+			}
+		}
+		if err == nil {
+			if e := w.checkReferences(t, lookup); e != nil {
+				err = fmt.Errorf("%s: %w", t.Path, e)
+			}
+		}
 		if errors.Is(err, errExcluded) {
 			list.Protected = true
 			continue

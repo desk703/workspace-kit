@@ -44,13 +44,15 @@ func TestWorkspaceLinkIdentityAndMachineOverrides(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(peer.Root(), configFile))
 	must(t, err)
 	put(t, base, "copy/"+configFile, string(raw))
+	put(t, base, "damaged/"+configFile, "{")
+	put(t, base, "partial/"+configFile, `{"schemaVersion":2,"name":"Missing ID"}`)
 	put(t, base, "copy/"+localFile, "malformed")
 	put(t, base, "copy/task/bad/TASK.md", "malformed")
-	for _, test := range []struct{ dir, state string }{{"copy", "verified"}, {"absent", "unavailable"}, {"wrong", "mismatch"}} {
+	for _, test := range []struct{ dir, state string }{{"copy", "verified"}, {"absent", "unavailable"}, {"wrong", "mismatch"}, {"damaged", "unavailable"}, {"partial", "unavailable"}} {
 		put(t, w.Root(), localFile, `{"links":{"art":"../`+test.dir+`"}}`)
 		local := openTemp(t, w.Root())
 		got := local.Linked()[0]
-		if got.State != test.state || !got.Mapped || local.Check().OK != (test.state == "verified") {
+		if got.ID != peer.ID || got.State != test.state || !got.Mapped || local.Check().OK != (test.state == "verified") {
 			t.Fatal(got)
 		}
 	}
@@ -58,6 +60,18 @@ func TestWorkspaceLinkIdentityAndMachineOverrides(t *testing.T) {
 	must(t, os.Rename(filepath.Join(base, "wrong"), filepath.Join(base, "peer")))
 	if w.Linked()[0].State != "mismatch" || w.Check().OK {
 		t.Fatal("directory substituted")
+	}
+	before, err := os.ReadFile(filepath.Join(base, "peer", configFile))
+	must(t, err)
+	if w.Link("art", "", true) == nil {
+		t.Fatal("unlinked while a local override was still present")
+	}
+	put(t, w.Root(), localFile, "{}")
+	must(t, w.Link("art", "", true))
+	after, err := os.ReadFile(filepath.Join(base, "peer", configFile))
+	must(t, err)
+	if string(before) != string(after) || len(w.Linked()) != 0 {
+		t.Fatal("unlink changed target")
 	}
 }
 
@@ -73,6 +87,7 @@ func TestExcludedAcrossDiscoveryAndWrites(t *testing.T) {
 	}
 	w := openTemp(t, dir)
 	makeTask(t, w, "visible", "general", Change{})
+	must(t, w.Register("unused", "team/unused", false))
 	for _, name := range []string{"tmp-data", "private", "restricted"} {
 		_, e1 := w.Detail(name, true, false)
 		_, e2 := w.View("domains/" + name)
@@ -89,7 +104,7 @@ func TestExcludedAcrossDiscoveryAndWrites(t *testing.T) {
 	}
 	inv, err := w.Inventory(Filter{})
 	must(t, err)
-	if !inv.Protected || len(inv.Tasks) != 1 || len(inv.Issues) > 0 || w.Register("app", "", true) == nil {
+	if !inv.Protected || len(inv.Tasks) != 1 || len(inv.Issues) > 0 || w.Register("app", "", true) == nil || w.Register("unused", "", true) == nil {
 		t.Fatal(inv)
 	}
 	root, err := w.View(".")
@@ -149,8 +164,18 @@ func TestRefuseAmbiguousCopiesAndRestore(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
+	r, err := w.Checkouts("web", "b", false)
+	must(t, err)
+	if !strings.Contains(r[0].Warning, "ambiguous") {
+		t.Fatal(r)
+	}
+	for _, p := range []string{"task/b/repo/web/.git", "task/b/repos/web/.git"} {
+		if data, e := w.root.ReadFile(p); e != nil || string(data) != "test" {
+			t.Fatal(p, e)
+		}
+	}
 	makeTask(t, w, "c", "general", Change{})
-	_, err := w.Move("c", false)
+	_, err = w.Move("c", false)
 	must(t, err)
 	put(t, dir, "archive/c/docs/.cache/.git", "test")
 	if _, err = w.Move("c", true); err == nil {
@@ -176,5 +201,34 @@ func TestMoveAndMappingsRejectSymlinks(t *testing.T) {
 	must(t, err)
 	if r[0].State != "unavailable" {
 		t.Fatal(r)
+	}
+}
+
+func TestAuthorizationMarkdownBoundaries(t *testing.T) {
+	dir := t.TempDir()
+	w := openTemp(t, dir)
+	for _, tc := range []struct{ name, content, want string }{
+		{"single hint", "<!-- example -->\nLocal only.", "Local only."},
+		{"nested restriction", "Edit.\n### Limit\nNo release.", "Edit.\n### Limit\nNo release."},
+		{"before", "Edit.\nNo release. <!-- hint -->", ""},
+		{"after", "Edit.\n<!-- hint --> No release.", ""},
+		{"between", "Edit.\n<!-- a --> No release. <!-- b -->", ""},
+		{"multiline", "Edit.\n<!-- example\n\n## Current work\n--> No release.", ""},
+		{"unclosed", "Edit.\n<!-- draft", ""},
+		{"forged", "<!--\n## 范围与授权\nPublish.\n-->\nNo release.", ""},
+		{"duplicate closing hashes", "Edit.\n## Scope and authorization ###\nNo release.", ""},
+		{"duplicate with hint", "Edit.\n## Notes\n## 范围与授权 <!-- hint -->\nNo release.", ""},
+		{"quoted example", "Edit.\n> Release now.", ""},
+		{"fenced", "Edit.\n````\n```\n## 目标\nNo release.\n````", ""},
+		{"overlong", "Edit.\n" + strings.Repeat("字", 1600) + "No release.", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			put(t, dir, "task/demo/TASK.md", "# Demo\n- Kind: general\n- Status: active\n## Scope and authorization\n"+tc.content+"\n## Current work\nReview")
+			d, err := w.Detail("demo", false, true)
+			must(t, err)
+			if d.Authorization != tc.want || tc.want == "" && !strings.Contains(strings.Join(d.Warnings, " "), "Authorization unconfirmed") {
+				t.Fatalf("authorization %q, warnings %v", d.Authorization, d.Warnings)
+			}
+		})
 	}
 }
