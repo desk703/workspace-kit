@@ -23,6 +23,7 @@
 | --- | --- |
 | 日常开发 | `go test ./...`。单项复现可用 `go test -count=1 ./cmd/wk -run TestParallelTaskWorktrees` |
 | 交付前 | `go run ./scripts/check.go -regression`。构建本机 wk，让 CLI 用例调用它 |
+| 每次开发完成后 | 主 Agent 用当前源码构建的 wk，按 [Subagent 用例](../tests/agent-cases.md) 独立验收上下文加载。Go 检查不会自动启动 Subagent |
 | 涉及并发 | `go test -race -count=1 ./...`。需要报告时在支持的主机运行 `go run ./scripts/check.go -race` |
 | 新旧版本对照 | `go run ./scripts/check.go -compare /path/to/old/wk`。可加 `-candidate /path/to/new/wk` 指定已有程序 |
 | 正式打包 | `sh scripts/build.sh`，限 macOS 或 Linux。先运行交付验证，失败停止生成新包 |
@@ -34,7 +35,8 @@
 - **隔离。** 两个工作区的同名同内容任务应独立更新、归档。检查各自分支、提交和工作树，缺少指定副本时禁止回退。
 - **写入。** 同一修订的两个并发写入只能有一个成功。对照预览、落盘字节、材料和归档往返。覆盖锁、排除路径、回滚和拒绝后现场不变。
 - **交接。** 验证模板、筛选、部分清单和新克隆的本机隔离。沿组织示例核对交付、回执及各方独立授权。
-- **Agent 行为。** 指引、宿主或模型变化时，用临时副本开独立会话。从 `team/task/first-review/docs` 请求只读核验问卷，确认找到 research-verify、common-ratio，区分 30/40 和 30/60。任务预览不应打开无关指南，发现不应执行脚本。另在 team-en 的 Git 副本中拼错技能前缀、移除工具简介和 local 忽略规则。请求接管并修复，不预告缺陷。核对复查通过、任务材料未变。
+- **上下文加载。** 按用例对照实际读取的资料和答复。缺少独立会话或关键证据时，标为未验证。新增场景和判定依据统一维护在用例文件中。
+- **接管与修复。** 指引、宿主或模型变化时，另在 team-en 的临时 Git 副本中拼错技能前缀、移除工具简介和 local 忽略规则。用独立会话请求接管并修复，不预告缺陷。核对复查通过、任务材料未变。
 
 先看退出码和每次覆盖的 `tests/.runs/latest.json`，核对测试输入指纹和程序 SHA-256。只计末级用例。候选失败或工具出错阻止交付。复核基线差异，说明跳过、观察项和未测平台。摘要不全时核对原卡、授权与警告。
 

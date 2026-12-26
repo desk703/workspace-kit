@@ -23,6 +23,7 @@ Read, preview and write the same header boundaries. Verify revision and source b
 | --- | --- |
 | Daily | `go test ./...`. Isolate a case with `go test -count=1 ./cmd/wk -run TestParallelTaskWorktrees` |
 | Before delivery | `go run ./scripts/check.go -regression` builds a local wk and exercises it through the CLI tests |
+| After each development change | The parent agent runs the [subagent cases](../tests/agent-cases.md) with a wk built from the current source. Go checks do not start subagents |
 | Concurrency | `go test -race -count=1 ./...`. For a report use `go run ./scripts/check.go -race` on a supported host |
 | Compare builds | `go run ./scripts/check.go -compare /path/to/old/wk`. Add `-candidate /path/to/new/wk` to supply an existing candidate |
 | Package | `sh scripts/build.sh` on macOS or Linux. A failed pre-release check stops new packages |
@@ -34,7 +35,8 @@ Read, preview and write the same header boundaries. Verify revision and source b
 - **Isolation.** Identical cards in different workspaces must update and archive independently. Verify each task's own branch, revision and worktree. Missing required copies must block fallback.
 - **Writes.** Two writers starting from one revision must produce one winner. Compare previews, saved bytes, evidence and archive round trips. Test locks, exclusions, rollback and rejected actions.
 - **Handoff.** Check template creation, filters and partial inventories. Follow the organization example through delivery and receipt without transferring permissions. Verify fresh clones contain no local data.
-- **Agent behavior.** After changes to guides, hosts or models, use independent sessions in temporary copies. From `team/task/first-review/docs`, ask for a read-only survey check. Expect research-verify, common-ratio and a distinction between 30/40 and 30/60. Check that startup skips unrelated guides and discovery executes no scripts. In a Git copy of team-en, misspell the skill prefix, remove the tool description and drop the local ignore rule. Request a workspace review and repair without revealing the defects. Verify a clean recheck and unchanged task materials.
+- **Context loading.** Compare each independent subagent’s reads and answer with the case criteria. Mark a case unverified if a fresh session or critical evidence is unavailable. Keep new scenarios and their acceptance criteria in the case file.
+- **Adoption and repair.** After changes to guides, hosts or models, misspell the skill prefix, remove the tool description and drop the local ignore rule in a temporary Git copy of team-en. In a fresh session request a workspace review and repair without revealing the defects. Verify a clean recheck and unchanged task materials.
 
 Read the exit code and `tests/.runs/latest.json` (overwritten each run). Match suite and binary hashes. Count leaf cases. Candidate or tool failures block delivery. Compare baseline differences and explain skips, observations and untested platforms. For incomplete summaries, check the original, authorization and warnings.
 
