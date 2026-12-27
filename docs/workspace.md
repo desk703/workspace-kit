@@ -66,7 +66,7 @@ A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.js
 
 - **Loading.** A minimal marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Shared configuration and optional `workspace-kit.local.json` must be regular JSON files of at most 64 KiB each. Unknown fields and trailing data are rejected. Shared configuration may declare `repositories`, `links`, `checks` and `exclude`. Local configuration allows only `repositories`, `links` and `exclude`.
 - **IDs.** Workspace and object IDs, template kinds and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be valid local filenames. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
-- **Scope.** Combine shared and local `exclude` patterns. Use case-sensitive Go `path.Match` on individual names at every depth, with no path separators in patterns. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated. Stop checkout resolution if exclusions prevent an unambiguous selection.
+- **Scope.** Combine shared and local `exclude` patterns. Match individual names case-sensitively at every depth. Use `*` for zero or more characters, `?` for one character, `[a-z]` for a range and `[^a-z]` for its complement. Patterns cannot include path separators. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated. Stop checkout resolution if exclusions prevent an unambiguous selection.
 
 ## Domains and capabilities
 
@@ -98,7 +98,13 @@ This minimal card passes header checks. See the [full example](../examples/team-
 | Fields | Write `- Field: value` unindented. A full-width colon is accepted. English keys are case-insensitive. Each field may occur only once across both languages. Indented known fields, unclosed comments and mixed comment lines are invalid. Standalone comments, unknown fields and body text cannot supply required fields | Error `task.card` |
 | Lists | Separate values with ASCII commas. Require valid IDs and no duplicates per list. The primary domain cannot also be related. Task copies must be a subset of repositories | Error `task.card` |
 | References | Existing acyclic parent chain, existing primary and related domain directories, registered repositories. Record parent IDs only on children | Error `task.reference` |
-| Materials | Simple Markdown file links in plain text under this task’s docs, test, output and local should resolve. Skip code, quotations, excluded entries and external links | Warning `task.material`. Verify the path or confirm a future deliverable |
+| Materials | Simple Markdown file links in plain text on active and archived cards should resolve to regular files under the same task’s `docs/`, `test/`, `output/` or `local/`. Skip code, quotations, comments, excluded entries and external links | Warning `task.material`. Verify the path or confirm a future deliverable |
+
+**Material links.** Write `[label](docs/draft.md)` on one line. An initial `./` and a `#fragment` are optional. Check each path once per card in order of first appearance. Verify the path and file type without following symbolic links or reading file contents.
+
+- One to three leading spaces still allow plain text. Skip `>` quotation lines, code indented with four spaces or a tab, fenced code and HTML comments. Inline code and comments hide only their own contents. For example, ``Run `wk` then see [Draft](docs/draft.md)`` still checks the draft. The example in ``Use `[Draft](docs/draft.md)` here`` is skipped.
+- Require paired square brackets followed by a literal relative path in parentheses. `Text ](docs/example.md)`, an escaped `\[example](docs/example.md)` and full-width delimiters do not form links. Paths may contain Unicode text. Skip incomplete or multiline links and paths with queries or traversal components. Unclosed inline code hides the rest of its line. Unclosed fences and comments hide subsequent text until closed.
+- Filenames may contain `[1]` or `(1)`. Check a complete link after an incomplete one even without separating spaces. For example, `[unfinished](docs/draft,[final](docs/final.md)` checks only `docs/final.md`.
 
 Required fields are Status/当前状态 and Kind/类型. Optional fields are Next/下一步, Owner/负责人, Parent/父任务, Domain/主领域, Related/关联领域, Repos/仓库 and Task Copies/任务副本. Valid states are planned/计划中, active/进行中, blocked/受阻, review/待评审 and done/已完成.
 
@@ -114,6 +120,10 @@ Violations in `templates/task/<kind>/` produce `error / template.invalid`. Previ
 
 ## Sharing and isolation
 
+Registration replaces only the shared configuration, preserving permissions, checks and exclusions. Resolve a peer from the workspace root. Store a relative path and a different workspace ID. Read only the peer’s shared marker. Remove its local mapping before unlinking. Removing a repository registration requires a complete inventory of active cards, archives, templates and local mappings. Stop if any reference remains or inspection is incomplete. Registration never creates, moves or deletes a checkout.
+
+Only an explicit `wk check run NAME` runs the configured argument list in the verified workspace root. Pass the arguments directly, forward output and nonzero exit codes, and reject `--json`. The `wk check list` command exposes only names and descriptions.
+
 | Scope | Condition | Failure |
 | --- | --- | --- |
 | Default | Local overrides use only registered repository and link keys | Error `workspace.mapping` |
@@ -125,4 +135,4 @@ Violations in `templates/task/<kind>/` produce `error / template.invalid`. Previ
 
 Tools own their local data layout. Git ignore rules provide no access control. Confirm before deletion, tracking changes or handling sensitive data. Once authorized, repeat `wk check --git --json`.
 
-**Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and [Go regression tests](development.md). If an existing rule is clear, fix the deviation and add regression coverage.
+**Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and [Rust regression tests](development.md). If an existing rule is clear, fix the deviation and add regression coverage.

@@ -1,0 +1,27 @@
+[package]
+name = "wk-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-core.workspace = true
+serde_json.workspace = true
+serde.workspace = true
+wk-release.workspace = true
+same-file.workspace = true
+tempfile.workspace = true
+[target.'cfg(windows)'.dependencies]
+ureq = { workspace = true, features = ["native-tls-no-default"] }
+windows-sys = { workspace = true, features = ["Win32_Globalization"] }
+
+[target.'cfg(not(windows))'.dependencies]
+ureq = { workspace = true, features = ["rustls"] }
+
+[[bin]]
+name = "wk"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dev-dependencies]
+winapi-util.workspace = true

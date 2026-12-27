@@ -134,4 +134,6 @@ wk check --json → 查看问题代码、路径和建议 → Agent 按授权修�
 
 例如，`order-review` 被误写为 `oder-review` 时，wk 会报告找不到对应领域。Agent 需要查阅原有规则和引用，确认只是拼写错误后再更名并复查。至于一笔退款是否符合业务条件，仍要回到领域规则和实际证据。
 
+从源码构建可运行 `cargo build --release --locked -p wk-cli`。Rust 应用也可以直接调用 [kit-core](crates/kit-core)，向它传入工作区的绝对路径。
+
 [最小工作区](examples/minimal) · [使用指南](docs/usage.zh-CN.md) · [工作区规范](docs/workspace.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md)

@@ -6,7 +6,7 @@
 
 Download the matching [release](https://github.com/desk703/workspace-kit/releases), verify the archive against `SHA256SUMS`, then extract it. Add the directory containing `wk` or `wk.exe` to the agent's PATH. Verify with `wk version` in its terminal.
 
-To build locally with Go 1.25+, run `go build -o bin/wk ./cmd/wk` at the source root (`-o bin/wk.exe` on Windows). Add the full path to bin to PATH. Source builds report dev and skip upgrades. Release versions and JSON schema versions are independent.
+Using Rust 1.89 or later, run `cargo build --release --locked -p wk-cli` at the source root. The executable is `target/release/wk` (`wk.exe` on Windows). Add its directory to PATH. Source builds report dev and skip upgrades. Release versions and JSON schema versions are independent.
 
 ## Entry points
 
@@ -17,6 +17,7 @@ English is the default. Set `WK_LANG=zh` for Chinese. Only `WK_LANG=auto` follow
 ## Versions and upgrades
 
 - After initialization or task creation, an agent with network permission may run `wk update --check --json` once. It queries GitHub Latest without workspace data and times out after five seconds. Mention available upgrades and ignore lookup failures. Ordinary commands never query for updates.
+- Query with `wk update --check [--json]`. A development build answers offline. A workspace root, an explicit false `--check`, or a combined check and major upgrade is a usage error. JSON is available only for the query.
 - Run `wk update` only on request. It checks the official archive's SHA-256, contents and version before replacing only the executable. Major upgrades require approval after reviewing release notes and the `--major` flag. Downgrades are blocked. Install manually in read-only locations.
 - A checksum detects corruption. An attacker replacing both the archive and the checksum could escape detection.
 
@@ -54,9 +55,9 @@ Register a repository with `wk repo add api example/api`. For an isolated checko
 - `wk repo remove api` drops the registration. Clear references in active and archived cards, template headers and local mappings first. An incomplete inventory blocks removal.
 - `wk check --git` includes checkout verification. `wk check list` lists external checks. Only `wk check run NAME` executes a selected command from the workspace root. Review it first.
 
-## Migration and rollback
+## Sharing an existing workspace
 
-1. Keep the old program, workspace, untracked files and ignored material. Run `wk workspace init` in a separate directory. Register repositories, links and local paths again. wk does not convert old workspaces automatically.
+1. Run `wk workspace init` in an empty directory for a new workspace. For an existing one, check its ID, repositories and links, then configure any local paths.
 2. Place templates under `templates/task/<kind>/`. Use flat task IDs unique within each workspace and record Parent on the child. Verify status, permissions, references, evidence and actual checkouts against each original card. Relocate worktrees through Git.
 3. For local-only tasks ignore `/task/` and `/archive/`. For shared tasks include both AGENTS.md and TASK.md plus required parent cards. Exclude private material and checkouts. Verify with `git check-ignore -v` and `git ls-files`. Ignore rules do not untrack existing files.
-4. Update scripts for [JSON v2](client.md), run `wk check` in a fresh checkout and try a handoff. To roll back, pause writes, account for new work and switch both the executable and the directory.
+4. Update scripts for [JSON v2](client.md), run `wk check` in a fresh checkout and try a handoff.

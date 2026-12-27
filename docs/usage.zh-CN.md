@@ -6,7 +6,7 @@
 
 从 [GitHub Releases](https://github.com/desk703/workspace-kit/releases) 下载匹配平台和架构的压缩包，对照 `SHA256SUMS` 核对后解压。将 `wk` 或 `wk.exe` 所在目录加入 Agent 的 PATH，在其终端运行 `wk version` 验证。
 
-也可在源码根目录用 Go 1.25+ 运行 `go build -o bin/wk ./cmd/wk`，Windows 改用 `-o bin/wk.exe`。将 bin 的完整路径加入 PATH。源码构建显示 dev，不参与升级。程序版本与 JSON 格式版本相互独立。
+也可在源码根目录使用 Rust 1.89 或更高版本运行 `cargo build --release --locked -p wk-cli`。程序位于 `target/release/wk`，Windows 下为 `wk.exe`。将程序所在目录的完整路径加入 PATH。源码构建显示 dev，不参与升级。程序版本与 JSON 格式版本相互独立。
 
 ## 从哪里开始
 
@@ -17,6 +17,7 @@
 ## 版本与升级
 
 - 初始化或新建任务后，获准联网的 Agent 可单独运行一次 `wk update --check --json` 查询 GitHub Latest。超时 5 秒，不发送工作区数据。有新版时提醒，查询失败不影响原任务。日常命令不检查更新。
+- 用 `wk update --check [--json]` 查询。开发构建离线回答。指定工作区根、显式关闭 `--check` 或同时要求查询和跨主版本升级均为用法错误。仅查询支持 JSON。
 - 用户明确要求后才运行 `wk update`。程序校验官方压缩包的 SHA-256、内容和版本，仅替换当前程序。跨主版本须先查看发行说明并获同意，再加 `--major`。不允许降级。安装目录只读时手动安装。
 - 校验可检测下载损坏，无法识别压缩包与校验清单被同时替换的情况。
 
@@ -54,9 +55,9 @@ wk task update verify --status active --next "核对原始材料" --dry-run
 - `wk repo remove api` 只撤销登记。先解除活动卡、归档卡、模板卡头和本机映射中的引用。清单不完整时停止撤销。
 - `wk check --git` 增加检出核验。`wk check list` 列出外部检查。审阅命令后，显式运行 `wk check run NAME` 才会在工作区根执行选定命令。
 
-## 迁移与回退
+## 共享已有工作区
 
-1. 保留旧程序、原目录及未跟踪和忽略的材料。在新目录执行 `wk workspace init`，重新登记仓库和关联，单独配置本机路径。wk 不会自动转换旧工作区。
+1. 新工作区在空目录执行 `wk workspace init`。已有工作区直接核对工作区 ID、仓库和关联，按需配置本机路径。
 2. 模板放在 `templates/task/<kind>/`。任务使用工作区内唯一的平铺 ID，父子关系写入 Parent。逐卡核对状态、授权、引用、证据和实际副本。通过 Git 安排工作树，勿手搬管理文件。
 3. 任务仅留本机时忽略 `/task/` 和 `/archive/`。共享任务时同时提交 AGENTS.md、TASK.md 和必要的父卡，排除私人材料和检出。用 `git check-ignore -v`、`git ls-files` 核实范围。忽略规则不会取消已有跟踪。
-4. 按 [JSON v2](client.zh-CN.md) 更新脚本，在干净检出执行 `wk check` 并试做交接。回退时暂停写入，核对并转移新增工作，再同时切回原程序与目录。
+4. 按 [JSON v2](client.zh-CN.md) 更新脚本，在干净检出执行 `wk check` 并试做交接。

@@ -1,58 +1,52 @@
-# Development and acceptance
+# Development and verification
 
 [简体中文](development.zh-CN.md) · [User guide](usage.md) · [Workspace conventions](workspace.md) · [JSON v2](client.md)
 
-Use Go 1.25+ and Git at the source root. No installed wk is required. Users run `wk check` to validate a workspace. Developers run Go directly.
+Use Rust 1.89 or newer with Cargo, rustfmt, Clippy and Git at the source root. You can start without an installed wk. Link tests on Windows need permission to create symbolic links.
+
+```sh
+cargo test --workspace --locked
+cargo build --release --locked -p wk-cli
+```
 
 ## Where to make changes
 
-Use the [canonical check specification](workspace.zh-CN.md) for `wk check`. Agree on conditions, severity and examples before updating the implementation, examples and regression tests. Keep established rules intact when fixing deviations.
+- [kit-core](../crates/kit-core/src/lib.rs) provides workspaces, tasks, repositories and typed errors. Rust applications can depend on it directly. The [consumer test](../crates/wk-cli/tests/consumer.rs) compares library results, real files and CLI JSON v2.
+- [wk-cli](../crates/wk-cli/src/main.rs) parses commands, selects the language and renders output and exit codes. English is the default. `--lang` overrides `WK_LANG` and works before the command or among its options. Only `auto` checks LC_ALL, LC_MESSAGES and LANG in order. When all are empty, macOS reads the first user preference with a one-second timeout and Windows uses the UI language. Unknown languages select English.
+- [wk-release](../crates/wk-release/src/lib.rs) shares version, naming and archive rules between upgrades and packaging. [xtask](../crates/xtask) handles reports, comparisons and packages. Use Cargo tests directly for routine changes.
 
-| Location | Responsibility |
-| --- | --- |
-| [cmd/wk](../cmd/wk) and [internal/i18n](../internal/i18n) | Commands, languages, exit codes and JSON. Scripts consume structured fields. Diagnostics may be translated |
-| [internal/workspace](../internal/workspace) | Resolve real paths, workspace and repository identities, task state and references. No global current task. Links grant no permissions |
-| [examples](../examples) | One minimal workspace, two language variants and four linked organization workspaces. Keep them usable. Create invalid states in temporary copies |
-| [scripts](../scripts) | Run tests, compare builds and inspect archives. Development tools stay out of user workspaces |
+## Reading and writing
 
-Read, preview and write the same header boundaries. Verify revision and source before writing. Locks coordinate wk writers only. After a crash, check for live writers and back up the working state before handling leftover `.wk-write.lock`, `.wk-update.lock` or staging directories.
+`Workspace::open` accepts an absolute workspace root. `Workspace::discover` walks up from an absolute starting path, stopping at an invalid marker or Git boundary. Both collapse `.` and `..` before resolving remaining links. The CLI resolves a relative `--root` from the current directory. It uses Unix PWD only when it names the same physical directory and contains no `..`.
+
+Keep the physical root, workspace ID, task ID and card revision together. Each operation rechecks directory identities and settings. Rediscover after a directory moves or changes, or a nearer workspace or Git boundary appears. Two copies with identical IDs and card contents remain independent write targets.
+
+- `Workspace::init` selects an existing directory without searching parents. It preserves local material, guides and ignore files, validates local settings and publishes the shared marker last. Initializers share `.wk-write.lock`. On failure, cleanup checks the identity of each new entry and preserves material adopted by a successful initializer.
+- Inside a task, `wk` reads only that card. `wk find` searches visible entries and reads at most 4096 bytes of each guide. Startup reads up to six selected descriptions. `task list` combines filters and reports counts before filtering. Check the authorization summary from `task show --handoff` against the original.
+- `workspace.task_editor()` provides `create`, `preview`, `update`, `archive` and `restore`. `Workspace::preview` and `update` use the same checks. Optional `Change` fields distinguish omission from clearing. Previews take no locks. Submit the original revision and reread after committing. Restore archived cards before editing them.
+- Creation checks both task areas, the template, references and parents. It rechecks name collisions in private staging on the destination volume. A template's top-level `directories.txt` provides input only. A nested file of that name occupies an output path. Whole-directory moves stop at links, checkouts, Git metadata, nested workspaces or protected entries. Cross-volume moves fail without copying and deleting.
+- Match exclusions against requested and actual names at every level. Linux needs access to its own `/proc/self/fd` when exclusions apply. Windows rejects reparse points and uses `MoveFileExW` with overwrite and cross-volume copying disabled.
+- `workspace link/unlink` and `repo add/remove` edit the shared configuration only. Check local mappings, active and archived tasks and template references before removal. `repo path` honors task-specific copies. Only `repo status` and `check --git` invoke local Git.
+- `wk check` validates structure and declarations offline under the [workspace rules](workspace.md). It verifies material links without reading attachment contents. Warnings exit 0. Errors still produce a report and exit 1. `check list` lists descriptions only. After reviewing the command, use `check run NAME` to run it in the workspace root with its exact arguments, output and exit status.
+
+In a write request, `--owner --dry-run` lacks a value. Use `--owner=--dry-run` or `--next=--lang=zh` for literals. Conflicting roots or revisions and cancelling an earlier preview or help request exit 2 before opening the workspace. A single `--dry-run=false` commits. After lock conflicts, cleanup failures, interruptions or failed output after a commit, inspect the original, both directories and lock ownership before retrying.
 
 ## How to verify
 
-| Stage | Command from the source root |
-| --- | --- |
-| Daily | `go test ./...`. Isolate a case with `go test -count=1 ./cmd/wk -run TestParallelTaskWorktrees` |
-| Before delivery | `go run ./scripts/check.go -regression` builds a local wk and exercises it through the CLI tests |
-| After each development change | The parent agent runs the [subagent cases](../tests/agent-cases.md) with a wk built from the current source. Go checks do not start subagents |
-| Concurrency | `go test -race -count=1 ./...`. For a report use `go run ./scripts/check.go -race` on a supported host |
-| Compare builds | `go run ./scripts/check.go -compare /path/to/old/wk`. Add `-candidate /path/to/new/wk` to supply an existing candidate |
-| Package | `sh scripts/build.sh` on macOS or Linux. A failed pre-release check stops new packages |
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo xtask verify --regression
+```
 
-`check.go` runs static checks and uncached Go tests. Daily CLI tests call the command implementation directly. The two-process test builds or reuses a real executable. Only CLI tests run against the baseline. Internal tests always describe the current source. Use trusted builds only. Ordinary branch pushes and pull requests do not run checks automatically. The release workflow tests the tagged build.
+In this repository `wk check run verify` calls `cargo xtask verify` to check formatting, run Clippy and execute `cargo test`. `--regression` builds an optimized local binary for CLI tests. Compare trusted executables with `cargo xtask verify --candidate /path/to/wk --compare /path/to/reference`. Only public CLI tests run against the reference. Library and internal tests describe the current source. On supported ThreadSanitizer hosts use `cargo +nightly xtask verify --race` with rust-src installed.
 
-## Acceptance and maintenance
+Check the exit code and `tests/.runs/latest.json`, replaced on each run. Review the suite digest, supplied candidate SHA-256, failures, skips, observations and changes. Tests cover seven examples, competing processes, Git worktrees, isolated clones and handoffs between workspaces. Use fictional temporary copies for writes and offline fixtures for upgrades. Update the bilingual rules first when changing behavior. Retain the input, rationale and results for both versions.
 
-- **Isolation.** Identical cards in different workspaces must update and archive independently. Verify each task's own branch, revision and worktree. Missing required copies must block fallback.
-- **Writes.** Two writers starting from one revision must produce one winner. Compare previews, saved bytes, evidence and archive round trips. Test locks, exclusions, rollback and rejected actions.
-- **Handoff.** Check template creation, filters and partial inventories. Follow the organization example through delivery and receipt without transferring permissions. Verify fresh clones contain no local data.
-- **Context loading.** Compare each independent subagent’s reads and answer with the case criteria. Mark a case unverified if a fresh session or critical evidence is unavailable. Keep new scenarios and their acceptance criteria in the case file.
-- **Adoption and repair.** After changes to guides, hosts or models, misspell the skill prefix, remove the tool description and drop the local ignore rule in a temporary Git copy of team-en. In a fresh session request a workspace review and repair without revealing the defects. Verify a clean recheck and unchanged task materials.
-
-Read the exit code and `tests/.runs/latest.json` (overwritten each run). Match suite and binary hashes. Count leaf cases. Candidate or tool failures block delivery. Compare baseline differences and explain skips, observations and untested platforms. For incomplete summaries, check the original, authorization and warnings.
-
-Keep expectations stable. New features, approved breaking changes or coverage gaps warrant a separate test commit with input, rationale and results for both builds. Extend nearby tests using the same examples. Update the client reference and migration steps when the protocol changes.
+After each development cycle the main agent runs [independent acceptance cases](../tests/agent-cases.md) and checks actual reads and conclusions. Mark cases unverified if an independent session or critical evidence is unavailable.
 
 ## Packaging and releases
 
-`sh scripts/build.sh` uses tar, zip, unzip and shasum to build in `dist/dev/`. It tests the candidate executable before checking that all six packages contain only wk or wk.exe. Cross-compilation cannot verify native execution. Upgrade tests use simulated responses without contacting GitHub.
+`sh scripts/build.sh` or `cargo xtask package` verifies the candidate and creates six archives and `SHA256SUMS` in `dist/dev/`. Each archive contains only `wk` or `wk.exe`. Local full packaging needs the Rust targets, linkers and SDKs for macOS, Linux and Windows on amd64 and arm64. Non-Windows hosts use GNU and gnullvm to cross-build Windows archives. Cross-built packages still need testing on their target systems.
 
-GitHub Actions provides the release token automatically. No custom repository secret is required. Only with release authorization, fetch main and verify the intended commit. For the first stable release, create a fresh tag and push that tag alone.
-
-```sh
-git fetch origin main --tags
-git log -1 --oneline origin/main
-git tag v1.0.0 origin/main
-git push origin refs/tags/v1.0.0
-```
-
-Check [Release runs](https://github.com/desk703/workspace-kit/actions/workflows/release.yml) and [published assets](https://github.com/desk703/workspace-kit/releases). The workflow runs `sh scripts/build.sh "$TAG"` to embed the version and verify the packages. It publishes the matching draft only after uploading all six archives and `SHA256SUMS`. Inspect any draft after a failure. Never overwrite a published version.
+Releases require separate authorization. Verify the commit on main before pushing only a new stable `vX.Y.Z` tag. The [release workflow](../.github/workflows/release.yml) checks tag and ancestry, runs `cargo xtask package` per platform and verifies names, contents, architectures and checksums. It publishes the matching draft after uploading all six archives and the manifest. Inspect the draft after a failure and leave existing releases intact.

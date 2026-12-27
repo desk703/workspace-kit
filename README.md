@@ -134,4 +134,6 @@ wk check --json → Review codes, paths and suggestions → Make authorized repa
 
 For example, if someone misspells `order-review` as `oder-review`, wk can flag the unknown domain. The agent checks the existing rules and references before correcting the typo and rerunning the check. Deciding whether a particular refund qualifies still requires domain rules and evidence.
 
+Build from source with `cargo build --release --locked -p wk-cli`. Rust applications can also pass an absolute workspace path directly to [kit-core](crates/kit-core).
+
 [Minimal workspace](examples/minimal) · [User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md)

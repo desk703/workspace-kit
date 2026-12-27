@@ -43,6 +43,41 @@
 
 成功退出 0，参数错误退出 2，其他失败通常退出 1 并写入标准错误。完成检查且发现错误时，标准输出仍提供结构化诊断，退出 1。仓库不可用时 repo status 返回 unavailable，需要失败退出时使用 check --git。check run 透传外部输出及正退出码，不支持 JSON。
 
+## Rust 调用方
+
+`kit-core` 接受绝对路径。用 `Workspace::open` 锁定明确根，或用 `Workspace::discover` 从显式起点查找。调用方同时保存 `root()`、`id()`、任务 ID 和原卡 `Revision`，在同一工作区句柄上预览并有条件提交。`Workspace::preview` 和 `Workspace::update` 与 `task_editor()` 共用完整的配置、排除和引用检查。`Error::Conflict` 表示原有状态不能继续沿用，请保留草稿，重新选择根并重读原卡。`check()` 默认离线，`check_git()` 需明确授权。`check_command()` 只返回参数，由调用方决定是否执行。
+
+- 启动页与交接的警告放在 `result.warnings`。缺少指引时仍可能返回任务视图。任务预览按主领域、卡头顺序的关联领域、公共能力排列。显式 `find` 搜索整个工作区。
+- `task list` 和 `find` 即使返回空数组，也要查看顶层的 `incomplete` 和 `warnings`。只有不完整的任务清单带两个计数。跳过受保护条目时，清单可能不完整而异常数仍为零。筛选后若清单完整，省略两个计数。
+- 关联目标缺失时，`located: false` 仍可能带预期 `path`。标记受保护、路径含链接或配置无效时可能省略 `path`。只有 `state: verified` 表示声明的 ID 相符。核验身份不增加操作权限。
+
+### 离线检查
+
+`wk check --json` 完成时在标准输出提供 `result.ok` 和数组 `result.findings`。无问题时数组为 `[]`。每项包含 `level`、`code`、`path`、`message` 和 `suggestion`。按级别与代码处理，文案会随语言变化，底层解析原因可能保留原文。路径相对于工作区，关联错误使用登记键。被排除的模板输出只报告模板来源与排除原因。
+
+无错误时退出 0，警告不改变成功状态。有错误时 `ok=false`，仍须解析标准输出，进程退出 1。工作区加载失败退出 1，参数错误退出 2，两者只写标准错误。未输出完整报告时不得按通过处理。`wk check` 的文本形式在没有问题时输出 `OK`。仅 `--git` 请求本地 Git 核验。`check list` 返回说明，`check run NAME` 转交外部命令输出与退出状态，拒绝 JSON。
+
+### 初始化
+
+`wk workspace init --json` 返回根视图，`result.scope` 为 `workspace`，`result.location` 为 `.`。后续调用应绑定返回的物理 `root` 与 `workspaceId`。默认取当前目录，明确指定的 `--root` 必须存在。省略 `--id` 时生成 ID。空 ID、冲突的 ID 或根、`--name --help` 等缺值情形均退出 2。要传字面值可用 `--name=--help`。ID 格式错误、标记已存在、本机配置无效或目标受保护时退出 1。
+
+初始化成功后，若后续读取、释放锁或输出失败，标准错误会注明已初始化，进程退出 1。丢弃不完整的 JSON，重新打开指定根，检查标记和配套文件后再决定是否重试。
+
+### 任务操作
+
+- `task templates` 返回摘要数组，`task templates KIND` 返回一个模板对象。预览成功后，实际 ID、覆盖字段和写入条件仍须校验。
+- `task new ID`、`task archive ID` 和 `task restore ID` 直接返回任务对象。检查 `result.path` 和 `result.archived`。需要修订时重新 `task show ID`，归档卡另加 `--archived`。归档卡需先恢复才能修改。
+- `task update [ID] --dry-run` 返回 `result.task`、拟写入的 `result.body` 和**原卡**的 `result.revision`。提交时保留相同改动和根、ID，传入原修订作为 `--if-match`。成功后返回新修订，省略正文。并发冲突时重读并确认，版本相同不能区分物理副本或先改后还原。
+- 省略可选参数会保留原值或模板值。显式传 `--owner=` 等空值可以清除可选字段。多值字段用英文逗号分隔。写入选项文本请使用 `--owner=--dry-run`、`--next=--help` 或 `--root=--dry-run`。独立的选项名或 `--` 不能用作缺失的写入参数值，包括两端带空白的情形。空 `--if-match=` 属参数错误，退出 2。无改动、无效引用、锁忙、版本过期等操作错误退出 1，仅输出标准错误。
+
+**写入前的拒绝条件。**  `--owner --dry-run`  缺少值，在访问工作区之前退出 2。写入时重复指定不同的非空根或修订、给出非空值后再清空、先开启再关闭预览或帮助也会退出 2。同值重复和普通字段覆盖仍可用。只读的 `task list --query --help` 保留搜索含义。
+
+**输出失败。** 建卡、更新提交、归档或恢复成功后，标准输出写入或刷新失败仍退出 1。标准错误会注明已写入及 I/O 原因。客户端可能只收到部分 JSON。请按原根和 ID 重新读取实际位置及修订，再决定下一步。切勿直接重试。查询、预览和帮助输出失败不会宣称已提交。
+
+客户端应将全局参数、命令、位置参数和命令选项分开组装。`--` 终止当前组选项，后续不能通过另一组选项重新选择写命令。明确根先按文本折叠父级段，再解析剩余链接。请在预览与提交时都核对返回的物理 `root`。模板路径数组保留原始拼写，等价的 Unicode 目录可能只对应一个物理目录。模板根的 `directories.txt` 不列入 `files`，同名目录可以出现在 `directories` 中。目标卷命名规则可能不同，创建时会重新检查输出冲突与本机忽略文件。保留位置别名冲突、跨文件系统移动或移动时遇到更新锁、嵌套仓库和 Git 管理目录会退出 1，不能通过改写大小写重试。
+
+**语言选项。** `--lang zh` 和 `--lang en` 可置于 `task list` 前后。JSON 结构保持不变。
+
 ## 判断结果能否使用
 
 - 按 `code` 和 `level` 处理[检查结果](workspace.zh-CN.md#检查与修复)，允许新编码。检查完成后仅 `error` 导致失败。本地化的 `suggestion` 仅供参考。若显式使用 `--git`，遇到 `local.skipped` 表示本机隔离未核实，即使 `ok` 为 true 也应提示。
@@ -51,5 +86,3 @@
 - 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。
 - `repo list` 和启动视图中的 `state` 为 unverified 或 unavailable。不可安全定位时 path 为空，`repo path` 失败。status 可返回 clean、modified 或 unavailable。即使有路径也要先读状态。
-
-[迁移与回退](usage.zh-CN.md#迁移与回退) · [历史命令对照](https://github.com/desk703/workspace-kit/blob/483ee40eb08aea0c09d737244cabee4c174ae6ab/docs/changes.zh-CN.md#脚本切换对照)

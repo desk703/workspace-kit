@@ -4,29 +4,64 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  TAG: ${{ github.ref_name }}
+  RUSTUP_TOOLCHAIN: 1.89.0
 
 jobs:
-  release:
+  build:
     if: github.event.created && !github.event.deleted && !github.event.forced
-    runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.ref_name }}
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-latest, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Require a stable tag on main
+        shell: bash
         run: |
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
       - name: Test and package
-        run: sh scripts/build.sh "$TAG"
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt --target ${{ matrix.target }}
+          cargo xtask package "$TAG" ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wk-${{ matrix.target }}
+          path: dist/${{ env.TAG }}/wk-*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wk-*
+          merge-multiple: true
+          path: dist/${{ env.TAG }}
+      - name: Verify all six packages and generate SHA256SUMS
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo xtask finalize "$TAG" "dist/$TAG"
       - name: Publish only after all assets are uploaded
         env:
           GH_TOKEN: ${{ github.token }}
