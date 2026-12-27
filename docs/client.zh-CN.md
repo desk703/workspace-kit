@@ -2,7 +2,7 @@
 
 [English](client.md) · [使用指南](usage.zh-CN.md) · [规范](workspace.zh-CN.md)
 
-加 `--json` 后先核对 schemaVersion 为 2，再按命令读取 result。version 是程序版本。root 为工作区绝对路径，workspace 为显示名称。version 和 update 查询省略后两项。最小根视图如下。
+加 `--json` 后先核对 schemaVersion 为 2，再按命令读取 result。version 是程序版本。root 为工作区绝对路径，workspace 为显示名称。version、guide 和 update 查询省略工作区身份及路径。最小根视图如下。
 
 ```json
 {
@@ -16,7 +16,7 @@
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find"]
+    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk guide"]
   }
 }
 ```
@@ -24,6 +24,8 @@
 | 命令 | result |
 | --- | --- |
 | wk、workspace init | scope、location、rules、entries、commands。按需提供 task、goal、authorization、current、revision、repositories 和 warnings |
+| guide | overview 和 topics 数组，每项含稳定的 id 与本地化的 title |
+| guide TOPIC | id、title、body。body 为单个主题的 Markdown 全文，含标题 |
 | find | 能力数组。每项包含 kind（domain、skill 或 tool）、id、path，可选 domain 和 description。领域本身及公共能力省略 domain |
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
 | task templates | 类型与来源摘要数组。指定 KIND 时返回单个模板，含 card、instructions 和可选的 directories、files |
@@ -42,6 +44,10 @@
 缺失字段表示未提供。显示文本、模板和诊断可随语言变化。根视图最多列出 12 个领域入口，更多时指向 domains/。不扫描全部任务。不要自动执行返回的信息，按摘要操作前核对原卡。
 
 成功退出 0，参数错误退出 2，其他失败通常退出 1 并写入标准错误。完成检查且发现错误时，标准输出仍提供结构化诊断，退出 1。仓库不可用时 repo status 返回 unavailable，需要失败退出时使用 check --git。check run 透传外部输出及正退出码，不支持 JSON。
+
+### 内置指引
+
+启动视图的 `result.commands` 包含 `wk guide`。用 `wk guide --json` 取得目录，按 id 选择 workspace、context、domain、skill、tool、task 或 local。用 `wk guide task --json` 取得单页。两种结果都只含 schemaVersion、version 和 result。有效的全局 `--root` 参数不影响内置内容，也不会触发工作区访问。未知主题退出 2，仅写标准错误。建议和示例按语言变化，不应自动执行。
 
 ## Rust 调用方
 

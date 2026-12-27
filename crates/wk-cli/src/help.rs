@@ -6,6 +6,7 @@ const USAGE: &str = "wk [--lang en|zh|auto] [--root DIR] [--json]
 wk help
 wk version
 wk update [--check [--json] | --major]
+wk guide [TOPIC]
 wk find [QUERY] [--kind domain|skill|tool]
 wk workspace init [--name NAME] [--id ID]
 wk workspace list
@@ -30,6 +31,9 @@ wk check run NAME";
 pub(super) fn render(command: Command, lang: Language) -> String {
     use Command::*;
     let mut text = match command {
+        Guide => format!("wk guide [TOPIC] [--lang en|zh|auto] [--json]\n{}\n", lang.text(
+            "List built-in recommendations or read one topic offline, even outside a workspace. For example, wk guide tool. No files are created or checked.",
+            "离线列出内置指引或查阅单个主题，例如 wk guide tool。在工作区外也可用，不创建或检查文件。")),
         Upgrade => format!("wk update [--check [--json] | --major]\n{}\n", lang.text(
             "Use --check to query GitHub without installing. Run wk update only on explicit request. Review changes before allowing a major upgrade with --major.",
             "用 --check 查询 GitHub，不安装。仅在用户明确要求时运行 wk update。跨主版本前先查看变更，再用 --major 明确允许。")),
@@ -40,8 +44,8 @@ pub(super) fn render(command: Command, lang: Language) -> String {
             "Initialize an existing directory. Keep existing guides and Git rules. By default use the directory name and generate a stable ID. Use --name=--help for literal option text. Conflicting --root or --id values are rejected.",
             "初始化已有目录。保留已有指引和 Git 规则。默认取目录名并生成稳定 ID。若名称是选项文本，请用 --name=--help。不接受冲突的 --root 或 --id。")),
         _ => format!("{}\n{USAGE}\n{}\n", lang.text(
-            "Run wk for the current context. The default is English. --lang auto follows the system.",
-            "运行 wk 查看当前上下文。默认使用英语，--lang auto 跟随系统。"),
+            "Run wk for the current context. Use wk guide for authoring recommendations. The default is English. --lang auto follows the system.",
+            "运行 wk 查看当前上下文。用 wk guide 查阅建设建议。默认使用英语，--lang auto 跟随系统。"),
             lang.text(
             "Pass literal options as --owner=--dry-run or --next=--help. Writes reject conflicting --root or --if-match values. Do not disable --dry-run or --help after enabling it.",
             "若要写入选项文本，请用 --owner=--dry-run 或 --next=--help。写入时拒绝冲突的 --root 或 --if-match，已开启的 --dry-run 或 --help 不能在同一命令中关闭。")),
@@ -56,7 +60,7 @@ pub(super) fn render(command: Command, lang: Language) -> String {
         "Interface language (auto, en or zh)",
         "界面语言（auto、en、zh）",
     );
-    if command != Upgrade {
+    if !matches!(command, Upgrade | Guide) {
         option(
             "--root",
             "Use the specified workspace directory",

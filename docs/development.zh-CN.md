@@ -15,6 +15,10 @@ cargo build --release --locked -p wk-cli
 - [wk-cli](../crates/wk-cli/src/main.rs) 解析命令、选择语言、格式化输出与退出码。默认英语，`--lang` 优先于 `WK_LANG`，可以放在命令前或命令选项中。仅 `auto` 依次读取 LC_ALL、LC_MESSAGES、LANG。三者皆空时，macOS 限时一秒读取当前用户的首选语言，Windows 读取用户界面语言，无法识别时使用英语。
 - [wk-release](../crates/wk-release/src/lib.rs) 让升级与打包共用版本、文件名和压缩包规则。[xtask](../crates/xtask) 负责报告、候选比对和打包。日常回归直接运行 Cargo 测试。
 
+## 维护内置指引
+
+按[指引编写标准](guide.zh-CN.md)同步维护双语主题、示例和验证方式。进入工作区前即可运行 `wk guide`。CLI 直接嵌入 Markdown，启动页只列命令。变更推荐做法无需新增检查。改动共用启动指引时，除程序回归外还须运行全套[独立验收](../tests/agent-cases.md)。
+
 ## 读取与写入
 
 `Workspace::open` 接受指定根的绝对路径。`Workspace::discover` 从指定的绝对路径向上找标记，遇损坏的配置或 Git 边界停止。两者都先合并 `.` 和 `..`，再解析剩余链接。CLI 将相对的 `--root` 解析到当前目录，只有在逻辑路径和物理目录身份一致且不含 `..` 时才采用 Unix 的 PWD。

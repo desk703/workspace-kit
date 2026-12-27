@@ -15,6 +15,10 @@ cargo build --release --locked -p wk-cli
 - [wk-cli](../crates/wk-cli/src/main.rs) parses commands, selects the language and renders output and exit codes. English is the default. `--lang` overrides `WK_LANG` and works before the command or among its options. Only `auto` checks LC_ALL, LC_MESSAGES and LANG in order. When all are empty, macOS reads the first user preference with a one-second timeout and Windows uses the UI language. Unknown languages select English.
 - [wk-release](../crates/wk-release/src/lib.rs) shares version, naming and archive rules between upgrades and packaging. [xtask](../crates/xtask) handles reports, comparisons and packages. Use Cargo tests directly for routine changes.
 
+## Maintaining built-in guides
+
+Follow the [authoring standards](guide.md) for topics, examples and verification in both languages. The CLI embeds the Markdown so `wk guide` works before opening a workspace. Startup lists only the command. Recommendations can change independently of checks. When shared startup instructions change, run all [independent agent cases](../tests/agent-cases.md) in addition to the program suite.
+
 ## Reading and writing
 
 `Workspace::open` accepts an absolute workspace root. `Workspace::discover` walks up from an absolute starting path, stopping at an invalid marker or Git boundary. Both collapse `.` and `..` before resolving remaining links. The CLI resolves a relative `--root` from the current directory. It uses Unix PWD only when it names the same physical directory and contains no `..`.

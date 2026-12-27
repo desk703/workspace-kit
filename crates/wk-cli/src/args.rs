@@ -126,6 +126,7 @@ impl Options {
                     ));
                 }
             },
+            Some("guide") => Command::Guide,
             Some("find") => {
                 self.filter.query = positional(args);
                 Command::Find
@@ -175,6 +176,7 @@ impl Options {
                 | Command::CheckRun
                 | Command::Show
                 | Command::Templates
+                | Command::Guide
                 | Command::New
                 | Command::Update
                 | Command::Archive
@@ -354,6 +356,11 @@ impl Options {
                     ));
                 }
             }
+        }
+        if self.command == Command::Guide
+            && let Some(id) = self.id.as_deref()
+        {
+            self.guide_topic = Some(super::guide::lookup(id, self.lang)?);
         }
         if self.command == Command::Find {
             self.find_kind = match self.filter.kind.as_deref() {
