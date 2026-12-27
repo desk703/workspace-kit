@@ -31,6 +31,14 @@ English is the default. Set `WK_LANG=zh` for Chinese. Only `WK_LANG=auto` follow
 
 Run `wk` inside [first-review](../examples/team-en/task/first-review) to see its scope and relevant guides. Use `wk find survey` to search by ID or description, or `wk find --kind tool --json` to list tools. Select domain, skill or tool. For a new entry, follow the [naming and header conventions](workspace.md#domains-and-capabilities).
 
+## Creating or changing a workspace object
+
+Use `wk guide` for the offline index and `wk guide tool` for the tool page alone. Both work before initialization. New default root instructions explain when to consult the guides. Existing workspaces keep their files and can discover the command through `wk` navigation.
+
+For example, check for overlap with `wk find --kind tool` and consult the [tool guide](../crates/wk-cli/guides/tool.md). Once authorized, create the entry, check structure with `wk check --json` and confirm discovery with `wk find`. Reading guides never creates objects, installs programs or grants permission to act. Use `wk task templates` and `wk task new` for tasks.
+
+[All topics and authoring standards](guide.md)
+
 ## Tasks
 
 After explicit approval, use `wk task templates` to choose a starting point. These commands illustrate a handoff and an update preview.

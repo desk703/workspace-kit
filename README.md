@@ -117,6 +117,7 @@ Commands follow the questions an agent needs to answer as work progresses.
 | --- | --- |
 | `wk` | Where am I? What is the current goal and scope? |
 | `wk find` | Which domains, skills and tools are available? |
+| [`wk guide`](docs/guide.md) | What practices and examples can help me create or change a workspace object? |
 | `wk task` | How do I create, advance and resume a task? |
 | `wk repo` | Where are the source repositories and task-specific checkouts? |
 | `wk workspace` | How do I initialize a workspace and link to others? |

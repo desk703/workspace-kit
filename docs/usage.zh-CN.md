@@ -31,6 +31,14 @@
 
 在[审稿任务](../examples/team/task/first-review)目录运行 `wk` 查看授权范围和相关入口。`wk find 问卷` 按 ID 或简介搜索，`wk find --kind tool --json` 只列工具。可选类型为 domain、skill、tool。新增入口时查阅[命名和文件头规则](workspace.zh-CN.md#领域与能力)。
 
+## 创建或调整工作区对象
+
+`wk guide` 离线列出主题，`wk guide tool --lang zh` 只展示工具指引。可在初始化之前使用。新建工作区时，默认根指引会提示何时查阅。已有工作区保留原文件，从 `wk` 的命令导航也能找到入口。
+
+例如，先用 `wk find --kind tool` 查重，再参考[工具指引](../crates/wk-cli/guides/tool.zh-CN.md)编写入口。确认授权后创建文件，用 `wk check --json` 检查结构，再用 `wk find` 核对可发现性。指引不会创建对象、安装工具或授权执行。任务仍通过 `wk task templates` 和 `wk task new` 建立。
+
+[查看全部主题和编写标准](guide.zh-CN.md)
+
 ## 任务
 
 获准建卡后，用 `wk task templates` 选择起点。以下示例演示建卡、交接和更新预览。

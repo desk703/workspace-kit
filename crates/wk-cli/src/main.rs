@@ -5,6 +5,7 @@
 mod args;
 mod check;
 mod diagnostic;
+mod guide;
 mod help;
 mod language;
 use language::Language;
@@ -47,6 +48,7 @@ enum Command {
     Version,
     Upgrade,
     Find,
+    Guide,
     List,
     Init,
     Links,
@@ -94,6 +96,7 @@ struct Options {
     major: bool,
     filter: Filter,
     find_kind: Option<CapabilityKind>,
+    guide_topic: Option<&'static guide::Topic>,
     edits: Change,
     expected: Option<String>,
     dry_run: bool,
@@ -178,6 +181,9 @@ impl Options {
     fn run(&mut self) -> Result<String, Error> {
         if self.help {
             return Ok(help::render(self.command, self.lang));
+        }
+        if self.command == Command::Guide {
+            return Ok(guide::render(self.guide_topic, self.lang, self.json));
         }
         if self.command == Command::Version {
             return Ok(if self.json {

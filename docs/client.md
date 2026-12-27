@@ -2,7 +2,7 @@
 
 [简体中文](client.zh-CN.md) · [User guide](usage.md) · [Conventions](workspace.md)
 
-Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Both are omitted by version and update checks. This is the shape of an initial view.
+Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Version, guide and update checks omit workspace identity and paths. This is the shape of an initial view.
 
 ```json
 {
@@ -16,7 +16,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find"]
+    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk guide"]
   }
 }
 ```
@@ -24,6 +24,8 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | Command | result |
 | --- | --- |
 | wk, workspace init | scope, location, rules, entries, commands. Optional task, goal, authorization, current, revision, repositories and warnings |
+| guide | overview and a topics array of stable id and localized title pairs |
+| guide TOPIC | id, title and body. The body contains one complete Markdown page including its heading |
 | find | Array of capabilities with kind (domain, skill or tool), id, path and optional domain and description. Domain entries and shared capabilities omit domain |
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
 | task templates | Array of kind and source summaries. With KIND, one object with card, instructions and optional directories and files |
@@ -42,6 +44,10 @@ A task has id, path, title, status and kind. Optional fields are parentId, owner
 Treat missing optional fields as unknown or absent. Display strings, templates and diagnostics can vary by language. Never execute a returned string automatically. Read the original card before acting on summaries. Root discovery lists up to 12 domain entry points, then points to domains/. It does not enumerate cards.
 
 Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally exit 1 and write diagnostics to stderr. A completed check with errors returns structured stdout and exits 1. A missing checkout reports state unavailable in repo status. Use check --git to fail on unavailable checkouts. Explicit check run streams the selected process, propagates positive exit codes and has no JSON mode.
+
+### Built-in guides
+
+Startup lists `wk guide` in `result.commands`. Request the index with `wk guide --json`. Select an id from workspace, context, domain, skill, tool, task or local. Use `wk guide task --json` for one page. Both envelopes contain only schemaVersion, version and result. A valid global `--root` option has no effect on the built-in content and never triggers workspace access. Unknown topics exit 2 with stderr only. Recommendations and examples vary by language. Never execute them automatically.
 
 ## Rust clients
 

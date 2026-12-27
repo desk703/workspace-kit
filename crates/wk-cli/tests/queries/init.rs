@@ -32,7 +32,7 @@ fn fresh_start_through_parent_child_preview_archive_restore_and_next_edit() {
         init,
         json!({"schemaVersion":2, "version":expected_version(),"root":w,"workspace":"Group","workspaceId":id,
         "result":{"scope":"workspace","location":".","rules":["AGENTS.md"],"entries":["context/"],
-        "commands":["wk task list","wk task templates","wk repo list","wk workspace list","wk check","wk check list","wk find"]}})
+        "commands":["wk task list","wk task templates","wk repo list","wk workspace list","wk check","wk check list","wk find","wk guide"]}})
     );
     assert_eq!(fresh_read(w, &[]), init);
     let marker = fs::read(w.join("workspace-kit.json")).unwrap();
