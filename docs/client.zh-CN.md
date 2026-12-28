@@ -49,7 +49,7 @@
 
 ## Rust 调用方
 
-**Rust 破坏性变更。** `Workspace::init` 和 `TaskEditor::create` 的语言改用 `kit_core::Language::{English, Chinese}`。移除 `TemplateLanguage`、`Template`、`TemplateIssue`、`Workspace::template`、`Workspace::templates`、`Error::Template`、`CheckIssue::TemplateDirectory` 和 `CheckIssue::Template`。处理无效分类 `Error::InvalidKind` 、元数据警告 `CheckIssue::SkillMetadata` 与简介警告 `CheckIssue::SkillDescription { max_chars }`。穷举匹配还需处理重名相关的 `Issue::AmbiguousSkill`、`Warning::AmbiguousSkills` 和 `CheckIssue::AmbiguousSkill`。Rust 调用方显式传分类，CLI 默认 general。下例仅在获得建卡授权后使用。
+**Rust 破坏性变更。** `Workspace::init` 和 `TaskEditor::create` 的语言改用 `kit_core::Language::{English, Chinese}`。移除 `TemplateLanguage`、`Template`、`TemplateIssue`、`Workspace::template`、`Workspace::templates`、`Error::Template`、`CheckIssue::TemplateDirectory` 和 `CheckIssue::Template`。处理无效分类 `Error::InvalidKind`、元数据警告 `CheckIssue::SkillMetadata` 与简介警告 `CheckIssue::SkillDescription { max_chars }`。穷举匹配还需处理重名相关的 `Issue::AmbiguousSkill`、`Warning::AmbiguousSkills` 和 `CheckIssue::AmbiguousSkill`。Rust 调用方显式传分类，CLI 默认 general。下例仅在获得建卡授权后使用。
 
 ```rust
 use kit_core::{Change, Language, Task, TaskId, Workspace};

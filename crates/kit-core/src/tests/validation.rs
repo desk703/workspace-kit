@@ -174,6 +174,7 @@ fn skill_scalars_keep_their_spelling_and_host_extensions_remain_discoverable() {
     for extension in [
         "host-field: true",
         "compatiblity: Linux",
+        "compatibility: [Linux]",
         "allowed-tools: [Read]",
         "license: [MIT]",
     ] {

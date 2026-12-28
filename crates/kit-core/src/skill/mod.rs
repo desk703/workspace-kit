@@ -109,29 +109,26 @@ fn parse_header(bytes: &[u8]) -> Option<Mapping> {
     let mut fields: Mapping = serde_yaml_ng::from_slice(bytes).ok()?;
     // The reference parser reads scalars as text. Ask the YAML reader for
     // original spellings (e.g. 0x10 or 1.00) only when it inferred another type.
-    #[derive(serde::Deserialize, Default)]
-    #[serde(default)]
-    struct Text {
-        name: String,
-        description: String,
-        compatibility: String,
-    }
-    let needs_text = |v: &Value| scalar(v) && !v.is_string();
-    if ["name", "description", "compatibility"]
-        .iter()
-        .any(|key| fields.get(*key).is_some_and(needs_text))
-        && let Ok(raw) = serde_yaml_ng::from_slice::<Text>(bytes)
-    {
-        for (key, text) in [
-            ("name", raw.name),
-            ("description", raw.description),
-            ("compatibility", raw.compatibility),
-        ] {
-            if let Some(v) = fields.get_mut(key) {
-                *v = Value::String(text);
+    // Decode each such field independently so a malformed sibling cannot
+    // change its spelling or cause a second, spurious diagnostic.
+    macro_rules! preserve_text {
+        ($key:ident) => {
+            if let Some(value) = fields.get_mut(stringify!($key))
+                && scalar(value)
+                && !value.is_string()
+            {
+                #[derive(serde::Deserialize)]
+                struct Field {
+                    $key: String,
+                }
+                let raw: Field = serde_yaml_ng::from_slice(bytes).ok()?;
+                *value = Value::String(raw.$key);
             }
-        }
+        };
     }
+    preserve_text!(name);
+    preserve_text!(description);
+    preserve_text!(compatibility);
     Some(fields)
 }
 
