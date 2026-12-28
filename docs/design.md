@@ -4,7 +4,6 @@
 
 **The six core entities are Workspace, Context, Domain, Skill, Tool and Task. Repo is a registered external resource.** All seven types have a command that explains their conventions. Only Workspace, Task and Repo need management commands.
 
-
 ## D1 · Which types need commands
 
 An agent chooses a command by intent. To learn how to write a Skill, use `wk skill`. To find existing methods, use `wk find --kind skill`. To use a particular method, read the returned `SKILL.md`. Agents reusing an existing method can go straight to the source and save the context that authoring guidance would consume.
@@ -53,7 +52,7 @@ The following paths and queries work today. Unless specified, the last column su
 - **Expand when the preview falls short.** Keep `find` for discovery by type, ID or description. Queries can reach beyond the task’s domains within the current workspace’s visible entries. Read a known path directly. Use local text search for document contents and omit a synonymous `search` command.
 - **Set scope by type.** Today, use `wk task list --domain research` to select tasks by domain. `wk find --kind task`, `wk find --kind repo` and `wk find --domain research` are possible extensions. Expand scope only on explicit selection. Keep unrelated cards, archives, local data and linked workspaces out of default queries. Treat domain relationships separately from text matches.
 
-Each type defines enumeration, identification, description extraction, visibility and relationships. `find` shares filtering, ranking and limits across types and returns a kind, ID, description and entry path. Distinguish display limits from incomplete queries due to access failures. When a query returns nothing, check `incomplete` and `warnings` in the `--json` response before changing terms, filtering by type or following references.
+Each type defines enumeration, identification, description extraction, visibility and relationships. Startup ranks and limits its preview. `find` filters all visible entries and returns matches in type and ID order, with description and entry path. Distinguish display limits from incomplete queries due to access failures. When a query returns nothing, check `incomplete` and `warnings` in the `--json` response before changing terms, filtering by type or following references.
 
 ### Three paths through the workspace
 

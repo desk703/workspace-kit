@@ -92,11 +92,11 @@ pub enum ReferenceIssue {
     ProtectedDomain,
     /// Repository key missing from the workspace registry.
     UnknownRepo(String),
-    /// The domain guide could not be verified.
+    /// The domain directory could not be verified.
     Domain {
         /// Domain ID from the card.
         domain: String,
-        /// Underlying guide error.
+        /// Underlying directory access error.
         error: Error,
     },
     /// Repeated ID in a chain of task parents.

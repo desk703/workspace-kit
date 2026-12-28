@@ -30,4 +30,4 @@ Use tools/common-ratio/AGENTS.md for notation. Suggest a revision with a source.
 
 ## Verify
 
-Check the entry with `wk find research-verify --kind skill --json` and `wk check --json`. Try a complete input and one with missing evidence to verify when to stop.
+Check the entry with `wk find research-verify --kind skill --json` and `wk check --json`. With permission, try a complete input and one with missing evidence to verify when to stop.

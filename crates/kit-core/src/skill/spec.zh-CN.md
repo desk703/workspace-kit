@@ -30,4 +30,4 @@ description: 对照问卷原文核实百分比的分母。
 
 ## 验证
 
-用 `wk find research-verify --kind skill --json` 和 `wk check --json` 核对入口。用一例资料完整和一例缺失的输入复核步骤与停止条件。
+用 `wk find research-verify --kind skill --json` 和 `wk check --json` 核对入口。获准后用一例资料完整和一例缺失的输入复核步骤与停止条件。

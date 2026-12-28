@@ -8,6 +8,6 @@ Context 放共同约定，Domain 提供专业依据，Skill 说明流程，Tool 
 
 咨询、讨论和审阅保持只读。创建任务或子任务、运行外部工具、扩大范围前须有明确授权。获准推进后将决定、证据和下一步写回原卡。
 
-workspace-kit.local.json、local/、任务内 local/ 和检出目录留在本机，提交前检查忽略规则。获准后用 wk check --git 核对隔离。删除、改变跟踪或处理敏感数据前先确认。
+workspace-kit.local.json、local/、task/*/local/ 和检出目录留在本机，提交前检查忽略规则。获准后用 wk check --git 核对隔离。删除、改变跟踪或处理敏感数据前先确认。
 
 初始化工作区或新建正式任务后，若允许联网，可运行一次 wk update --check --json。有新版时提醒用户，查询失败不影响任务。仅在用户明确要求时升级。

@@ -13,7 +13,7 @@ crates/kit-core/src/
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
-  task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs
+  task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
   config.rs       registration.rs                 git.rs

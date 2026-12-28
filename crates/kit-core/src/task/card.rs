@@ -458,6 +458,12 @@ pub(crate) fn initial(
 ## Scope and authorization
 
 ## Current work
+
+## Decisions
+
+## Acceptance and evidence
+
+## Materials
 "
         ),
         crate::Language::Chinese => format!(
@@ -477,6 +483,12 @@ pub(crate) fn initial(
 ## 范围与授权
 
 ## 本轮工作
+
+## 关键决策
+
+## 验收与证据
+
+## 相关材料
 "
         ),
     };

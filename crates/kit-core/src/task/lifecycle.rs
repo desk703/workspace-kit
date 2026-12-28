@@ -1,6 +1,6 @@
+//! Operations on one task in the selected workspace. Never enter other workspaces,
+//! invoke Git, execute checks, or follow a mapped repository to write task data.
 use super::{CARD_LIMIT, TASK_LOCK, card};
-// Operations on one task in the selected workspace. Never enter other workspaces,
-// invoke Git, execute checks, or follow a mapped repository to write task data.
 use crate::files::FileType;
 use crate::{
     Change, Detail, Directory, Error, Language, Result, Revision, Task, TaskArea, TaskId,
@@ -9,10 +9,7 @@ use crate::{
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 
 fn instructions(language: Language) -> &'static str {
-    language.text(
-            "# Task\n\nRun wk from this task. Read TASK.md for goal, authorization, current work and next step. Follow workspace guidance. Use wk find for domains, skills and tools and read only relevant sources. Get explicit permission before creating tasks or children, running external tools or expanding scope. Keep questions, discussions and reviews read-only. When authorized to proceed, record decisions, evidence and next step on this card.\n\ndocs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.\n",
-            "# 任务入口\n\n先在这里运行 wk，读取 TASK.md 中的目标、授权、本轮工作与下一步。遵循工作区约定，用 wk find 查找领域、技能和工具，按需读取相关资料。新增任务（含子任务）、运行外部工具或超出范围前须有人的明确授权。仅查询、讨论或审阅时不要修改任务卡。获准推进工作时再把决定、证据和下一步写回原卡。\n\ndocs/ 审阅文档，repos/ 独立工作副本，test/ 专项验证，output/ 交付成果，local/ 本机输入与证据。按需创建。\n",
-        )
+    language.text(include_str!("task.en.txt"), include_str!("task.zh-CN.txt"))
 }
 
 /// Explicit entry point for v2 task operations including registered repositories.

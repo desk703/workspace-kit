@@ -8,6 +8,6 @@ Before creating or changing anything, consult wk <type>, such as wk task or wk t
 
 Keep questions, discussions and reviews read-only. Obtain explicit permission before creating a task or child, running external tools or expanding scope. When authorized to proceed, record decisions, evidence and next steps on the original card.
 
-Keep workspace-kit.local.json, local/, task-local material and checkouts private. Review Git ignores before committing. Use wk check --git with permission. Ask before deleting, changing tracking or handling sensitive data.
+Keep workspace-kit.local.json, local/, task/*/local/ and checkouts private. Review Git ignores before committing. Use wk check --git with permission. Ask before deleting, changing tracking or handling sensitive data.
 
 After initializing a workspace or creating a formal task, if network access is allowed, you may run wk update --check --json once. Mention a newer version if available. Ignore lookup failures. Upgrade only on explicit user request.
