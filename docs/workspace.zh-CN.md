@@ -24,15 +24,14 @@
 | `task/<id>/AGENTS.md`、`archive/<id>/AGENTS.md` | 错误 `task.structure` | 同根指引。任务事实另查同目录的 `TASK.md` |
 | `domains/<id>/AGENTS.md` | 错误 `discovery.guide` | 查下述简介。无需 `name`、`domain` |
 | `tools/<id>/AGENTS.md` | 错误 `discovery.guide` | 查下述简介。无需声明命令或依赖 |
-| `skills/<id>/SKILL.md` | 错误 `discovery.guide` | 查下述简介。原生 `name` 建议等于目录 ID。明确写出不同单行名称时警告 `skill.name`。缺省仍可发现 |
+| `skills/<name>/SKILL.md` | 错误 `discovery.guide` | 按下述 Agent Skills 规则检查 YAML 元数据，宿主决定是否加载 |
 | `context/AGENTS.md` 等导航 | 可选，缺失通过 | 不要求简介，不递归检查任意指引 |
-| `templates/task/<kind>/AGENTS.md` | 可选，缺失通过 | 有则按模板文件检查，原文追加到任务指引，不要求简介 |
 
 根和任务指引应说明从哪里开始、何时确认权限。参见[根指引示例](usage.zh-CN.md#编写根-agentsmd)。`wk check` 不要求标题、章节顺序、关键词或特定语言。
 
 ### 简介怎样才合格
 
-以下格式适用于[领域](../examples/team/domains/research/AGENTS.md)、[工具](../examples/team/tools/common-ratio/AGENTS.md)和[技能](../examples/team/skills/research-verify/SKILL.md)。技能可在同一文件头加 `name: research-verify`。名称比对只认一条顶格 `name:` 单行文本，去掉首尾空白和成对引号后与目录 ID 精确比较。缺失、重复或无法识别时不猜测。
+以下单行格式仅适用于领域和工具的 AGENTS.md。
 
 ```markdown
 ---
@@ -54,12 +53,21 @@ description: 核对问卷统计口径及引用来源。
 | 根指引只有自然语言且没有文件头 | 通过 | 无需添加元数据 |
 | 技能目录为 `research-verify`，文件头写 `name: verify`，简介有效 | 警告 `skill.name` | 先核对目录和原生名称，保留正确 ID 并同步引用 |
 
+### Agent Skills
+
+[标准包](https://agentskills.io/specification)原样放在 `skills/<name>/`。SKILL.md 以 `---` 包围的 YAML 文件头开头，后接 Markdown。保留多行文本、脚本、参考资料和资源。只解析文件头（安全读取上限 1 MiB），不执行或遍历所附资源。
+
+- 标准要求 `name` 与目录相同，1–64 个 Unicode 小写字母、无大小写文字、数字或短横线，首尾不能是短横线，不能连续。缺失、越界或不一致警告 `skill.name`。旧 Kit 合法 ID 仍按目录发现，先核对宿主和引用再决定改名。
+- 必填 `description` 为非空文本，最多 1024 字符，可折行或使用块文本。缺失或无效警告 `discovery.description`。按完整简介匹配，显示最多 120 字符。
+- 可选 `license`、实验性 `allowed-tools` 为字符串，`compatibility` 为 1–500 字符，`metadata` 为字符串到字符串的映射。文件头无法解析、超限或这些字段无效时警告 `skill.metadata`。警告保留按 ID 发现能力，不保证宿主能加载。
+- 工作区关联可选。保留 `common-` 公共约定，否则取最长已知完整领域前缀。未知前缀（如没有 pdf 领域的 `pdf-extract`）仍为公共能力。前缀歧义或拼写由人核实，正文可明确引用多个领域。
+
 ## 工作区边界
 
-[最小工作区](../examples/minimal)除根指引外还需要 `workspace-kit.json` 和真实目录 `context/`。README 可选。`context/` 缺失，或已存在的 `templates/`、`repos/` 类型错误，报 `error / structure.invalid`。根 `local/` 存在时同样要求真实目录，不遍历内部数据。
+[最小工作区](../examples/minimal)除根指引外还需要 `workspace-kit.json` 和真实目录 `context/`。README 可选。`context/` 缺失，或已存在的 `repos/` 类型错误，报 `error / structure.invalid`。根 `local/` 存在时同样要求真实目录，不遍历内部数据。
 
 - **加载前提。** 最小标记为 `{"schemaVersion":2,"id":"studio","name":"Studio"}`。共享配置和可选 `workspace-kit.local.json` 须为不超过 64 KiB 的普通 JSON 文件，拒绝未知字段和尾随数据。共享配置可登记 `repositories`、`links`、`checks`、`exclude`。本机配置仅允许 `repositories`、`links`、`exclude`。
-- **ID。** 工作区、对象、模板类型和登记键使用 `^[a-z0-9][a-z0-9_-]{0,79}$`，且必须为本机有效文件名。名称非空。仓库标识用 `owner/repo`。关联工作区使用不同于自身的 ID 和相对根目录的路径。外部检查需要非空说明和命令，须另行审阅并显式运行。
+- **ID。** 除下述 Skill 外，工作区、对象、任务分类和登记键使用 `^[a-z0-9][a-z0-9_-]{0,79}$`，且必须为本机有效文件名。名称非空。仓库标识用 `owner/repo`。关联工作区使用不同于自身的 ID 和相对根目录的路径。外部检查需要非空说明和命令，须另行审阅并显式运行。
 - **范围。** 合并共享和本机 `exclude`，逐层按单个名称区分大小写匹配。`*` 匹配任意数量的字符，`?` 匹配一个字符，`[a-z]` 表示范围，`[^a-z]` 表示不在此范围内。模式不含路径分隔符。枚举跳过隐藏和排除项，直接访问受保护路径会被拒绝。被跳过的对象未经验证。若排除项使工作副本无法唯一确定，定位源码时仍须停止。
 
 ## 领域与能力
@@ -67,12 +75,12 @@ description: 核对问卷统计口径及引用来源。
 | 检查条件 | 失败结果及处理 |
 | --- | --- |
 | `domains/`、`skills/`、`tools/` 只枚举一级对象目录。目录必须真实、ID 合法 | 错误 `discovery.directory`。修正路径或目录名。根下散放的文件、对象内部脚本不作为新对象 |
-| 技能和工具无短横线，或采用保留形式 `common-<名称>`，均为公共能力。其他名称须为 `<已有领域>-<名称>`，后缀须为有效 ID | 错误 `capability.unknown-domain`。核对拼写和归属。公共的 `code-review` 可改为 `common-code-review` 并同步引用 |
+| 工具无短横线，或采用保留形式 `common-<名称>`，均为公共能力。其他名称须为 `<已有领域>-<名称>`，后缀须为有效 ID | 错误 `capability.unknown-domain`。核对拼写和归属。公共的 `code-review` 可改为 `common-code-review` 并同步引用 |
 | 按最长完整前缀匹配。`order` 与 `order-risk` 并存时，`order-risk-review` 归 `order-risk` | 领域目录存在和入口合格分别判断。缺领域指引报 `discovery.guide`，不需要再建领域 |
 
 领域决定判断依据，技能说明做法，工具提供独立操作。正文可用相对路径互相引用，检查不解析依赖或执行命令。`wk` 在工作区、领域和任务视图最多预览六条摘要，任务内按主领域、关联领域、公共能力排序。`wk find` 搜索可见入口。Agent 按需读原文，宿主决定是否自动加载技能。
 
-## 任务与模板
+## 任务
 
 ### TASK.md
 
@@ -104,17 +112,13 @@ description: 核对问卷统计口径及引用来源。
 
 **交接边界。** 建议使用「目标」「范围与授权」「本轮工作」三个二级标题。缺段不导致结构检查失败。授权缺失或含糊时回看原卡，仍不清楚就先确认。新建任务和子任务须明确授权，归档卡只读。更新活动卡建议用 `--if-match` 防止覆盖他人修改。
 
-### 自定义模板
+### 统一建卡
 
-`templates/task/<kind>/` 下任一条件违反时报 `error / template.invalid`。在[示例模板](../examples/team/templates/task/article)上修改后先预览再建卡。
-
-- `TASK.md` 需要标题和计划中状态，类型可由目录补入，引用与任务卡采用相同规则。`directories.txt` 每行声明一个相对目录。仅在任务卡和普通复制文件内容中替换 `<task-id>`。
-- 只接受目录和 UTF-8 普通文件，最多 512 项、64 KiB 每文件、4 MiB 合计。拒绝隐藏项、链接、排除项、嵌套工作区标记、路径越界和文件目录冲突。
-- 检查全部已知输出。声明目录和自动生成的文件不能被排除，五个任务目录名不能被普通文件占用，不得生成旧 `repo/`，`repos/` 下不得生成未声明副本。检查、预览与建卡须一致。内置模板仅在选用时核对，建卡另查实际 ID、传入变更和写入条件。
+`wk task new ID` 只创建计划中的 TASK.md 和接手指引 AGENTS.md，默认无执行授权。`--kind` 是分类 ID，默认 `general`，无需登记。`wk task list --kind prd` 精确筛选。分类不决定目录、附件或流程。按授权另建所需材料。旧 `templates/` 作为普通用户目录保留，检查和登记均不解释其内容。
 
 ## 共享与隔离
 
-修改登记只替换共享配置，保持权限、原有检查和排除规则。关联目标从工作区根解析，保存相对路径和不同于自身的目标 ID。只读取对端共享标记。解除关联前先移除对应本机映射。撤销仓库登记须完整核实活动卡、归档卡、模板与本机映射。若仍被引用或不能查全，停止撤销。登记操作不创建、删除或移动工作副本。
+修改登记只替换共享配置，保持权限、原有检查和排除规则。关联目标从工作区根解析，保存相对路径和不同于自身的目标 ID。只读取对端共享标记。解除关联前先移除对应本机映射。撤销仓库登记须完整核实活动卡、归档卡与本机映射。若仍被引用或不能查全，停止撤销。登记操作不创建、删除或移动工作副本。
 
 仅显式运行 `wk check run NAME` 才执行配置中对应的参数列表。工作目录为已核实的工作区根。不拼接 shell 字符串，输出和非零退出码透传，拒绝 `--json`。`wk check list` 只显示名称和说明。
 
