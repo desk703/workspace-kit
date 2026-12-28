@@ -29,6 +29,10 @@ pub(super) const TYPES: &[Specification] = &[
     spec!("repo"),
 ];
 
+pub(super) fn commands() -> impl Iterator<Item = String> {
+    TYPES.iter().map(|ty| format!("wk {}", ty.id))
+}
+
 impl Specification {
     pub fn render(&self, lang: Language, json: bool) -> String {
         let body = lang.text(self.en, self.zh);

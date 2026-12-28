@@ -138,6 +138,47 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
 }
 
 #[test]
+fn a_standalone_skill_is_shared_and_a_tool_still_requires_its_prefix() {
+    let f = workspace();
+    let w = &f.0;
+    put(
+        w,
+        "skills/pdf-extract/SKILL.md",
+        "---\nname: pdf-extract\ndescription: >-\n  Extract\n  PDF tables\nlicense: MIT\nmetadata:\n  author: Studio\n---\nRead references/notes.md\n",
+    );
+    put(w, "skills/pdf-extract/references/notes.md", "unindexed");
+    let before = untouched(w);
+    for lang in ["en", "zh"] {
+        let found = query(
+            w,
+            &["find", "PDF tables", "--kind", "skill", "--lang", lang],
+        );
+        assert_eq!(ids(&found), ["pdf-extract"]);
+        assert!(found["result"][0].get("domain").is_none());
+        assert_eq!(found["result"][0]["description"], "Extract PDF tables");
+        assert!(found.get("incomplete").is_none());
+    }
+    assert_eq!(report(w, 0), json!([]));
+    assert_eq!(untouched(w), before);
+    put(
+        w,
+        "tools/pdf-extract/AGENTS.md",
+        "---\ndescription: Extract tables.\n---",
+    );
+    one_issue(w, "error", "capability.unknown-domain", "tools/pdf-extract");
+    put(
+        w,
+        "domains/pdf/AGENTS.md",
+        "---\ndescription: PDF files.\n---",
+    );
+    assert_eq!(report(w, 0), json!([]));
+    for kind in ["tool", "skill"] {
+        let found = query(w, &["find", "--kind", kind]);
+        assert_eq!(found["result"][0]["domain"], "pdf");
+    }
+}
+
+#[test]
 fn missing_domain_and_misspelled_tool_have_separate_repairs() {
     let f = workspace();
     let w = &f.0;
@@ -215,7 +256,7 @@ fn empty_guides_and_skill_name_show_a_single_repairable_warning() {
 }
 
 #[test]
-fn builtin_shapes_version_and_registry_are_discoverable() {
+fn version_custom_classifications_and_registry_are_discoverable() {
     let f = workspace();
     let w = &f.0;
     for arg in ["prime", "inspect", "subtask", "search", "workflow", "init"] {

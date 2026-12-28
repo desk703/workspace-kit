@@ -30,12 +30,14 @@ pub(super) fn render(command: Command, lang: Language) -> String {
     use Command::*;
     let mut text = match command {
         Spec(spec) => {
-            let command=format!("wk {}",spec.id);
-            let mut text=format!("{command} [--lang en|zh|auto] [--json]\n{}\n",lang.text(
+            let command = format!("wk {}", spec.id);
+            let explanation = lang.text(
                 "Run wk with this type alone for its offline specification. Add --help to an operation for its options.",
-                "只输入类型名即可离线查阅规范。操作命令后加 --help 查看参数。"));
-            for line in USAGE.lines().filter(|line|line.starts_with(&command)) {
-                writeln!(text,"{line}").expect("writing to a string");
+                "用 wk 加类型名离线查阅规范。操作命令后加 --help 查看参数。",
+            );
+            let mut text = format!("{command} [--lang en|zh|auto] [--json]\n{explanation}\n");
+            for line in USAGE.lines().filter(|line| line.starts_with(&command)) {
+                writeln!(text, "{line}").expect("writing to a string");
             }
             text
         }
@@ -51,7 +53,7 @@ pub(super) fn render(command: Command, lang: Language) -> String {
         _ => format!("{}\n{}\n{USAGE}\n{}\n", lang.text(
             "Run wk for the current context. Use a type command such as wk task for its offline specification. The default is English. --lang auto follows the system.",
             "运行 wk 查看当前上下文。用类型命令（如 wk task）离线查阅规范。默认使用英语，--lang auto 跟随系统。"),
-            super::spec::TYPES.iter().map(|ty|format!("wk {}",ty.id)).collect::<Vec<_>>().join("  ·  "),
+            super::spec::commands().collect::<Vec<_>>().join("  ·  "),
             lang.text(
             "Pass literal options as --owner=--dry-run or --next=--help. Writes reject conflicting --root or --if-match values. Do not disable --dry-run or --help after enabling it.",
             "若要写入选项文本，请用 --owner=--dry-run 或 --next=--help。写入时拒绝冲突的 --root 或 --if-match，已开启的 --dry-run 或 --help 不能在同一命令中关闭。")),

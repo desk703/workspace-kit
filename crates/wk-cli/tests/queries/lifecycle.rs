@@ -226,6 +226,7 @@ fn positional_ids_literals_repeated_flags_and_empty_values_are_distinct() {
         &["task", "archive"],
         &["task", "restore"],
         &["task", "new", "item", "--kind="],
+        &["task", "new", "item", "--template=dev"],
         &["task", "new", "item", "--status=review"],
         &["task", "new", "item", "--next=No"],
         &["task", "templates", "--kind=dev"],

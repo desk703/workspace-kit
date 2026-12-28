@@ -45,7 +45,7 @@ impl Output<'_> {
             commands.push("wk find".into());
         }
         if self.json {
-            commands.extend(crate::spec::TYPES.iter().map(|ty| format!("wk {}", ty.id)));
+            commands.extend(crate::spec::commands());
         }
         commands
     }

@@ -88,6 +88,7 @@ fn specifications_ignore_workspace_state_and_reject_removed_commands() {
             &["guide", "task"],
             &["guide", "--help"],
             &["task", "templates"],
+            &["task", "templates", "--help"],
             &["task", "templates", "dev"],
             &["search"],
             &["local"],
