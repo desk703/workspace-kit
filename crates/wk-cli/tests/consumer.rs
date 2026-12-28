@@ -1,6 +1,6 @@
 //! An external caller, also compiled independently with edition 2021. No private crates or CLI internals.
 mod support;
-use kit_core::{Change, Error, Revision, Status, TaskArea, TaskId, TemplateLanguage, Workspace};
+use kit_core::{Change, Error, Language, Revision, Status, TaskArea, TaskId, Workspace};
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 use support::{candidate, expected_version};
@@ -33,13 +33,7 @@ fn wk(root: &Path, args: &[&str], exit: i32) -> Value {
 
 fn init(path: &Path) -> Workspace {
     fs::create_dir(path).unwrap();
-    let mut ws = Workspace::init(
-        path,
-        Some("same"),
-        Some("Studio"),
-        TemplateLanguage::English,
-    )
-    .unwrap();
+    let mut ws = Workspace::init(path, Some("same"), Some("Studio"), Language::English).unwrap();
     ws.add_repository("app", "example/app").unwrap();
     ws
 }
@@ -76,7 +70,7 @@ fn same_ids_and_revisions_stay_bound_to_the_selected_physical_copy() {
         .create(
             &id,
             "general",
-            TemplateLanguage::English,
+            Language::English,
             &Change {
                 repositories: Some("app".into()),
                 ..Change::default()

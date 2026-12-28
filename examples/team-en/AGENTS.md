@@ -1,13 +1,13 @@
 # Workspace
 
-Run wk first. Use wk --help for commands and wk find for domains, skills and tools. Read the relevant domain guide, then open only the SKILL.md or tool AGENTS.md needed for this task. Discovery does not authorize execution.
+Run wk first to confirm the workspace and current task. At handoff, read the original TASK.md for the goal, scope, authorization, progress and next step. Never assume a default task. Use wk task list only when looking for work.
 
-Before creating or changing a workspace object, use wk guide to choose the relevant topic (for example, wk guide tool). Adapt the recommendations to this workspace.
+Context holds shared agreements, Domain supplies evidence, Skill describes a workflow, Tool describes an operation, Task records delivery and authority, and Repo locates code. Use wk find for domains, skills and tools. Follow relevant references or read a known path directly. Discovery does not authorize execution.
 
-When adopting or restructuring a workspace, run wk check --json before and after changes. Review both warnings and errors and fix only authorized issues. Use wk check --git for Git isolation when permitted. Ask before deleting, changing tracking or handling sensitive data.
+Before creating or changing anything, consult wk <type>, such as wk task or wk tool. Add --help for syntax. Run wk check --json before and after adoption or structural changes. Fix only authorized issues and recheck.
 
-Use wk task list to find work only when no task is selected. Never assume a default task. Create a task or child only on explicit human request or authorization. Stay within scope and obtain authorization before expanding it. Keep questions, discussions and reviews read-only. When authorized to proceed, record decisions, results and next steps on the original card.
+Keep questions, discussions and reviews read-only. Obtain explicit permission before creating a task or child, running external tools or expanding scope. When authorized to proceed, record decisions, evidence and next steps on the original card.
 
-context/ shared knowledge, domains/ professional areas, skills/ methods, tools/ programs, templates/task/ starter files, repos/ checkouts, task/ work, archive/ history. Create directories only as needed. Use wk task templates to choose a starting point. Keep workspace-kit.local.json and local/ material private.
+Keep workspace-kit.local.json, local/, task/*/local/ and checkouts private. Review Git ignores before committing. Use wk check --git with permission. Ask before deleting, changing tracking or handling sensitive data.
 
 After initializing a workspace or creating a formal task, if network access is allowed, you may run wk update --check --json once. Mention a newer version if available. Ignore lookup failures. Upgrade only on explicit user request.

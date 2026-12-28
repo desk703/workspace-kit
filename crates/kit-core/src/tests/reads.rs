@@ -36,9 +36,14 @@ impl Sandbox {
         } else {
             "AGENTS.md"
         };
+        let name = if guide == "SKILL.md" {
+            format!("name: {}\n", path.rsplit('/').next().unwrap())
+        } else {
+            String::new()
+        };
         self.put(
             &format!("{path}/{guide}"),
-            format!("---\ndescription: {text}\n---\nOnly in body."),
+            format!("---\n{name}description: {text}\n---\nOnly in body."),
         );
     }
 
@@ -392,6 +397,23 @@ fn checkout_resolution_distinguishes_required_copies_links_and_protected_layouts
 }
 
 #[test]
+fn missing_entries_outside_the_current_scope_only_affect_explicit_discovery() {
+    let s = Sandbox::new();
+    s.guide("domains/publishing", "Publishing");
+    s.put("skills/publishing-proof/notes", "no entry");
+    let ws = s.open();
+    let view = ws.view().unwrap();
+    assert!(view.capabilities.is_empty());
+    assert!(!view.warnings.contains(&Warning::SkippedCapabilities));
+    let search = ws.find(Some(CapabilityKind::Skill), "").unwrap();
+    assert!(search.items.is_empty());
+    assert!(
+        matches!(&search.issues[..], [Issue::Access { path, .. }] if path == "skills/publishing-proof/SKILL.md")
+    );
+    assert!(!ws.check().unwrap().ok());
+}
+
+#[test]
 fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits() {
     let s = Sandbox::new();
     for path in [
@@ -404,7 +426,7 @@ fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits()
     ] {
         s.guide(path, "Find the tax rate");
     }
-    s.guide("skills/unknown-rate", "Invalid");
+    s.guide("tools/unknown-rate", "Invalid");
     s.guide("skills/order-private", "Excluded");
     s.guide("tools/common-", "Invalid");
     s.guide("tools/.hidden", "Hidden");
@@ -421,7 +443,7 @@ fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits()
     assert_eq!(search.items[5].domain, "");
     let skills = ws.find(Some(CapabilityKind::Skill), "TOTAL").unwrap();
     assert_eq!(skills.items.len(), 1);
-    assert_eq!(skills.issues.len(), 1);
+    assert!(skills.issues.is_empty());
     let none = ws.find(None, "Only in body").unwrap();
     assert!(none.items.is_empty() && none.issues.len() == 4);
     let domains = ws.find(Some(CapabilityKind::Domain), "").unwrap();
@@ -429,7 +451,7 @@ fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits()
     fs::remove_file(s.root().join("domains/order-tax/AGENTS.md")).unwrap();
     let skills = ws.find(Some(CapabilityKind::Skill), "total").unwrap();
     assert_eq!(skills.items[0].domain, "order-tax");
-    assert_eq!(skills.issues.len(), 1);
+    assert!(skills.issues.is_empty());
 }
 
 #[test]
@@ -495,16 +517,16 @@ fn description_reads_stop_after_4096_bytes_and_clip_by_character() {
     let s = Sandbox::new();
     let ws = s.open();
     let description = || {
-        ws.find(Some(CapabilityKind::Skill), "")
+        ws.find(Some(CapabilityKind::Tool), "")
             .unwrap()
             .items
             .remove(0)
             .description
     };
-    s.guide("skills/plan", &"稿".repeat(121));
+    s.guide("tools/plan", &"稿".repeat(121));
     assert_eq!(description(), format!("{}…", "稿".repeat(119)));
     s.put(
-        "skills/plan/SKILL.md",
+        "tools/plan/AGENTS.md",
         "---\r\ndescription: ' 待核对 '\r\n---\r\n",
     );
     assert_eq!(description(), "待核对");
@@ -518,15 +540,15 @@ fn description_reads_stop_after_4096_bytes_and_clip_by_character() {
         "'half",
         "a\tb",
     ] {
-        s.guide("skills/plan", text);
+        s.guide("tools/plan", text);
         assert_eq!(description(), "");
     }
-    s.put("skills/plan/SKILL.md", b"---\ndescription: \xff\n---\n");
+    s.put("tools/plan/AGENTS.md", b"---\ndescription: \xff\n---\n");
     assert_eq!(description(), "");
     let prefix = "---\ndescription: good\n";
     for extra in [0, 1] {
         let pad = "x".repeat(4096 + extra - prefix.len() - 4);
-        s.put("skills/plan/SKILL.md", format!("{prefix}{pad}\n---\n"));
+        s.put("tools/plan/AGENTS.md", format!("{prefix}{pad}\n---\n"));
         assert_eq!(description(), if extra == 0 { "good" } else { "" });
     }
 }
@@ -587,19 +609,15 @@ fn actual_names_are_rechecked_on_pinned_handles_and_protected_cards_stay_private
 }
 
 #[test]
-fn protected_real_parents_domains_and_templates_stop_creation_and_reference_checks() {
+fn protected_real_parents_and_domains_stop_creation_and_reference_checks() {
     let s = Sandbox::new();
     s.card("task/PARENT", "");
     s.card("archive/parent", "");
     s.guide("domains/AREA", "Private");
-    s.put(
-        "templates/task/DEV/TASK.md",
-        "# Private\n- Status: planned\n",
-    );
-    s.shared(json!({"exclude":["PAREN?","DEV","ARE?"]}));
+    s.shared(json!({"exclude":["PAREN?","ARE?"]}));
     let ws = s.open();
     let editor = ws.task_editor();
-    let lang = TemplateLanguage::English;
+    let lang = Language::English;
     let folded = s.root().join("TASK").exists();
     let before = s.snapshot();
     let child = TaskId::new("child").unwrap();
@@ -608,12 +626,6 @@ fn protected_real_parents_domains_and_templates_stop_creation_and_reference_chec
         ..Change::default()
     };
     if folded {
-        assert!(matches!(ws.template("dev", lang), Err(Error::Excluded)));
-        assert!(ws.templates(lang).unwrap().iter().all(|t| t.kind != "dev"));
-        assert!(matches!(
-            editor.create(&child, "dev", lang, &Change::default()),
-            Err(Error::Excluded)
-        ));
         for change in [
             &parent,
             &Change {
@@ -626,7 +638,6 @@ fn protected_real_parents_domains_and_templates_stop_creation_and_reference_chec
             assert!(editor.create(&child, "general", lang, change).is_err());
         }
     } else {
-        assert!(!ws.template("dev", lang).unwrap().card.contains("Private"));
         assert!(editor.preview(&id(), &parent, None).is_ok());
     }
     assert_eq!(before, s.snapshot());

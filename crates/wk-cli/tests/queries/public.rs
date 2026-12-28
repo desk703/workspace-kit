@@ -39,6 +39,7 @@ fn authorization_surfaces_and_non_authorizing_examples() {
         "task/parent/TASK.md",
         "# Parent\n- Kind: dev\n- Status: active\n## Scope and authorization\nParent can publish\n",
     );
+    fs::create_dir(root.join("task/child/docs")).unwrap();
     let file = "task/child/TASK.md";
     let long = format!("Editing approved. {} No release.", "x".repeat(1700));
     let verify = |section: &str, want: &str| {
@@ -321,106 +322,34 @@ fn one_issue(w: &Path, level: &str, code: &str, path: &str) {
 }
 
 #[test]
-fn article_template_preserves_guides_hints_and_future_materials() {
-    for case in ["future", "inline", "protected", "escape"] {
-        let f = Fixture::new();
-        let w = f.copy("team");
-        let src = w.join("templates/task/article");
-        let mut card = contents(&src, "TASK.md");
-        match case {
-            "protected" => put(
-                &w,
-                "workspace-kit.local.json",
-                r#"{"exclude":["brief.md"]}"#,
-            ),
-            "escape" => put(&src, "directories.txt", "../../side\n"),
-            "future" => card.push_str("\n[结论](docs/final.md)\n"),
-            _ => card.push_str("\nExample: `[report](docs/later.md)`\n"),
-        }
-        put(&src, "TASK.md", card);
-        put(&src, "AGENTS.md", "提交给编辑审阅");
-        put(&src, "docs/brief.md", "提纲 <task-id>");
-        let args = ["task", "new", "summer", "--kind", "article"];
-        let before = snapshot(&f.0);
-        if matches!(case, "protected" | "escape") {
-            denied(&w, &args);
-            report(&w, 1);
-            assert_eq!(before, snapshot(&f.0));
-            continue;
-        }
-        assert_eq!(
-            query(&w, &["task", "templates", "article"])["result"]["source"],
-            "templates/task/article"
-        );
-        assert_eq!(before, snapshot(&f.0));
-        query(&w, &args);
-        assert_eq!(contents(&w, "task/summer/docs/brief.md"), "提纲 summer");
-        assert!(contents(&w, "task/summer/AGENTS.md").contains("编辑审阅"));
-        if case == "future" {
-            one_issue(&w, "warning", "task.material", "task/summer/docs/final.md");
-            put(&w, "task/summer/docs/final.md", "ready");
-        }
-        assert_eq!(report(&w, 0), json!([]));
-    }
+fn article_materials_are_explicit_and_future_links_still_warn() {
+    let f = Fixture::new();
+    let w = f.copy("team");
+    query(&w, &["task", "new", "summer", "--kind=article"]);
+    let file = "task/summer/TASK.md";
+    let body = contents(&w, file);
+    put(
+        &w,
+        file,
+        format!("{body}\nExample: `[report](docs/later.md)`\n[结论](docs/final.md)\n"),
+    );
+    one_issue(&w, "warning", "task.material", "task/summer/docs/final.md");
+    put(&w, "task/summer/docs/final.md", "ready");
+    report(&w, 0);
 }
 
 #[test]
-fn every_template_output_is_checked_before_creation() {
-    let args = ["task", "new", "review", "--kind", "article"];
-    for bad in [
-        "docs",
-        "repos",
-        "test",
-        "local",
-        "output",
-        "repo",
-        "repos/extra",
-        "excluded",
-        "generated",
-    ] {
+fn both_fixed_outputs_obey_exclusions() {
+    for file in ["TASK.md", "AGENTS.md"] {
         let f = Fixture::new();
-        let w = f.copy("team");
-        let src = w.join("templates/task/article");
-        let directories = match bad {
-            "excluded" => {
-                put(&w, "workspace-kit.local.json", r#"{"exclude":["private"]}"#);
-                "docs/private\n"
-            }
-            "generated" => {
-                put(
-                    &w,
-                    "workspace-kit.local.json",
-                    r#"{"exclude":[".gitignore"]}"#,
-                );
-                "local/cache\n"
-            }
-            "repos/extra" => "repos/extra/src\n",
-            file => {
-                put(&src, file, "file");
-                ""
-            }
-        };
-        put(&src, "directories.txt", directories);
-        one_issue(&w, "error", "template.invalid", "templates/task/article");
-        denied(&w, &["task", "templates", "article"]);
-        denied(&w, &args);
-    }
-    let f = Fixture::new();
-    let w = f.copy("minimal");
-    put(&w, "workspace-kit.local.json", r#"{"exclude":["local"]}"#);
-    assert_eq!(report(&w, 0), json!([]));
-    denied(&w, &["task", "templates", "dev"]);
-    denied(&w, &["task", "new", "review", "--kind", "dev"]);
-    for team in ["team", "team-en"] {
-        let w = f.copy(team);
-        let guide = contents(&w, "templates/task/article/AGENTS.md");
-        let t = &query(&w, &["task", "templates", "article"])["result"];
-        assert!(t["instructions"].as_str().unwrap().contains(&guide));
-        assert!(contains(&t["directories"], "local"));
-        query(&w, &args);
-        assert!(contents(&w, "task/review/AGENTS.md").contains(&guide));
-        assert_eq!(contents(&w, "task/review/local/.gitignore"), "*\n");
-        assert_eq!(report(&w, 0), json!([]));
+        let w = f.copy("minimal");
+        put(
+            &w,
+            "workspace-kit.local.json",
+            json!({"exclude":[file]}).to_string(),
+        );
+        denied(&w, &["task", "new", "review", "--kind=prd"]);
+        assert!(!w.join("task").exists());
     }
 }
 
@@ -527,7 +456,7 @@ fn links_recheck_local_identity_and_exclusions_apply_to_all_sources() {
 fn edits_filter_related_domains_and_preserve_every_unrelated_byte() {
     let f = Fixture::new();
     let w = f.copy("team");
-    for opt in ["--domain", "--parent", "--repos", "--task-copies", "--kind"] {
+    for opt in ["--domain", "--parent", "--repos", "--task-copies"] {
         denied(&w, &["task", "new", "bad", opt, "missing"]);
     }
     query(&w, &["task", "new", "audit", "--owner", "Ada"]);
@@ -610,10 +539,12 @@ fn removal_waits_until_the_last_reference_is_released() {
                 query(&w, &["task", "archive", "plan"]);
             }
         }
-        denied(&w, &["repo", "remove", "client"]);
-        if source == "template" {
+        if matches!(source, "template" | "protected") {
             query(&w, &["task", "new", "probe", "--kind", "release"]);
+            query(&w, &["repo", "remove", "client"]);
+            continue;
         }
+        denied(&w, &["repo", "remove", "client"]);
         if source == "archive" {
             query(&w, &["task", "restore", "plan"]);
             query(&w, &["task", "update", "plan", "--repos", ""]);
@@ -627,5 +558,5 @@ fn removal_waits_until_the_last_reference_is_released() {
 mod checkouts;
 #[path = "discovery.rs"]
 mod discovery;
-#[path = "guide.rs"]
-mod guide;
+#[path = "spec.rs"]
+mod spec;

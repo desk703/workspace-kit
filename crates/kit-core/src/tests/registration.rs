@@ -51,12 +51,11 @@ fn editing_the_shared_marker_preserves_other_fields_and_invalidates_other_handle
 }
 
 #[test]
-fn removal_requires_complete_inventory_of_local_active_archived_and_template_references() {
+fn removal_requires_complete_inventory_of_local_active_and_archived_references() {
     for slot in [
         "local",
         "task/draft",
         "archive/draft",
-        "templates/task/custom",
         "broken",
         "excluded",
         "occupied",

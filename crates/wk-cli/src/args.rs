@@ -126,14 +126,20 @@ impl Options {
                     ));
                 }
             },
-            Some("guide") => Command::Guide,
             Some("find") => {
                 self.filter.query = positional(args);
                 Command::Find
             }
-            Some(group @ ("task" | "workspace" | "repo")) => {
+            Some(word) => {
+                let Some(spec) = super::spec::TYPES.iter().find(|t| t.id == word) else {
+                    return Err(format!(
+                        "{} {word}",
+                        self.lang.text("unsupported command", "不支持的命令")
+                    ));
+                };
+                let group = spec.id;
                 match (group, positional(args).as_deref()) {
-                    (_, None | Some("")) => Command::Group,
+                    (_, None) => Command::Spec(spec),
                     ("repo", Some("add")) => Command::RepoAdd,
                     ("repo", Some("remove")) => Command::RepoRemove,
                     ("repo", Some("list")) => Command::RepoList,
@@ -145,7 +151,6 @@ impl Options {
                     ("workspace", Some("list")) => Command::Links,
                     ("task", Some("list")) => Command::List,
                     ("task", Some("show")) => Command::Show,
-                    ("task", Some("templates")) => Command::Templates,
                     ("task", Some("new")) => Command::New,
                     ("task", Some("update")) => Command::Update,
                     ("task", Some("archive")) => Command::Archive,
@@ -158,12 +163,6 @@ impl Options {
                     }
                 }
             }
-            Some(word) => {
-                return Err(format!(
-                    "{} {word}",
-                    self.lang.text("unsupported command", "不支持的命令")
-                ));
-            }
         };
         if matches!(
             self.command,
@@ -175,8 +174,6 @@ impl Options {
                 | Command::RepoStatus
                 | Command::CheckRun
                 | Command::Show
-                | Command::Templates
-                | Command::Guide
                 | Command::New
                 | Command::Update
                 | Command::Archive
@@ -356,11 +353,6 @@ impl Options {
                     ));
                 }
             }
-        }
-        if self.command == Command::Guide
-            && let Some(id) = self.id.as_deref()
-        {
-            self.guide_topic = Some(super::guide::lookup(id, self.lang)?);
         }
         if self.command == Command::Find {
             self.find_kind = match self.filter.kind.as_deref() {

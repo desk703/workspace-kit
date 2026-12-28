@@ -1,6 +1,6 @@
 //! Render the same validation in human and JSON v2 form.
 use crate::output::Output;
-use kit_core::{CheckIssue, Error, LinkState, TemplateIssue, Validation};
+use kit_core::{CheckIssue, LinkState, Validation};
 use serde_json::json;
 use std::fmt::Write;
 
@@ -18,11 +18,7 @@ impl Output<'_> {
             let code = issue.code();
             let path = &finding.path;
             let message = self.check_message(issue, path);
-            let suggestion = if matches!(issue, CheckIssue::Ignore) {
-                format!("{}/{path}", self.suggestion(issue))
-            } else {
-                self.suggestion(issue).to_owned()
-            };
+            let suggestion = self.suggestion(issue, path);
             if self.json {
                 findings.push(json!({"level":level,"code":code,"path":path,"message":message,"suggestion":suggestion}));
             } else {
@@ -42,13 +38,8 @@ impl Output<'_> {
         use CheckIssue::*;
         let l = |en, zh| self.lang.text(en, zh);
         match issue {
-            Template(e) if self.lang.chinese() => self.template_finding(e),
-            Structure(e) | TaskStructure(e) | DiscoveryGuide(e) | Card(e) | Template(e) => {
-                self.lang.error(e)
-            }
-            DiscoveryDirectory(issue) | TaskDirectory(issue) | TemplateDirectory(issue) => {
-                self.issue(issue, false)
-            }
+            Structure(e) | TaskStructure(e) | DiscoveryGuide(e) | Card(e) => self.lang.error(e),
+            DiscoveryDirectory(issue) | TaskDirectory(issue) => self.issue(issue, false),
             Repository(w) => self.repository_diagnostic(Some(w), path),
             Git => l(
                 "Cannot inspect the local Git index",
@@ -73,10 +64,18 @@ impl Output<'_> {
             Reference(reason) => reason.to_string(),
             EmptyGuide => l("Empty guide", "指引为空").into(),
             UnknownDomain => l("Invalid domain prefix or name", "领域前缀或名称无效").into(),
-            Description => l("Missing or invalid description", "简介缺失或无效").into(),
+            Description | SkillDescription { .. } => {
+                l("Missing or invalid description", "简介缺失或无效").into()
+            }
+            SkillMetadata => l(
+                "Invalid skill metadata or oversized header",
+                "技能元数据无效或文件头过大",
+            )
+            .into(),
+            AmbiguousSkill => l("Duplicate normalized skill ID", "技能 ID 归一化后同名").into(),
             SkillName => l(
-                "Skill name differs from its directory ID",
-                "技能名称与目录 ID 不一致",
+                "Missing, invalid or mismatched skill name",
+                "技能名称缺失、无效或与目录 ID 不一致",
             )
             .into(),
             Material => l(
@@ -97,28 +96,7 @@ impl Output<'_> {
 
     // v2 reports localize layout messages and suggestions but preserve
     // the underlying parser diagnostic for invalid source data.
-    fn template_finding(&self, error: &Error) -> String {
-        use TemplateIssue::*;
-        match error {
-            Error::Template(ExpectedDirectory(path)) => {
-                format!("任务目录位置不能写入普通文件：{path}")
-            }
-            Error::Template(CheckoutFile(path)) => format!("工作副本位置不能写入普通文件：{path}"),
-            Error::Template(CheckoutDirectory(path)) => {
-                format!("工作副本目录未声明，请检查任务副本字段：{path}")
-            }
-            Error::Template(Collision(path)) => format!("文件和目录同名：{path}"),
-            Error::Template(Entry(_) | Directory(_) | Planned(_) | Mismatch(_) | Total)
-            | Error::Reference(_)
-            | Error::Header(_) => error.to_string(),
-            Error::At { source, .. } if matches!(source.as_ref(), Error::Template(Encoding)) => {
-                error.to_string()
-            }
-            _ => self.lang.error(error),
-        }
-    }
-
-    fn suggestion(&self, issue: &CheckIssue) -> &'static str {
+    fn suggestion(&self, issue: &CheckIssue, path: &str) -> String {
         use CheckIssue::*;
         let l = |en, zh| self.lang.text(en, zh);
         match issue {
@@ -138,7 +116,7 @@ impl Output<'_> {
                 "Review the index privately. Obtain approval before untracking files and keep local copies.",
                 "私下核对索引，取得授权后再取消跟踪，保留本机副本。",
             ),
-            Ignore => l("Review .gitignore and add ", "核对 .gitignore 并加入 "),
+            Ignore => return format!("{}/{path}", l("Review .gitignore and add ", "核对 .gitignore 并加入 ")),
             Structure(_) => l(
                 "Restore the required file or directory at this path.",
                 "核对路径并恢复所需文件或目录。",
@@ -159,17 +137,32 @@ impl Output<'_> {
                 "Use <existing-domain>-<name>, common-<name> or a single word. Update references after renaming.",
                 "请使用已有领域-名称、common-名称或单个词，改名后同步引用。",
             ),
-            Description => l(
-                "Add a single description: line between opening and closing --- within the first 4 KiB.",
-                "在文件开头 4 KiB 内的两行 --- 之间写入单行 description: 简介。",
+            Description => {
+                let bytes = kit_core::AGENTS_HEADER_BYTES;
+                return if self.lang.chinese() {
+                    format!("在文件开头 {bytes} 字节内的两行 --- 之间写入单行 description: 简介。")
+                } else {
+                    format!("Add a single description: line between opening and closing --- within the first {bytes} bytes.")
+                };
+            }
+            SkillDescription { max_chars } => {
+                return if self.lang.chinese() {
+                    format!("请填写非空 YAML 简介，最多 {max_chars} 字符。")
+                } else {
+                    format!("Supply a nonblank YAML description of at most {max_chars} characters.")
+                };
+            }
+            SkillMetadata => l(
+                "Check YAML delimiters, supported fields, types and limits with wk skill.",
+                "用 wk skill 核对 YAML 边界、支持的字段、类型和长度限制。",
+            ),
+            AmbiguousSkill => l(
+                "Compare original paths and references before selecting or renaming either package.",
+                "先核对各包原始路径和引用，再决定如何选用或改名。",
             ),
             SkillName => l(
                 "Verify the intended name and directory ID, then update references.",
                 "核对技能名称和目录 ID，改名后同步引用。",
-            ),
-            TemplateDirectory(_) | Template(_) => l(
-                "Check the task header, output paths and exclusions.",
-                "核对任务卡头、模板输出路径及排除规则。",
             ),
             TaskDirectory(_) | TaskStructure(_) | Duplicate(_) | Checkout(_) => l(
                 "Check task IDs, guides and directory layout.",
@@ -195,6 +188,6 @@ impl Output<'_> {
                 "Verify the linked path and workspace ID.",
                 "核对关联路径和工作区 ID。",
             ),
-        }
+        }.to_owned()
     }
 }

@@ -91,6 +91,7 @@ fn bare_and_separate_admin_directories_protect_external_edits() {
             ("task/demo", "archive/demo")
         };
         let store = w.join(src).join(name);
+        fs::create_dir_all(store.parent().unwrap()).unwrap();
         let external = f.0.join("external");
         if separate {
             git(
@@ -135,6 +136,7 @@ fn required_checkout_from_docs_never_falls_back_or_moves_a_worktree() {
     let f = Fixture::new();
     let (w, main) = studio(&f);
     let here = w.join("task/demo/docs");
+    fs::create_dir(&here).unwrap();
     let copy = w.join("task/demo/repos/app");
     query(&w, &["task", "new", "child", "--parent", "demo"]);
     query(
@@ -170,6 +172,7 @@ fn required_checkout_from_docs_never_falls_back_or_moves_a_worktree() {
     assert!(repos[0]["warning"].as_str().unwrap().contains("missing"));
     denied(&here, &["repo", "path", "app"]);
     inspect(&here, &["check", "--git"], 1);
+    fs::create_dir_all(copy.parent().unwrap()).unwrap();
     git(&main, &["worktree", "add", "-qb", "feature", path(&copy)]);
     put(&copy, "tracked", "draft\n");
     status("modified", "feature");

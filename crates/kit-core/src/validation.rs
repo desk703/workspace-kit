@@ -1,12 +1,8 @@
 //! Default offline validation. Keep causes typed until a client renders them.
 use crate::{
     Directory, Error, Issue, LinkState, ReferenceIssue, RepositoryWarning, Result, TaskId,
-    TemplateLanguage, Workspace,
+    Workspace,
 };
-use std::collections::{HashMap, HashSet};
-
-mod materials;
-
 /// A completed inspection. An unsuccessful report is still a usable result.
 #[derive(Debug, Default)]
 pub struct Validation {
@@ -37,14 +33,19 @@ pub enum CheckIssue {
     DiscoveryGuide(Error),
     /// A capability names an invalid or missing domain.
     UnknownDomain,
-    /// The guide description is absent or invalid.
+    /// A single-line Domain or Tool description is absent or invalid.
     Description,
-    /// The skill name differs from its directory ID.
+    /// A Skill description is absent, blank or too long.
+    SkillDescription {
+        /// Character limit applied by the Skill reader.
+        max_chars: usize,
+    },
+    /// The required skill name is absent, invalid or differs from its directory ID.
     SkillName,
-    /// A task template directory could not be enumerated cleanly.
-    TemplateDirectory(Issue),
-    /// A template failed to load or validate.
-    Template(Error),
+    /// Multiple visible packages have the same normalized name.
+    AmbiguousSkill,
+    /// Malformed or oversized YAML header or invalid optional fields.
+    SkillMetadata,
     /// A task area contains an invalid entry.
     TaskDirectory(Issue),
     /// An ID occurs in both task areas.
@@ -91,9 +92,9 @@ impl CheckIssue {
             DiscoveryDirectory(_) => "discovery.directory",
             DiscoveryGuide(_) => "discovery.guide",
             UnknownDomain => "capability.unknown-domain",
-            Description => "discovery.description",
-            SkillName => "skill.name",
-            TemplateDirectory(_) | Template(_) => "template.invalid",
+            Description | SkillDescription { .. } => "discovery.description",
+            SkillName | AmbiguousSkill => "skill.name",
+            SkillMetadata => "skill.metadata",
             TaskDirectory(_) | Duplicate(_) | TaskStructure(_) | Checkout(_) => "task.structure",
             Card(_) => "task.card",
             Reference(_) => "task.reference",
@@ -113,7 +114,16 @@ impl CheckIssue {
         use CheckIssue::*;
         matches!(
             self,
-            EmptyGuide | Description | SkillName | Material | Ignore | GitExcluded | NoGit
+            EmptyGuide
+                | Description
+                | SkillDescription { .. }
+                | SkillName
+                | AmbiguousSkill
+                | SkillMetadata
+                | Material
+                | Ignore
+                | GitExcluded
+                | NoGit
         )
     }
 }
@@ -133,7 +143,7 @@ impl Validation {
 }
 
 impl Workspace {
-    /// Inspect visible local structure, guidance, capabilities, task templates,
+    /// Inspect visible local structure, guidance, capabilities,
     /// cards, materials and direct links. Never invoke Git or registered commands.
     /// Invalid settings or a stale root return an error without a partial report.
     pub fn check(&self) -> Result<Validation> {
@@ -146,18 +156,10 @@ impl Workspace {
     fn inspect(&self, git: bool) -> Result<Validation> {
         self.checked_config()?;
         let mut report = Validation::default();
-        self.check_guide(&mut report, "AGENTS.md", CheckIssue::Structure);
-        if let Err(error) = self.directory_entry("context") {
-            report.add("context", CheckIssue::Structure(error));
-        }
-        self.optional_directories(
-            &mut report,
-            "",
-            &["templates", "repos", "local"],
-            CheckIssue::Structure,
-        );
+        self.check_workspace(&mut report);
+        self.check_context(&mut report);
+        self.check_registry(&mut report);
         self.check_catalog(&mut report);
-        self.check_templates(&mut report);
         self.check_tasks(&mut report, git)?;
         self.check_links(&mut report)?;
         if git {
@@ -170,14 +172,14 @@ impl Workspace {
 
     // A real directory is enough here. Do not open local data or require
     // permission to list a directory whose contents are outside the check.
-    fn directory_entry(&self, path: &str) -> Result<()> {
+    pub(crate) fn directory_entry(&self, path: &str) -> Result<()> {
         self.inspect_entry(path, |parent, name| match parent.kind(name)? {
             crate::files::FileType::Directory => Ok(()),
             _ => Err(Error::NotDirectory),
         })
     }
 
-    fn optional_directories(
+    pub(crate) fn optional_directories(
         &self,
         report: &mut Validation,
         prefix: &str,
@@ -195,7 +197,12 @@ impl Workspace {
         }
     }
 
-    fn check_guide(&self, report: &mut Validation, path: &str, issue: fn(Error) -> CheckIssue) {
+    pub(crate) fn check_guide(
+        &self,
+        report: &mut Validation,
+        path: &str,
+        issue: fn(Error) -> CheckIssue,
+    ) {
         match self.inspect_entry(path, Directory::blank_guide) {
             Ok(true) => report.add(path, CheckIssue::EmptyGuide),
             Ok(false) => (),
@@ -208,6 +215,7 @@ impl Workspace {
         for issue in search.issues {
             match issue {
                 Issue::UnknownDomain(path) => report.add(path, CheckIssue::UnknownDomain),
+                Issue::AmbiguousSkill(path) => report.add(path, CheckIssue::AmbiguousSkill),
                 Issue::Access { path, error } if path.contains('/') => {
                     report.add(path, CheckIssue::DiscoveryGuide(error))
                 }
@@ -221,116 +229,16 @@ impl Workspace {
                 }
             }
         }
-        for item in search.items {
-            let fields = self.guide_fields(&item);
-            if fields.description.is_empty() {
-                report.add(&item.path, CheckIssue::Description);
-            }
-            if item.kind == "skill" && !fields.name.is_empty() && fields.name != item.id {
-                report.add(item.path, CheckIssue::SkillName);
-            }
-        }
-    }
-
-    fn check_templates(&self, report: &mut Validation) {
-        let scan = self.scan("templates/task");
-        for issue in scan.issues {
-            report.add("templates/task", CheckIssue::TemplateDirectory(issue));
-        }
-        // Built-ins have no entries to inspect. Only validate custom sources.
-        for kind in scan.names {
-            if let Err(error) = self.template(&kind, TemplateLanguage::English) {
-                report.add(
-                    format!("templates/task/{kind}"),
-                    CheckIssue::Template(error),
-                );
-            }
-        }
-    }
-
-    fn check_tasks(&self, report: &mut Validation, git: bool) -> Result<()> {
-        let mut seen = HashSet::new();
-        let mut parents = HashMap::new();
-        for area in ["task", "archive"] {
-            let scan = self.scan(area);
-            for issue in scan.issues {
-                report.add(area, CheckIssue::TaskDirectory(issue));
-            }
-            for name in scan.names {
-                let id = TaskId::new(&name)?;
-                let base = format!("{area}/{name}");
-                if !seen.insert(id.clone()) {
-                    report.add(&base, CheckIssue::Duplicate(id.clone()));
-                }
-                self.check_guide(
-                    report,
-                    &format!("{base}/AGENTS.md"),
-                    CheckIssue::TaskStructure,
-                );
-                let path = format!("{base}/TASK.md");
-                match self.card(area, &id) {
-                    Err(error) => report.add(path, CheckIssue::Card(error)),
-                    Ok((task, body)) => {
-                        self.check_materials(report, &base, &body);
-                        if let Err(problem) = self.check_references(&task, &mut parents, false) {
-                            report.add(path, CheckIssue::Reference(problem));
-                        } else if area == "task" && git && !task.repositories.is_empty() {
-                            self.check_repositories(report, Some(&task))?;
-                        } else if area == "task"
-                            && let Some(warning) = self.layout_warning(&task, false)
-                        {
-                            report.add(format!("{base}/repos"), CheckIssue::Checkout(warning));
-                        }
+        for entry in search.entries.into_iter().chain(search.check_only) {
+            match entry.read(self) {
+                Ok(data) => {
+                    for issue in data.problems {
+                        report.add(&entry.path, issue);
                     }
                 }
-                self.optional_directories(
-                    report,
-                    &format!("{base}/"),
-                    &["docs", "repos", "test", "local", "output"],
-                    CheckIssue::TaskStructure,
-                );
+                Err(Error::Excluded) => (),
+                Err(error) => report.add(entry.path, CheckIssue::DiscoveryGuide(error)),
             }
         }
-        Ok(())
-    }
-
-    fn check_links(&self, report: &mut Validation) -> Result<()> {
-        for key in self.config.local.repositories.keys() {
-            if !self.config.repositories.contains_key(key) {
-                report.add(
-                    "workspace-kit.local.json",
-                    CheckIssue::UnregisteredRepository(key.clone()),
-                );
-            }
-        }
-        for key in self.config.local.links.keys() {
-            if !self.config.links.contains_key(key) {
-                report.add(
-                    "workspace-kit.local.json",
-                    CheckIssue::UnregisteredLink(key.clone()),
-                );
-            }
-        }
-        for link in self.linked()? {
-            if link.state != LinkState::Verified {
-                report.add(link.name, CheckIssue::Link(link.state));
-            }
-        }
-        Ok(())
-    }
-
-    fn check_materials(&self, report: &mut Validation, base: &str, body: &str) {
-        let mut seen = HashSet::new();
-        materials::visit(body, |name| {
-            if !seen.insert(name) {
-                return;
-            }
-            let path = format!("{base}/{name}");
-            if let Err(e) = self.guide(&path)
-                && !matches!(e, Error::Excluded)
-            {
-                report.add(path, CheckIssue::Material);
-            }
-        });
     }
 }

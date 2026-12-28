@@ -56,72 +56,6 @@ impl fmt::Display for ConfigIssue {
     }
 }
 
-/// Template errors carry the offending name or limit for UI diagnostics.
-#[derive(Debug)]
-pub enum TemplateIssue {
-    /// A template directory has an invalid ID.
-    DirectoryId(String),
-    /// A link was found in the template tree.
-    Link(String),
-    /// The requested template key is invalid.
-    Kind(String),
-    /// No visible template has this key.
-    Unknown(String),
-    /// The card kind must match its template directory.
-    Mismatch(String),
-    /// The initial status must be planned.
-    Planned(String),
-    /// The template exceeds 512 entries.
-    EntryLimit,
-    /// Unsupported filesystem entry in the template tree.
-    Entry(String),
-    /// A template file exceeds 64 KiB.
-    Size,
-    /// A template file is not UTF-8.
-    Encoding,
-    /// All template files together exceed 4 MiB.
-    Total,
-    /// Invalid directory in the proposed layout.
-    Directory(String),
-    /// A required task directory would be occupied by another entry.
-    ExpectedDirectory(String),
-    /// A template attempts to place a file inside a checkout.
-    CheckoutFile(String),
-    /// A file and a directory have the same output path.
-    Collision(String),
-    /// Two spellings could resolve to the same destination.
-    Alias(String),
-    /// A proposed checkout directory is inconsistent with the declared task copies.
-    CheckoutDirectory(String),
-}
-
-impl fmt::Display for TemplateIssue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::DirectoryId(id) => write!(f, "invalid directory ID {id:?}"),
-            Self::Link(path) => write!(f, "unexpected link {path}"),
-            Self::Kind(kind) => write!(f, "invalid template ID {kind:?}"),
-            Self::Unknown(kind) => write!(f, "unknown kind {kind:?}. Run wk task templates"),
-            Self::Mismatch(kind) => write!(f, "template kind must match directory {kind:?}"),
-            Self::Planned(kind) => write!(f, "template {kind:?} must start planned"),
-            Self::EntryLimit => f.write_str("template exceeds 512 entries"),
-            Self::Entry(path) => write!(f, "unsupported template entry {path:?}"),
-            Self::Size => f.write_str("file exceeds 64 KiB"),
-            Self::Encoding => f.write_str("expected UTF-8"),
-            Self::Total => f.write_str("template exceeds 4 MiB"),
-            Self::Directory(path) => write!(f, "invalid directory {path:?}"),
-            Self::ExpectedDirectory(path) => write!(f, "expected a task directory at {path}"),
-            Self::CheckoutFile(path) => write!(f, "unexpected checkout file at {path}"),
-            Self::Alias(path) => write!(f, "ambiguous template output name at {path}"),
-            Self::Collision(path) => write!(f, "file and directory collide at {path}"),
-            Self::CheckoutDirectory(path) => write!(
-                f,
-                "unexpected checkout directory at {path}. Check Task Copies"
-            ),
-        }
-    }
-}
-
 /// Distinguish conditions the caller may resolve from invalid or unsupported data.
 #[derive(Debug)]
 pub enum Error {
@@ -173,8 +107,8 @@ pub enum Error {
     InvalidChange,
     /// An edit would leave an invalid card reference.
     Reference(Box<ReferenceIssue>),
-    /// The chosen template is invalid or cannot be applied.
-    Template(TemplateIssue),
+    /// Invalid classification supplied at creation.
+    InvalidKind,
     /// An update needs at least one field.
     NoChanges,
     /// The named single-line field contains a control character.
@@ -242,7 +176,7 @@ impl fmt::Display for Error {
             Self::InvalidId => "invalid ID",
             Self::InvalidChange => "expected a valid status or single-line changes",
             Self::Reference(reason) => return reason.fmt(f),
-            Self::Template(issue) => return issue.fmt(f),
+            Self::InvalidKind => "invalid task kind",
             Self::NoChanges => "no changes supplied",
             Self::Multiline(field) => return write!(f, "{field} must be single line"),
             Self::Occupied(path) => return write!(f, "destination occupied: {path}"),

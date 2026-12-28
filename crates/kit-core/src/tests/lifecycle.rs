@@ -1,6 +1,6 @@
 //! Every fixture is disposable. The examples, application checkout and user configuration stay untouched.
 use super::*;
-use TemplateLanguage::{Chinese, English};
+use Language::{Chinese, English};
 use fixtures::identity;
 use serde_json::json;
 
@@ -47,10 +47,8 @@ fn extended_workspaces_support_preview_commit_move_and_reopening() {
     assert_eq!(t.task_copies, ["kit"]);
     assert_eq!(t.status, Status::Planned);
     let dir = s.root().join("task/child");
-    assert_eq!(
-        fs::read_to_string(dir.join("local/.gitignore")).unwrap(),
-        "*\n"
-    );
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    fs::create_dir(dir.join("docs")).unwrap();
     let original = ws.read(&child()).unwrap();
     let clear = Change {
         status: Some(Status::Review),
@@ -120,159 +118,128 @@ fn extended_workspaces_support_preview_commit_move_and_reopening() {
 }
 
 #[test]
-fn custom_overrides_are_passive_ordered_and_preserve_notes_and_line_endings() {
+fn legacy_cards_keep_their_kind_handoff_and_revision_across_restore() {
     let s = Sandbox::new();
-    let template = "templates/task/general";
-    let card = "\u{feff}# <task-id>\r\n- Status: planned\r\n- Owner: Pat\r\n## Goal\r\n<task-id>\r\n- Parent: example\r\n";
-    s.put(&format!("{template}/TASK.md"), card);
-    s.put(&format!("{template}/AGENTS.md"), "Rules <task-id>");
-    s.put(
-        &format!("{template}/directories.txt"),
-        "docs/notes\nlocal/evidence\n",
-    );
-    s.put(&format!("{template}/docs/brief.md"), "for <task-id>");
+    s.put("archive/child/TASK.md", CARD);
+    s.put("archive/child/AGENTS.md", "Review only");
+    s.put("archive/child/docs/source", "old material");
+    s.put("templates/task/article/TASK.md", [0xff]);
     let ws = s.open();
     let before = s.snapshot();
-    let list = ws.templates(English).unwrap();
-    assert_eq!(
-        list.iter().map(|t| t.kind.as_str()).collect::<Vec<_>>(),
-        ["debug", "dev", "general", "research"]
-    );
-    assert_eq!(list[2].source, template);
-    assert!(list[2].card.is_empty() && list[2].description.is_empty());
-    let t = ws.template("general", English).unwrap();
-    assert!(t.card.contains("- kind: general\r\n## Goal"));
-    assert_eq!(t.directories, ["docs/notes", "local/evidence", "docs"]);
-    assert_eq!(t.files, ["docs/brief.md"]);
-    assert_eq!(s.snapshot(), before);
-    let created = ws
-        .task_editor()
-        .create(&child(), "general", English, &owner(""))
-        .unwrap();
-    assert!(created.owner.is_empty());
-    let body = ws.read(&child()).unwrap().body.unwrap();
-    assert!(body.starts_with("\u{feff}# child\r\n- Status: planned\r\n- Owner:\r\n"));
-    assert!(body.ends_with("## Goal\r\nchild\r\n- Parent: example\r\n"));
-    let root = s.root().join("task/child");
-    assert!(
-        fs::read_to_string(root.join("AGENTS.md"))
-            .unwrap()
-            .ends_with("Rules <task-id>")
-    );
-    assert_eq!(
-        fs::read_to_string(root.join("docs/brief.md")).unwrap(),
-        "for child"
-    );
-    assert_eq!(fs::read(root.join("local/.gitignore")).unwrap(), b"*\n");
-}
-
-#[test]
-fn output_layout_is_revalidated_after_overrides_and_actual_id_substitution() {
-    let s = Sandbox::new();
-    let ws = extended(&s);
-    s.put(
-        "templates/task/target/TASK.md",
-        "# X\n- Status: planned\n- Repos: kit\n- Task Copies: kit\n",
-    );
-    s.put("templates/task/target/directories.txt", "repos/kit\n");
-    assert!(ws.template("target", English).is_ok());
-    let before = s.snapshot();
-    let cleared = Change {
-        task_copies: Some(String::new()),
-        ..Default::default()
-    };
-    assert!(matches!(
-        ws.task_editor()
-            .create(&child(), "target", English, &cleared),
-        Err(Error::Template(TemplateIssue::CheckoutDirectory(_)))
-    ));
+    for (area, expected) in [(TaskArea::Active, id()), (TaskArea::Archive, child())] {
+        let list = ws
+            .inventory(&Filter {
+                area,
+                kind: Some("article".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(!list.incomplete());
+        assert_eq!(list.tasks.len(), 1);
+        assert_eq!(list.tasks[0].id, expected);
+        let old = ws.read_task(&expected, area).unwrap();
+        assert_eq!(old.summary().unwrap().authorization, "Review only.");
+        assert_eq!(old.revision, Revision::of(CARD));
+    }
     assert_eq!(before, s.snapshot());
-    s.put(
-        "templates/task/draft/TASK.md",
-        "# <task-id>\n- Status: planned\n- Parent: draft\n",
+    ws.task_editor().restore(&child()).unwrap();
+    let restored = ws.read(&child()).unwrap();
+    assert_eq!(restored.revision, Revision::of(CARD));
+    assert_eq!(restored.body.as_deref(), Some(CARD));
+    assert_eq!(
+        fs::read(s.root().join("task/child/AGENTS.md")).unwrap(),
+        b"Review only"
     );
-    assert!(ws.template("draft", Chinese).is_ok());
-    let t = ws
-        .task_editor()
-        .create(&child(), "draft", Chinese, &Change::default())
-        .unwrap();
-    assert_eq!(t.parent_id, Some(id()));
-    assert_eq!(t.kind, "draft");
+    assert_eq!(
+        fs::read(s.root().join("task/child/docs/source")).unwrap(),
+        b"old material"
+    );
 }
 
 #[test]
-fn invalid_templates_never_fall_back_to_a_builtin_or_leave_a_destination() {
-    for (file, text) in [
-        ("directories.txt", "../escape"),
-        ("directories.txt", "x/.git"),
-        ("directories.txt", "repo"),
-        ("directories.txt", "AGENTS.md/docs"),
-        ("directories.txt", "output/workspace-kit.local.json"),
-        ("directories.txt", "repos/unknown"),
-        ("directories.txt", "private-docs"),
-        ("docs", "file"),
-        ("repos/file", "file"),
-        ("workspace-kit.json", "{}"),
-        (".hidden", "x"),
-        ("TASK.md", "# T\n- Status: done\n"),
-        ("TASK.md", "# T\n- Status: planned\n- Kind: dev\n"),
-        ("TASK.md", "# T\n- Status: planned\n- Parent: absent\n"),
-        ("TASK.md", "# T\n- Status: planned\n- Domain: hidden1\n"),
+fn classification_cannot_select_material_or_inject_card_fields() {
+    for lang in [English, Chinese] {
+        let mut expected = None;
+        for kind in [
+            "general",
+            "dev",
+            "article",
+            "prd",
+            "audit_v2",
+            &"a".repeat(80),
+        ] {
+            let s = Sandbox::new();
+            s.put(
+                "templates/task/article/TASK.md",
+                "# Private\n- Status: planned\n## Scope and authorization\nPublish",
+            );
+            s.put("templates/task/article/directories.txt", "local\ndocs");
+            s.put("templates/task/article/docs/note", [0xff]);
+            symlink("../../task/draft", s.root().join("templates/task/dev")).unwrap();
+            s.local(json!({"exclude":["local","docs",".gitignore","prd"]}));
+            let ws = Workspace::open(&s.root()).unwrap();
+            let task = ws
+                .task_editor()
+                .create(&child(), kind, lang, &Change::default())
+                .unwrap();
+            assert_eq!(task.kind, kind);
+            assert_eq!(task.status, Status::Planned);
+            let result = ws.read(&child()).unwrap();
+            assert!(result.summary().unwrap().authorization.is_empty());
+            let dir = s.root().join("task/child");
+            assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+            let contents = (
+                result.body.unwrap().replace(kind, "CLASS"),
+                fs::read(dir.join("AGENTS.md")).unwrap(),
+            );
+            assert_eq!(expected.get_or_insert_with(|| contents.clone()), &contents);
+        }
+    }
+    let s = Sandbox::new();
+    let ws = s.open();
+    let before = s.snapshot();
+    for kind in [
+        "",
+        "Dev",
+        "../x",
+        "a/b",
+        " x",
+        "prd\n- Owner: Sam",
+        &"a".repeat(81),
     ] {
-        let s = Sandbox::new();
-        let ws = extended(&s);
-        s.put("templates/task/general/TASK.md", "# T\n- Status: planned\n");
-        s.put(&format!("templates/task/general/{file}"), text);
-        let before = s.snapshot();
-        assert!(ws.template("general", English).is_err(), "{file} {text}");
+        assert!(matches!(
+            ws.task_editor()
+                .create(&child(), kind, English, &Change::default()),
+            Err(Error::InvalidKind)
+        ));
+    }
+    for change in [
+        owner(&"x".repeat(65536)),
+        owner("x\n- Status: active"),
+        Change {
+            parent: Some("child".into()),
+            ..Default::default()
+        },
+        Change {
+            domain: Some("missing".into()),
+            ..Default::default()
+        },
+        Change {
+            repositories: Some("missing".into()),
+            ..Default::default()
+        },
+        Change {
+            task_copies: Some("missing".into()),
+            ..Default::default()
+        },
+    ] {
         assert!(
             ws.task_editor()
-                .create(&child(), "general", English, &Change::default())
+                .create(&child(), "prd", English, &change)
                 .is_err()
         );
-        assert_eq!(before, s.snapshot());
     }
-}
-
-#[test]
-fn template_limits_cover_file_total_count_and_utf8() {
-    let s = Sandbox::new();
-    let ws = s.open();
-    s.put("templates/task/x/TASK.md", "# T\n- Status: planned\n");
-    let file = "templates/task/x/a";
-    s.put(file, [255]);
-    assert!(
-        ws.template("x", English)
-            .unwrap_err()
-            .to_string()
-            .contains("UTF-8")
-    );
-    s.put(file, vec![b'a'; 65537]);
-    assert!(
-        ws.template("x", English)
-            .unwrap_err()
-            .to_string()
-            .contains("64 KiB")
-    );
-    let data = vec![b'a'; 65536];
-    s.put(file, &data);
-    assert!(ws.template("x", English).is_ok());
-    for i in 0..63 {
-        s.put(&format!("templates/task/x/f{i}"), &data);
-    }
-    assert!(matches!(
-        ws.template("x", English),
-        Err(Error::Template(TemplateIssue::Total))
-    ));
-    for i in 0..510 {
-        s.put(&format!("templates/task/x/f{i}"), "");
-    }
-    assert!(ws.template("x", English).is_ok());
-    s.put("templates/task/x/last", "");
-    assert!(matches!(
-        ws.template("x", English),
-        Err(Error::Template(TemplateIssue::EntryLimit))
-    ));
+    assert_eq!(s.snapshot(), before);
 }
 
 #[test]
@@ -358,18 +325,17 @@ fn parents_cross_areas_but_never_cycles_excluded_paths_or_linked_domains() {
 fn failed_staging_rolls_back_even_when_the_task_area_was_missing() {
     let s = Sandbox::new();
     fs::remove_dir_all(s.root().join("task")).unwrap();
-    s.put("templates/task/wide/TASK.md", "# X\n- Status: planned\n");
-    s.put(
-        "templates/task/wide/directories.txt",
-        format!("docs/a\ndocs/b\nlocal\nnested/{}\n", "a".repeat(300)),
-    );
     let ws = Workspace::open(&s.root()).unwrap();
     let before = s.snapshot();
-    assert!(
-        ws.task_editor()
-            .create(&child(), "wide", English, &Change::default())
-            .is_err()
-    );
+    let result = ws.dir.with_new_dir("task", 0o755, |parent| {
+        parent.with_new_dir(".stage", 0o700, |dir| {
+            files::Staging::with(dir, |files| {
+                files.write("TASK.md", "original")?;
+                files.write("TASK.md", "collision")
+            })
+        })
+    });
+    assert!(result.is_err());
     assert_eq!(s.snapshot(), before);
     assert!(
         ws.task_editor()
@@ -399,11 +365,6 @@ fn reused_handles_recheck_ancestors_and_configuration_before_every_operation() {
         s.put(path, text);
         let before = s.snapshot();
         let e = old.task_editor();
-        assert!(matches!(old.templates(English), Err(Error::Conflict)));
-        assert!(matches!(
-            old.template("general", English),
-            Err(Error::Conflict)
-        ));
         assert!(matches!(e.archive(&id()), Err(Error::Conflict)));
         assert!(matches!(
             e.restore(&TaskId::new("past").unwrap()),
@@ -497,14 +458,10 @@ fn collisions_never_follow_links_or_replace_foreign_targets() {
     s.card("archive/child", "");
     s.put("archive/draft/another", "keep");
     symlink("../archive/child", s.root().join("task/child")).unwrap();
-    fs::create_dir_all(s.root().join("templates/task")).unwrap();
-    symlink("../../task/draft", s.root().join("templates/task/dev")).unwrap();
     let before = s.snapshot();
     let e = ws.task_editor();
-    assert!(ws.templates(English).is_err());
-    assert!(ws.template("dev", English).is_err());
     assert!(
-        e.create(&TaskId::new("new").unwrap(), "dev", English, &owner("No"))
+        e.create(&child(), "general", English, &owner("No"))
             .is_err()
     );
     assert!(e.create(&id(), "general", English, &owner("No")).is_err());
@@ -535,11 +492,9 @@ fn locks_and_protected_generated_files_block_the_correct_operations() {
     assert_eq!(s.snapshot(), before);
     fs::remove_file(s.root().join(WK_LOCK)).unwrap();
     for name in [
-        "local",
-        ".gitignore",
         "TASK.md",
         "AGENTS.md",
-        "docs",
+        "another",
         "task",
         "archive",
         WK_LOCK,
@@ -602,7 +557,7 @@ fn private_staging_rejects_untracked_entries_and_does_not_delete_them() {
     let root = Directory::root(&s.root()).unwrap();
     let result = root.with_new_dir("stage", 0o700, |dir| {
         files::Staging::with(dir, |pending| {
-            pending.mkdir("docs")?;
+            pending.write("AGENTS.md", "guide")?;
             pending.write("TASK.md", "expected")?;
             s.put("stage/foreign", "keep");
             assert!(matches!(pending.check(), Err(Error::Conflict)));
@@ -612,7 +567,7 @@ fn private_staging_rejects_untracked_entries_and_does_not_delete_them() {
     assert!(matches!(result, Err(Error::StagingCleanup)));
     assert_eq!(fs::read(s.root().join("stage/foreign")).unwrap(), b"keep");
     assert!(!s.root().join("stage/TASK.md").exists());
-    assert!(!s.root().join("stage/docs").exists());
+    assert!(!s.root().join("stage/AGENTS.md").exists());
 }
 
 #[test]
@@ -708,180 +663,68 @@ fn lexical_root_selection_precedes_link_resolution_for_every_core_operation() {
 }
 
 #[test]
-fn layout_deduplicates_exact_parents_but_checks_real_aliases_and_generated_ignores() {
-    let s = Sandbox::new();
-    let root = s.root();
-    let dir = "templates/task/art";
-    s.put(
-        &format!("{dir}/TASK.md"),
-        "# ART\n- Status: planned\n- Repos: kit\n- Task Copies: kit\n",
-    );
-    s.put(
-        &format!("{dir}/directories.txt"),
-        "LOCAL/evidence\nLOCAL\nRepos/kit\nReceipts/daily\nReceipts/daily\n",
-    );
-    s.put(&format!("{dir}/Receipts/note.md"), "unchanged");
-    let ws = extended(&s);
-    let alias = root.join("WORKSPACE-KIT.JSON");
-    let folded = alias.exists() && identity(&alias) == identity(&root.join("workspace-kit.json"));
-    let before = s.snapshot();
-    let t = ws.template("art", English).unwrap();
-    assert_eq!(
-        t.directories
-            .iter()
-            .filter(|path| *path == "Receipts/daily")
-            .count(),
-        2
-    );
-    assert_eq!(s.snapshot(), before);
-    ws.task_editor()
-        .create(&child(), "art", English, &Change::default())
-        .unwrap();
-    let created = root.join("task/child");
-    assert!(created.join("Receipts/daily").is_dir());
-    assert!(created.join("Repos/kit").is_dir());
-    assert_eq!(created.join("LOCAL/.gitignore").exists(), folded);
-    if folded {
-        assert_eq!(fs::read(created.join("local/.gitignore")).unwrap(), b"*\n");
-        assert!(
-            ws.task_editor()
-                .create(
-                    &TaskId::new("other").unwrap(),
-                    "art",
-                    English,
-                    &Change {
-                        task_copies: Some(String::new()),
-                        ..Default::default()
-                    }
-                )
-                .is_err()
-        );
-    }
-    for protected in ["local", ".gitignore"] {
-        s.local(json!({"exclude":[protected]}));
-        let ws = Workspace::open(&root).unwrap();
-        let before = s.snapshot();
-        assert_eq!(ws.template("art", English).is_err(), folded);
-        assert_eq!(s.snapshot(), before);
-    }
-}
-
-#[test]
-fn directory_manifest_and_hard_linked_material_have_distinct_output_slots() {
-    let s = Sandbox::new();
-    let manifest = "templates/task/art/directories.txt";
-    s.put("templates/task/art/TASK.md", "# ART\n- Status: planned\n");
-    s.put(manifest, "directories.txt/abc\n");
-    let root = s.root();
-    let notes = root.join("templates/task/art/notes");
-    fs::create_dir(&notes).unwrap();
-    fs::hard_link(root.join(manifest), notes.join("directories.txt")).unwrap();
-    let ws = s.open();
-    let before = s.snapshot();
-    let t = ws.template("art", English).unwrap();
-    assert_eq!(t.files, ["notes/directories.txt"]);
-    assert_eq!(s.snapshot(), before);
-    let editor = ws.task_editor();
-    editor
-        .create(&child(), "art", English, &Change::default())
-        .unwrap();
-    let created = root.join("task/child");
-    assert!(created.join("directories.txt/abc").is_dir());
-    assert_eq!(
-        fs::read(created.join("notes/directories.txt")).unwrap(),
-        b"directories.txt/abc\n"
-    );
-
-    s.put(manifest, "notes/directories.txt/abc\n");
-    let before = s.snapshot();
-    for result in [
-        ws.template("art", English).map(|_| ()),
-        editor
-            .create(
-                &TaskId::new("another").unwrap(),
-                "art",
-                English,
-                &Change::default(),
-            )
-            .map(|_| ()),
-    ] {
-        assert!(
-            matches!(result, Err(Error::Template(TemplateIssue::Collision(path))) if path == "notes/directories.txt")
-        );
-    }
-    assert_eq!(s.snapshot(), before);
-}
-
-#[test]
-fn case_sensitive_exclusions_are_independent_of_reserved_name_checks() {
-    let s = Sandbox::new();
-    s.put("templates/task/art/TASK.md", "# ART\n- Status: planned\n");
-    s.put("templates/task/art/docs/note", "keep");
-    s.shared(json!({"exclude":["N[O]TE","ART","DOCS"]}));
-    let ws = s.open();
-    ws.template("art", English).unwrap();
-    ws.task_editor()
-        .create(&child(), "art", English, &owner("Ada"))
-        .unwrap();
-    ws.task_editor().archive(&child()).unwrap();
-    ws.task_editor().restore(&child()).unwrap();
-    assert_eq!(
-        fs::read(s.root().join("task/child/docs/note")).unwrap(),
-        b"keep"
-    );
-    s.shared(json!({"exclude":["note"]}));
-    let ws = s.open();
-    let before = s.snapshot();
-    assert!(matches!(ws.template("art", English), Err(Error::Excluded)));
-    assert!(matches!(
-        ws.task_editor().archive(&child()),
-        Err(Error::Excluded)
-    ));
-    assert_eq!(s.snapshot(), before);
-}
-
-#[test]
-fn physical_output_check_rejects_unplanned_markers_and_checkout_slots() {
-    let s = Sandbox::new();
-    let ws = s.open();
-    let t = ws.template("dev", English).unwrap();
-    let task = Task::parse(&child(), &t.card).unwrap();
-    let plan = t.outputs(&ws, &task).unwrap();
-    let scratch = s.root().join("private-staging");
-    for dir in &plan.directories {
-        fs::create_dir_all(scratch.join(dir)).unwrap();
-    }
-    fs::write(scratch.join("local/.gitignore"), "*\n").unwrap();
-    let actual = Directory::root(&scratch).unwrap();
-    plan.verify(&actual, &task).unwrap();
-    for path in [
-        "docs/workspace-kit.json",
+fn staged_card_cannot_be_published_with_foreign_markers_or_checkouts() {
+    for foreign in [
+        "workspace-kit.json",
         "workspace-kit.local.json",
         "repos/unregistered",
         "repo",
+        ".git",
+        TASK_LOCK,
     ] {
-        fs::write(scratch.join(path), "foreign").unwrap();
-        let before = s.snapshot();
-        assert!(plan.verify(&actual, &task).is_err(), "{path}");
-        assert_eq!(s.snapshot(), before);
-        fs::remove_file(scratch.join(path)).unwrap();
+        let s = Sandbox::new();
+        let root = Directory::root(&s.root()).unwrap();
+        let result = root.with_new_dir("stage", 0o700, |dir| {
+            files::Staging::with(dir, |pending| {
+                pending.write("TASK.md", "planned")?;
+                pending.write("AGENTS.md", "instructions")?;
+                s.put(&format!("stage/{foreign}"), "keep");
+                assert!(matches!(pending.check(), Err(Error::Conflict)));
+                Err::<(), _>(Error::Conflict)
+            })
+        });
+        assert!(matches!(result, Err(Error::StagingCleanup)));
+        assert_eq!(
+            fs::read(s.root().join("stage").join(foreign)).unwrap(),
+            b"keep"
+        );
+        assert!(!s.root().join("stage/TASK.md").exists());
     }
 }
 
 #[test]
-fn equivalent_staging_directories_rollback_once_and_foreign_entries_are_never_adopted() {
+fn staging_rejects_collisions_and_never_adopts_foreign_files() {
     let s = Sandbox::new();
-    let stage = s.root().join("stage");
-    fs::create_dir_all(stage.join("foreign")).unwrap();
-    let dir = Directory::root(&stage).unwrap();
+    s.put("stage/foreign", "keep");
+    let dir = Directory::root(&s.root().join("stage")).unwrap();
     let before = s.snapshot();
     let result = files::Staging::with(&dir, |pending| {
-        pending.mkdir("caf\u{e9}")?;
-        pending.mkdir("cafe\u{301}")?;
-        pending.write("caf\u{e9}/material", "test")?;
-        pending.write("cafe\u{301}/extra", "test")?;
-        assert!(matches!(pending.mkdir("foreign"), Err(Error::Conflict)));
+        assert!(pending.write("foreign", "overwrite").is_err());
+        assert!(pending.write("../escape", "test").is_err());
+        pending.write("caf\u{e9}", "one")?;
+        // Some volumes identify the two Unicode spellings as the same file.
+        if dir.vacant("cafe\u{301}")? {
+            pending.write("cafe\u{301}", "two")?;
+        } else {
+            assert!(pending.write("cafe\u{301}", "two").is_err());
+        }
         Err::<(), _>(Error::Conflict)
+    });
+    assert!(matches!(result, Err(Error::Conflict)));
+    assert_eq!(before, s.snapshot());
+}
+
+#[test]
+fn staged_card_rejects_same_size_edits_before_publication() {
+    let s = Sandbox::new();
+    let root = Directory::root(&s.root()).unwrap();
+    let before = s.snapshot();
+    let result = root.with_new_dir("stage", 0o700, |dir| {
+        files::Staging::with(dir, |pending| {
+            pending.write("TASK.md", "planned")?;
+            s.put("stage/TASK.md", "changed");
+            pending.check()
+        })
     });
     assert!(matches!(result, Err(Error::Conflict)));
     assert_eq!(before, s.snapshot());
@@ -914,80 +757,6 @@ fn structured_fields_never_dispatch_options_or_implicitly_commit_a_preview() {
         Err(Error::Conflict)
     ));
     assert_eq!(written, s.snapshot());
-}
-
-#[test]
-fn destination_case_rules_replan_output_slots_and_local_ignore_without_renaming() {
-    use crate::templates::OutputNames;
-    let s = Sandbox::new();
-    let ws = s.open();
-    let mut template = ws.template("general", English).unwrap();
-    let task = Task::parse(&child(), &template.card).unwrap();
-    let sensitive = OutputNames { folded: false };
-    let folding = OutputNames { folded: true };
-    let before = s.snapshot();
-    template.directories = vec!["Papers/one".into(), "papers/two".into()];
-    assert_eq!(
-        template
-            .plan_outputs(&ws, &task, sensitive)
-            .unwrap()
-            .directories,
-        ["Papers", "Papers/one", "papers", "papers/two"]
-    );
-    assert!(matches!(
-        template.plan_outputs(&ws, &task, folding),
-        Err(Error::Template(TemplateIssue::Alias(_)))
-    ));
-    template.directories = vec!["LOCAL".into()];
-    template.files = vec!["LOCAL/docs.md".into()];
-    assert!(
-        template
-            .plan_outputs(&ws, &task, sensitive)
-            .unwrap()
-            .ignore
-            .is_none()
-    );
-    let actual = template.plan_outputs(&ws, &task, folding).unwrap();
-    assert_eq!(actual.ignore.as_deref(), Some("LOCAL/.gitignore"));
-    assert_eq!(actual.directories, ["LOCAL"]);
-    for entry in [
-        "LOCAL/WORKSPACE-KIT.JSON",
-        "LOCAL/Workspace-Kit.Local.JSON",
-        "DoCs",
-        "TaSk.md",
-        "AGeNTS.md",
-        "Repos/Other",
-    ] {
-        template.files = vec![entry.into()];
-        template.plan_outputs(&ws, &task, sensitive).unwrap();
-        assert!(
-            template.plan_outputs(&ws, &task, folding).is_err(),
-            "{entry}"
-        );
-    }
-    template.files.clear();
-    for path in [
-        "Repos/other",
-        "Docs/Workspace-Kit.local.json",
-        "Repo/a",
-        "TASK.MD/a",
-    ] {
-        template.directories = vec![path.into()];
-        template.plan_outputs(&ws, &task, sensitive).unwrap();
-        assert!(
-            template.plan_outputs(&ws, &task, folding).is_err(),
-            "{path}"
-        );
-    }
-    assert_eq!(before, s.snapshot());
-    s.local(json!({"exclude":[".gitignore"]}));
-    let ws = s.open();
-    template.directories = vec!["LOCAL".into()];
-    template.plan_outputs(&ws, &task, sensitive).unwrap();
-    assert!(matches!(
-        template.plan_outputs(&ws, &task, folding),
-        Err(Error::Excluded)
-    ));
 }
 
 #[test]

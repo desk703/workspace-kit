@@ -32,7 +32,7 @@ fn fresh_start_through_parent_child_preview_archive_restore_and_next_edit() {
         init,
         json!({"schemaVersion":2, "version":expected_version(),"root":w,"workspace":"Group","workspaceId":id,
         "result":{"scope":"workspace","location":".","rules":["AGENTS.md"],"entries":["context/"],
-        "commands":["wk task list","wk task templates","wk repo list","wk workspace list","wk check","wk check list","wk find","wk guide"]}})
+        "commands":["wk task list","wk repo list","wk workspace list","wk check","wk check list","wk find","wk workspace","wk context","wk domain","wk skill","wk tool","wk task","wk repo"]}})
     );
     assert_eq!(fresh_read(w, &[]), init);
     let marker = fs::read(w.join("workspace-kit.json")).unwrap();
@@ -63,6 +63,7 @@ fn fresh_start_through_parent_child_preview_archive_restore_and_next_edit() {
     assert_eq!(list["result"], json!([child["result"]]));
     reject(w, &["task", "update", "root", "--parent", "child"]);
     let docs = w.join("task/child/docs");
+    fs::create_dir(&docs).unwrap();
     let v = query(&docs, &[]);
     assert_eq!(v["result"]["task"], child["result"]);
     let rev = v["result"]["revision"].as_str().unwrap();

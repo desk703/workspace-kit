@@ -27,6 +27,7 @@ fn real_check_is_empty_after_init_archive_restore_and_conditional_edit() {
         &["task", "new", "child", "--parent=main", "--kind=research"],
     );
     let docs = root.join("task/child/docs");
+    fs::create_dir(&docs).unwrap();
     let card = root.join("task/main/TASK.md");
     let mut body = fs::read_to_string(&card).unwrap();
     body.push_str("\n[Proof](docs/proof.bin)\n");

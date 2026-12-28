@@ -5,14 +5,14 @@
 mod args;
 mod check;
 mod diagnostic;
-mod guide;
 mod help;
 mod language;
+mod spec;
 use language::Language;
 mod output;
 use kit_core::{
-    CapabilityKind, Change, Error, Filter, Revision, Status, TaskArea, TaskId, TemplateLanguage,
-    Workspace,
+    CapabilityKind, Change, Error, Filter, Language as FileLanguage, Revision, Status, TaskArea,
+    TaskId, Workspace,
 };
 mod management;
 mod query;
@@ -44,16 +44,14 @@ enum Command {
     RepoStatus,
     RepoPath,
     Help,
-    Group,
+    Spec(&'static spec::Specification),
     Version,
     Upgrade,
     Find,
-    Guide,
     List,
     Init,
     Links,
     Show,
-    Templates,
     New,
     Update,
     Archive,
@@ -96,7 +94,6 @@ struct Options {
     major: bool,
     filter: Filter,
     find_kind: Option<CapabilityKind>,
-    guide_topic: Option<&'static guide::Topic>,
     edits: Change,
     expected: Option<String>,
     dry_run: bool,
@@ -182,8 +179,8 @@ impl Options {
         if self.help {
             return Ok(help::render(self.command, self.lang));
         }
-        if self.command == Command::Guide {
-            return Ok(guide::render(self.guide_topic, self.lang, self.json));
+        if let Command::Spec(spec) = self.command {
+            return Ok(spec.render(self.lang, self.json));
         }
         if self.command == Command::Version {
             return Ok(if self.json {
@@ -198,9 +195,9 @@ impl Options {
         let lang = self.lang;
         let language = || {
             if lang.chinese() {
-                TemplateLanguage::Chinese
+                FileLanguage::Chinese
             } else {
-                TemplateLanguage::English
+                FileLanguage::English
             }
         };
         let explicit = self.root.is_some();
@@ -227,9 +224,6 @@ impl Options {
                     .view()
                     .and_then(|view| out.start(view))
                     .map_err(|e| Error::Initialized(Box::new(e)));
-            }
-            Command::Templates => {
-                return out.templates(self.id.as_deref().unwrap_or(""), language());
             }
             Command::View => return out.start(ws.view()?),
             Command::Find => {
@@ -298,10 +292,6 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     }
     let lang = opts.lang;
-    if opts.command == Command::Group && !opts.help {
-        eprintln!("wk: {}", lang.text("unknown command", "未知命令"));
-        return ExitCode::FAILURE;
-    }
     if opts.command == Command::Upgrade && !opts.help {
         let result = update::execute(&opts).and_then(|(out, committed)| {
             deliver(io::stdout().lock(), &out, false, lang).map_err(|err| {

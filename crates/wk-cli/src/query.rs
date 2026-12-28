@@ -23,7 +23,6 @@ impl Output<'_> {
                 .into(),
             _ => [
                 "wk task list",
-                "wk task templates",
                 "wk repo list",
                 "wk workspace list",
                 "wk check",
@@ -45,15 +44,9 @@ impl Output<'_> {
         if matches!(view.scope, "task" | "domain" | "domains" | "workspace") {
             commands.push("wk find".into());
         }
-        let guide = if self.json {
-            "wk guide"
-        } else {
-            self.lang.text(
-                "wk guide (authoring recommendations)",
-                "wk guide（创建与调整建议）",
-            )
-        };
-        commands.push(guide.into());
+        if self.json {
+            commands.extend(crate::spec::commands());
+        }
         commands
     }
 
@@ -74,6 +67,13 @@ impl Output<'_> {
                 format!("{}unexpected link {path}", prefix(base))
             }
             Issue::Access { path, error } => prefix(path) + &self.lang.error(error),
+            Issue::AmbiguousSkill(path) => format!(
+                "{path} {}",
+                l(
+                    "Ambiguous normalized skill ID. Verify the original path.",
+                    "技能 ID 归一化后同名，请核对原始路径。"
+                )
+            ),
             Issue::UnknownDomain(path) => format!(
                 "{path} {}",
                 l("Invalid domain prefix or name", "领域前缀或名称无效")

@@ -192,7 +192,7 @@ impl Workspace {
             report.add(".git", Issue::NoGit);
             return;
         }
-        let patterns: Vec<_> = crate::init::local_patterns().collect();
+        let patterns: Vec<_> = crate::workspace::local_patterns().collect();
         let mut probes: Vec<_> = patterns
             .iter()
             .map(|p| p.replace('*', "wk-check"))
@@ -243,7 +243,7 @@ fn location(s: &str) -> bool {
 fn tracked(path: &Path) -> Option<HashSet<String>> {
     let mut cmd = git(path);
     cmd.args(["ls-files", "-z", "--cached", "--"]);
-    for pattern in crate::init::local_patterns() {
+    for pattern in crate::workspace::local_patterns() {
         cmd.arg(format!(":(glob){}", pattern.trim_end_matches('/')));
         if pattern.ends_with('/') {
             cmd.arg(format!(":(glob){pattern}**"));

@@ -16,17 +16,17 @@ Review the [design decisions](design.md) before changing objects, commands or di
 - [wk-cli](../crates/wk-cli/src/main.rs) parses commands, selects the language and renders output and exit codes. English is the default. `--lang` overrides `WK_LANG` and works before the command or among its options. Only `auto` checks LC_ALL, LC_MESSAGES and LANG in order. When all are empty, macOS reads the first user preference with a one-second timeout and Windows uses the UI language. Unknown languages select English.
 - [wk-release](../crates/wk-release/src/lib.rs) shares version, naming and archive rules between upgrades and packaging. [xtask](../crates/xtask) handles reports, comparisons and packages.
 
-## Maintaining built-in guides
+## Maintaining type specifications
 
-The CLI embeds the [bilingual Markdown](../crates/wk-cli/guides) at compile time. Startup lists only the command. These conventions apply to built-in topics. Workspaces can organize their own material. Recommendations add no diagnostics.
+Locate the module in the [architecture](architecture.md). Maintain one bilingual authoring source in `crates/kit-core/src/<type>/spec.md` and the adjacent spec.zh-CN.md. The CLI embeds these at compile time. Startup lists commands only.
 
-1. Use a first-line heading describing the job for the index. Explain how responsibilities differ from related objects.
+1. Use a first-line heading for the JSON title. Explain how responsibilities differ from related objects.
 2. In “Checks”, summarize the relevant specification and distinguish errors, warnings and unchecked behavior.
 3. In “Recommendations”, give a minimal approach, conditions and pitfalls. Separate preparation and use of external tools, including the permissions for each.
-4. In “Example”, use the editorial studio. Specify the relative path and prerequisites. Include one copyable fictional file in a `markdown` fence, without credentials.
+4. In “Example”, use the editorial studio. Specify the relative path and prerequisites. Include one copyable fictional file or header excerpt in a `markdown` fence, without credentials.
 5. In “Verify”, give read-only checks, expected results, judgment calls and the authorization needed for any actions.
 
-When adding a topic update the [built-in index](../crates/wk-cli/src/guide.rs), [user guide links](usage.md#built-in-guides) and [regression cases](../crates/wk-cli/tests/queries/guide.rs). Cases should cover sections, commands, text and JSON in both languages, offline use and errors. For changes to startup or handoff code, assess affected scenarios under the [verification policy](#how-to-verify).
+When changing an entry update the [command definitions](../crates/wk-cli/src/spec.rs), [user guide links](usage.md#type-specifications) and [regression cases](../crates/wk-cli/tests/queries/spec.rs). Cases should cover sections, commands, text and JSON in both languages, offline use and errors. For changes to startup or handoff code, assess affected scenarios under the [verification policy](#how-to-verify).
 
 ## Reading and writing
 
@@ -35,11 +35,11 @@ When adding a topic update the [built-in index](../crates/wk-cli/src/guide.rs), 
 [Clients](client.md#rust-clients) keep the physical root, workspace ID, task ID and card revision together. Each operation rechecks directory identities and settings. Two copies with identical IDs and card contents remain independent write targets.
 
 - `Workspace::init` selects an existing directory without searching parents. It preserves local material, guides and ignore files, validates local settings and publishes the shared marker last. Initializers share `.wk-write.lock`. On failure, cleanup checks the identity of each new entry and preserves material adopted by a successful initializer.
-- Inside a task, `wk` reads only that card. `wk find` searches visible entries and reads at most 4096 bytes of each guide. Startup reads up to six selected descriptions. `task list` combines filters and reports counts before filtering. Check the authorization summary from `task show --handoff` against the original.
+- Inside a task, `wk` reads only that card. `wk find` searches visible entries and reads at most 4096 bytes per Domain or Tool entry and parses Skill YAML headers on demand (1 MiB bound). Startup reads up to six selected descriptions. `task list` combines filters and reports counts before filtering. Check the authorization summary from `task show --handoff` against the original.
 - `workspace.task_editor()` provides `create`, `preview`, `update`, `archive` and `restore`. `Workspace::preview` and `update` use the same checks. Optional `Change` fields distinguish omission from clearing. Previews take no locks. Submit the original revision and reread after committing. Restore archived cards before editing them.
-- Creation checks both task areas, the template, references and parents. It rechecks name collisions in private staging on the destination volume. A template's top-level `directories.txt` provides input only. A nested file of that name occupies an output path. Whole-directory moves stop at links, checkouts, Git metadata, nested workspaces or protected entries. Cross-volume moves fail without copying and deleting.
+- Creation checks both task areas, the classification, references and parents. It rechecks name collisions in private staging on the destination volume. Only the card and handoff instructions are written. Whole-directory moves stop at links, checkouts, Git metadata, nested workspaces or protected entries. Cross-volume moves fail without copying and deleting.
 - Match exclusions against requested and actual names at every level. Linux needs access to its own `/proc/self/fd` when exclusions apply. Windows rejects reparse points and uses `MoveFileExW` with overwrite and cross-volume copying disabled.
-- `workspace link/unlink` and `repo add/remove` edit the shared configuration only. Check local mappings, active and archived tasks and template references before removal. `repo path` honors task-specific copies. Only `repo status` and `check --git` invoke local Git.
+- `workspace link/unlink` and `repo add/remove` edit the shared configuration only. Check local mappings, active tasks and archives before removal. `repo path` honors task-specific copies. Only `repo status` and `check --git` invoke local Git.
 - `wk check` validates structure and declarations offline under the [workspace rules](workspace.md). It verifies material links without reading attachment contents. Warnings exit 0. Errors still produce a report and exit 1. `check list` lists descriptions only. After reviewing the command, use `check run NAME` to run it in the workspace root with its exact arguments, output and exit status.
 
 In a write request, `--owner --dry-run` lacks a value. Use `--owner=--dry-run` or `--next=--lang=zh` for literals. Conflicting roots or revisions and cancelling an earlier preview or help request exit 2 before opening the workspace. A single `--dry-run=false` commits. After lock conflicts, cleanup failures, interruptions or failed output after a commit, inspect the original, both directories and lock ownership before retrying.

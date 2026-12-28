@@ -53,42 +53,216 @@ fn check_is_explicit_repeatable_and_revalidates_the_open_location() {
 }
 
 #[test]
-fn guidance_fields_are_independent_bounded_and_never_guess_duplicate_names() {
+fn standard_skills_keep_yaml_and_resources_without_a_matching_domain() {
     let s = Sandbox::new();
-    let path = "skills/common-format/SKILL.md";
-    for head in [
-        "name: other\nname: other\n",
-        "name: \nname: other\n",
-        " name: other\n",
-        "name: [other]\n",
-        "name: 'common-format'\n",
-    ] {
-        s.put(path, format!("---\n{head}description: good\n---\n"));
-        expect(&s, &[]);
-    }
-    s.put(
-        path,
-        "---\r\nname: \"other\"\r\ndescription: ok\r\ndescription: again\r\n---\r\n",
+    let path = "skills/pdf-extract/SKILL.md";
+    let header = format!(
+        "---\r\nname: 'pdf-extract'\r\nmetadata:\r\n  author: Editorial\r\n  notes: '{}'\r\nlicense: MIT\r\nallowed-tools: Read\r\ncompatibility: Linux\r\ndescription: >-\r\n  {}\r\n  Search multiline descriptions.\r\n---\r\nNever index this body.",
+        "x".repeat(4200),
+        "长".repeat(130)
     );
-    expect(&s, &[("discovery.description", path), ("skill.name", path)]);
-    let text = "---\nname: other\ndescription: ";
+    s.put(path, &header);
+    s.put("skills/pdf-extract/assets/image", [0xff]);
+    s.put("skills/pdf-extract/scripts/example", "never run");
+    s.put("skills/pdf-extract/references/notes", "private reference");
+    expect(&s, &[]);
+    let ws = s.open();
+    let search = ws
+        .find(Some(CapabilityKind::Skill), "search multiline")
+        .unwrap();
+    assert!(search.issues.is_empty());
+    assert_eq!(search.items.len(), 1);
+    let item = &search.items[0];
+    assert_eq!(item.domain, "");
+    assert_eq!(item.description, format!("{}…", "长".repeat(119)));
+    assert!(ws.find(None, "this body").unwrap().items.is_empty());
+    assert!(ws.find(None, "private reference").unwrap().items.is_empty());
+    assert_eq!(fs::read_to_string(s.root().join(path)).unwrap(), header);
+    s.guide("domains/pdf", "PDF");
+    assert_eq!(ws.find(None, "pdf-extract").unwrap().items[0].domain, "pdf");
+    s.put(
+        "skills/提取-数据/SKILL.md",
+        "---\nname: 提取-数据\ndescription: |\n  提取\n  数据\n---\n",
+    );
+    expect(&s, &[]);
+    assert_eq!(ws.find(None, "数据").unwrap().items.len(), 1);
+}
+
+#[test]
+fn skill_names_compare_normalized_text_but_preserve_directory_paths() {
+    let s = Sandbox::new();
+    let id = "cafe\u{301}";
+    let path = format!("skills/{id}/SKILL.md");
+    let bytes = "---\nname: ' café '\ndescription: Brewing notes\n---\n";
+    s.put(&path, bytes);
+    expect(&s, &[]);
+    for query in [id, "café", "CAFÉ"] {
+        let result = s.open().find(Some(CapabilityKind::Skill), query).unwrap();
+        assert!(result.issues.is_empty());
+        assert_eq!(result.items.len(), 1);
+        let item = &result.items[0];
+        assert_eq!(item.path, format!("skills/{}/SKILL.md", item.id));
+        assert_eq!(
+            fs::read_to_string(s.root().join(&item.path)).unwrap(),
+            bytes
+        );
+    }
+    s.guide("domains/pdf", "Documents");
+    s.guide("skills/ｐｄｆ-extract", "Tables");
+    let result = s.open().find(None, "pdf-extract").unwrap();
+    assert_eq!(result.items.len(), 1);
+    assert_eq!(result.items[0].domain, "pdf");
+    assert_eq!(result.items[0].id, "ｐｄｆ-extract");
+    assert!(
+        s.open()
+            .find(Some(CapabilityKind::Domain), "ｐｄｆ")
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    expect(&s, &[]);
+}
+
+#[test]
+fn ambiguous_skill_ids_keep_all_visible_paths_and_respect_exclusions() {
+    let s = Sandbox::new();
+    for id in ["pdf", "ｐｄｆ", "ｐdf"] {
+        s.guide(&format!("skills/{id}"), "Documents");
+    }
+    let report = inspect(&s);
+    assert!(report.ok());
+    assert_eq!(report.findings.len(), 3);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| matches!(f.issue, CheckIssue::AmbiguousSkill))
+    );
+    let result = s.open().find(None, "pdf").unwrap();
+    assert_eq!(result.issues.len(), 3);
+    assert_eq!(result.items.len(), 3);
+    for item in result.items {
+        assert!(
+            result
+                .issues
+                .iter()
+                .any(|issue| matches!(issue, Issue::AmbiguousSkill(path) if path == &item.path))
+        );
+    }
+    assert!(
+        s.open()
+            .view()
+            .unwrap()
+            .warnings
+            .contains(&Warning::AmbiguousSkills)
+    );
+    s.local(json!({"exclude":["ｐｄｆ","ｐdf"]}));
+    expect(&s, &[]);
+    let result = s.open().find(None, "ｐｄｆ").unwrap();
+    assert!(result.issues.is_empty());
+    assert_eq!(result.items.len(), 1);
+    assert_eq!(result.items[0].id, "pdf");
+}
+
+#[test]
+fn skill_scalars_keep_their_spelling_and_host_extensions_remain_discoverable() {
+    let s = Sandbox::new();
+    let path = "skills/0x10/SKILL.md";
+    let header = "name: 0x10\ndescription: 1.00\nmetadata:\n  version: 1.0\n  enabled: true";
+    s.put(path, format!("---\n{header}\n---\n"));
+    expect(&s, &[]);
+    for extension in [
+        "host-field: true",
+        "compatiblity: Linux",
+        "compatibility: [Linux]",
+        "allowed-tools: [Read]",
+        "license: [MIT]",
+    ] {
+        s.put(path, format!("---\n{header}\n{extension}\n---\n"));
+        expect(&s, &[("skill.metadata", path)]);
+        let result = s.open().find(None, "1.00").unwrap();
+        assert_eq!(result.items.len(), 1);
+        assert_eq!(result.items[0].id, "0x10");
+        assert_eq!(result.items[0].description, "1.00");
+    }
+}
+
+#[test]
+fn check_rejects_missing_entries_and_diagnoses_invalid_or_legacy_skill_headers() {
+    let s = Sandbox::new();
+    let path = "skills/pdf-extract/SKILL.md";
+    s.put("skills/pdf-extract/README.md", "not an entry");
+    expect(&s, &[("discovery.guide", path)]);
+    assert!(!s.open().find(None, "none").unwrap().issues.is_empty());
+    for (header, code) in [
+        ("description: good", "skill.name"),
+        ("name: other\ndescription: good", "skill.name"),
+        ("name: [other]\ndescription: good", "skill.name"),
+        ("name: pdf-extract", "discovery.description"),
+        (
+            "name: pdf-extract\ndescription: ' '",
+            "discovery.description",
+        ),
+        (
+            "name: pdf-extract\ndescription: [bad]",
+            "discovery.description",
+        ),
+        (
+            "name: pdf-extract\ndescription: x\nmetadata: {key: [bad]}",
+            "skill.metadata",
+        ),
+        (
+            "name: pdf-extract\ndescription: x\ncompatibility: ''",
+            "skill.metadata",
+        ),
+        (
+            "name: other\nname: pdf-extract\ndescription: ok",
+            "skill.metadata",
+        ),
+        ("name: pdf-extract\ndescription: [", "skill.metadata"),
+    ] {
+        s.put(path, format!("---\n{header}\n---\n"));
+        expect(&s, &[(code, path)]);
+        assert_eq!(s.open().find(None, "pdf-extract").unwrap().items.len(), 1);
+    }
     for extra in [0, 1] {
         s.put(
             path,
-            format!("{text}{}\n---", "a".repeat(4096 - text.len() - 4 + extra)),
+            format!(
+                "---\nname: pdf-extract\ndescription: {}\ncompatibility: {}\n---",
+                "稿".repeat(1024 + extra),
+                "a".repeat(500 + extra)
+            ),
         );
-        let report = inspect(&s);
-        assert!(report.ok());
-        assert_eq!(report.findings.len(), 1);
-        assert_eq!(
-            report.findings[0].issue.code(),
-            if extra == 0 {
-                "skill.name"
-            } else {
-                "discovery.description"
-            }
-        );
+        if extra == 0 {
+            expect(&s, &[]);
+        } else {
+            expect(
+                &s,
+                &[("discovery.description", path), ("skill.metadata", path)],
+            );
+        }
     }
+    s.put(path, format!("---\n{}\n---", "a".repeat(1 << 20)));
+    expect(&s, &[("skill.metadata", path)]);
+    s.guide("skills/pdf-extract", "okay");
+    s.guide("skills/legacy_id", "legacy");
+    s.guide("skills/bad--name", "legacy");
+    s.guide(&format!("skills/{}", "a".repeat(65)), "legacy");
+    let report = inspect(&s);
+    assert!(report.ok());
+    assert_eq!(report.findings.len(), 3);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.issue.code() == "skill.name")
+    );
+}
+
+#[test]
+fn invalid_directory_missing_guide_and_unknown_tool_are_independent() {
+    let s = Sandbox::new();
     s.put("tools/unknown-review/AGENTS.md", "ignored");
     s.put("domains/bad ID/AGENTS.md", "ignored");
     s.put("domains/good/.hidden", "not guidance");
@@ -98,9 +272,53 @@ fn guidance_fields_are_independent_bounded_and_never_guess_duplicate_names() {
             ("discovery.directory", "domains"),
             ("discovery.guide", "domains/good/AGENTS.md"),
             ("capability.unknown-domain", "tools/unknown-review"),
-            ("discovery.description", path),
+            ("discovery.description", "tools/unknown-review/AGENTS.md"),
         ],
     );
+}
+
+#[test]
+fn tool_association_and_entry_are_independent_without_leaking_into_previews() {
+    let s = Sandbox::new();
+    let folder = "tools/payment-export";
+    let entry = "tools/payment-export/AGENTS.md";
+    let domain = ("capability.unknown-domain", folder);
+    let missing = ("discovery.guide", entry);
+    s.put("tools/payment-export/README.md", "not an entry");
+    s.guide("domains/research", "Research");
+    expect(&s, &[domain, missing]);
+    for ws in [
+        s.open(),
+        Workspace::discover(&s.root().join("domains/research")).unwrap(),
+    ] {
+        let view = ws.view().unwrap();
+        assert!(!view.warnings.contains(&Warning::SkippedCapabilities));
+        let result = ws.find(Some(CapabilityKind::Tool), "").unwrap();
+        assert!(result.items.is_empty());
+        assert_eq!(result.issues.len(), 2);
+    }
+    fs::create_dir(s.root().join(entry)).unwrap();
+    expect(&s, &[domain, missing]);
+    fs::remove_dir(s.root().join(entry)).unwrap();
+    s.guide(folder, "Export payments");
+    expect(&s, &[domain]);
+    assert!(s.open().find(None, "payments").unwrap().items.is_empty());
+    s.local(json!({"exclude":["payment-export"]}));
+    expect(&s, &[]);
+    assert!(s.open().find(None, "").unwrap().issues.is_empty());
+    s.local(json!({}));
+    s.guide("domains/payment", "Payments");
+    expect(&s, &[]);
+    assert_eq!(
+        s.open()
+            .find(Some(CapabilityKind::Tool), "")
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
+    fs::remove_file(s.root().join(entry)).unwrap();
+    expect(&s, &[missing]);
 }
 
 #[test]
@@ -192,25 +410,28 @@ fn check_skips_protected_aliases_and_sanitizes_denied_references() {
 }
 
 #[test]
-fn template_validation_checks_custom_outputs_without_visiting_unused_builtins() {
-    let s = Sandbox::new();
-    s.local(json!({"exclude":[".gitignore"]}));
-    expect(&s, &[]);
-    s.put(
-        "templates/task/article/TASK.md",
-        "# Draft\n- Status: planned\n",
-    );
-    s.put("templates/task/article/directories.txt", "local/cache");
-    expect(&s, &[("template.invalid", "templates/task/article")]);
-    s.put(
-        "templates/task/article/directories.txt",
-        "directories.txt/subdir",
-    );
-    expect(&s, &[]);
-    s.put("templates/task/article/note", "x".repeat(65537));
-    expect(&s, &[("template.invalid", "templates/task/article")]);
-    s.put("templates/task/article/note", [0xff]);
-    expect(&s, &[("template.invalid", "templates/task/article")]);
+fn legacy_directories_are_ordinary_data_during_check_and_unregistration() {
+    for slot in ["reference", "malformed", "link", "file"] {
+        let s = Sandbox::new();
+        s.shared(json!({"repositories":{"app":"toy/repo"}}));
+        match slot {
+            "reference" => s.card("templates/task/custom", "- Repos: app"),
+            "malformed" => s.put("templates/task/custom/TASK.md", [0xff]),
+            "link" => symlink("task", s.root().join("templates")).unwrap(),
+            _ => s.put("templates", "ordinary file"),
+        }
+        expect(&s, &[]);
+        let mut ws = s.open();
+        let before = s.snapshot();
+        ws.remove_repository("app").unwrap();
+        let data = |files: Vec<(PathBuf, u32, Vec<u8>)>| {
+            files
+                .into_iter()
+                .filter(|(p, _, _)| p.starts_with(s.root().join("templates")))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(data(before), data(s.snapshot()));
+    }
 }
 
 #[test]

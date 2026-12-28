@@ -1,6 +1,6 @@
 # Workspace conventions for wk check
 
-[中文](workspace.zh-CN.md) · [Home](../README.md) · [Usage](usage.md) · [JSON v2](client.md)
+[中文](workspace.zh-CN.md) · [Home](../README.md) · [Usage](usage.md) · [Type specifications](usage.md#type-specifications) · [JSON v2](client.md)
 
 > The [Chinese specification](workspace.zh-CN.md) is the single source of truth for `wk check`. This translation follows its checks, diagnostics and repairs. See the [decision record](design.md) for design trade-offs.
 
@@ -24,15 +24,14 @@ Use the filenames below. Required guides must be regular files. Directories, sym
 | `task/<id>/AGENTS.md` and `archive/<id>/AGENTS.md` | Error `task.structure` | Same as root. Check task facts separately in the adjacent `TASK.md` |
 | `domains/<id>/AGENTS.md` | Error `discovery.guide` | Description rules below. No `name` or `domain` required |
 | `tools/<id>/AGENTS.md` | Error `discovery.guide` | Description rules below. No command or dependency declaration required |
-| `skills/<id>/SKILL.md` | Error `discovery.guide` | Description rules below. Prefer a native `name` matching the directory ID. Warning `skill.name` for an explicit, different single-line name. Missing names remain discoverable |
+| `skills/<name>/SKILL.md` | Error `discovery.guide` | Check YAML metadata under Agent Skills below. The host decides whether to load it |
 | Navigation such as `context/AGENTS.md` | Optional | No description required. No recursive validation of arbitrary guides |
-| `templates/task/<kind>/AGENTS.md` | Optional | Validate as a template file and append verbatim to task guidance. No description required |
 
 Root and task guides should explain where to start and when to confirm permission. See the [root guide example](usage.md#writing-the-root-agentsmd). `wk check` requires no particular heading, section order, keyword or language.
 
 ### Valid descriptions
 
-Use this format for [domains](../examples/team-en/domains/research/AGENTS.md), [tools](../examples/team-en/tools/common-ratio/AGENTS.md) and [skills](../examples/team-en/skills/research-verify/SKILL.md). A skill can add `name: research-verify` in the same header. The name check compares a single unindented, single-line `name:` value exactly to the directory ID after trimming whitespace and paired quotes. Skip missing, repeated or unrecognizable values.
+Use the single-line format below for Domain and Tool AGENTS.md files only.
 
 ```markdown
 ---
@@ -49,17 +48,27 @@ Check responses against invitations and retain the survey period. Read survey.md
 
 | Change | Expected result | Repair |
 | --- | --- | --- |
-| Tool has only a README | Error `discovery.guide` | Add or move guidance to the required entry |
+| Tool has only a README | Error `discovery.guide` plus `capability.unknown-domain` if the prefix is invalid | Add or move guidance to the required entry |
 | Capitalized `Description:`, indentation, duplicate field or multiline block | Warning `discovery.description` | Keep one unindented, single-line description inside a closed header |
 | Root guide contains prose without a header | Pass | No metadata needed |
 | Skill folder `research-verify` with `name: verify` and a valid description | Warning `skill.name` | Verify the intended ID and native name, then update references |
 
+### Agent Skills
+
+Keep one intact [standard package](https://agentskills.io/specification) in `skills/<name>/`. SKILL.md begins with YAML between `---` lines followed by Markdown. Preserve multiline text, scripts, references and assets. Only the header is parsed (1 MiB safety bound). Resources are neither scanned nor executed.
+
+- Required `name` matches the directory, with 1–64 Unicode lowercase or uncased letters, numbers and hyphens. Leading, trailing and consecutive hyphens are invalid. Missing, invalid or mismatched names warn with `skill.name`. Legacy Kit IDs stay discoverable by directory. Check host support and references before renaming.
+- Following the [skills-ref validator](https://github.com/agentskills/agentskills/blob/main/skills-ref/src/skills_ref/validator.py), trim name and apply Unicode NFKC to it and the directory name before checking length, characters and equality. Skill ID searches and domain prefix matching also use normalized forms. Exclusions, file access and returned paths use original names. Visible entries sharing a normalized ID each warn with `skill.name`. Search keeps all paths for manual disambiguation.
+- Required `description` is nonblank text up to 1024 characters, including folded or block text. Missing or invalid values warn with `discovery.description`. Search matches the full description and displays up to 120 characters.
+- Optional `license` and experimental `allowed-tools` are strings, `compatibility` has 1–500 characters and `metadata` maps strings to strings. Malformed or oversized headers and invalid optional fields warn with `skill.metadata`. Read YAML scalars as text following the reference parser. The reference validator recognizes only these six top-level fields. Extra host fields warn with `skill.metadata` while preserving the package and ID discovery. The host decides whether to load it.
+- Association is optional. Reserve `common-` for shared skills, otherwise choose the longest known whole domain prefix. Unknown prefixes (such as `pdf-extract` without pdf) remain shared. Review ambiguities and typos manually and reference additional domains in prose.
+
 ## Workspace boundaries
 
-A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.json` and a real `context/` directory. README is optional. Missing context or a wrong directory type at context, templates or repos produces `error / structure.invalid`. If present, root `local/` must also be a real directory. Its contents are not inspected.
+A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.json` and a real `context/` directory. README is optional. Missing context or a wrong directory type at context or repos produces `error / structure.invalid`. If present, root `local/` must also be a real directory. Its contents are not inspected.
 
 - **Loading.** A minimal marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Shared configuration and optional `workspace-kit.local.json` must be regular JSON files of at most 64 KiB each. Unknown fields and trailing data are rejected. Shared configuration may declare `repositories`, `links`, `checks` and `exclude`. Local configuration allows only `repositories`, `links` and `exclude`.
-- **IDs.** Workspace and object IDs, template kinds and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be valid local filenames. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
+- **IDs.** Except for Skills as detailed above, workspace and object IDs, task classifications and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be locally valid filenames when used on disk. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
 - **Scope.** Combine shared and local `exclude` patterns. Match individual names case-sensitively at every depth. Use `*` for zero or more characters, `?` for one character, `[a-z]` for a range and `[^a-z]` for its complement. Patterns cannot include path separators. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated. Stop checkout resolution if exclusions prevent an unambiguous selection.
 
 ## Domains and capabilities
@@ -67,12 +76,14 @@ A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.js
 | Condition | Failure and repair |
 | --- | --- |
 | Enumerate only immediate object directories under `domains/`, `skills/` and `tools/`. Require real directories with valid IDs | Error `discovery.directory`. Correct the path or directory name. Loose files and internal scripts do not create objects |
-| Skill and tool IDs without hyphens or with the reserved `common-<name>` form are shared. All others must use `<existing-domain>-<name>` with a valid ID suffix | Error `capability.unknown-domain`. Check spelling and ownership. For shared `code-review` consider `common-code-review` and update references |
+| Tool IDs without hyphens or with the reserved `common-<name>` form are shared. All others must use `<existing-domain>-<name>` with a valid ID suffix | Error `capability.unknown-domain`. Check spelling and ownership. For shared `code-review` consider `common-code-review` and update references |
 | Match the longest whole prefix. Given `order` and `order-risk`, `order-risk-review` belongs to `order-risk` | Directory existence and guide validity are separate. A missing domain guide produces `discovery.guide`. Restore the guide in the existing domain |
+
+Check the prefix and entry independently. A readable guide still gets a description check when the prefix is invalid. An unavailable guide produces no secondary description warning. Invalid associations stay out of results and scoped previews.
 
 Domains supply decision criteria, skills describe methods and tools provide independent operations. Prose may reference relative paths. Checks do not parse dependencies or run commands. `wk` previews at most six summaries in workspace, domain and task views. Tasks prioritize primary, related and shared entries. `wk find` searches visible entries. Agents read sources on demand. The host controls native skill loading.
 
-## Tasks and templates
+## Tasks
 
 ### TASK.md
 
@@ -104,17 +115,13 @@ Required fields are Status/当前状态 and Kind/类型. Optional fields are Nex
 
 **Handoff.** Prefer level-two headings Goal, Scope and authorization, and Current work. Omitting a section does not fail structural checks. Read the original card if permission is missing or ambiguous. Ask if still unclear. Creating tasks or children requires explicit approval. Archived cards are read-only. Prefer `--if-match` to prevent lost updates to active cards.
 
-### Custom templates
+### Creating a task
 
-Violations in `templates/task/<kind>/` produce `error / template.invalid`. Preview changes to the [example template](../examples/team-en/templates/task/article) before creating a task.
-
-- `TASK.md` requires a title and planned status. The directory may supply the kind. Apply the same reference rules as task cards. `directories.txt` declares one relative directory per line. Replace `<task-id>` only in the card and ordinary copied file contents.
-- Allow only directories and regular UTF-8 files, at most 512 entries, 64 KiB per file and 4 MiB total. Reject hidden entries, links, exclusions, nested workspace markers, path escapes and file/directory collisions.
-- Validate all known outputs. Declared directories and generated files must not be excluded. Ordinary files must not occupy the five task directory names. Reject obsolete `repo/` and undeclared copies under `repos/`. Checks, previews and creation must agree. Check built-ins only when selected. Creation also verifies the actual ID, supplied changes and write conditions.
+`wk task new ID` creates only a planned TASK.md and handoff instructions in AGENTS.md. It grants no execution authority. The optional `--kind` classification ID defaults to `general` and needs no registration. Use `wk task list --kind prd` for an exact match. All classifications share the same files and behavior. Add materials separately with permission. An existing `templates/` is ordinary user data, outside checks and registration.
 
 ## Sharing and isolation
 
-Registration replaces only the shared configuration, preserving permissions, checks and exclusions. Resolve a peer from the workspace root. Store a relative path and a different workspace ID. Read only the peer’s shared marker. Remove its local mapping before unlinking. Removing a repository registration requires a complete inventory of active cards, archives, templates and local mappings. Stop if any reference remains or inspection is incomplete. Registration never creates, moves or deletes a checkout.
+Registration replaces only the shared configuration, preserving permissions, checks and exclusions. Resolve a peer from the workspace root. Store a relative path and a different workspace ID. Read only the peer’s shared marker. Remove its local mapping before unlinking. Removing a repository registration requires a complete inventory of active cards, archives and local mappings. Stop if any reference remains or inspection is incomplete. Registration never creates, moves or deletes a checkout.
 
 Only an explicit `wk check run NAME` runs the configured argument list in the verified workspace root. Pass the arguments directly, forward output and nonzero exit codes, and reject `--json`. The `wk check list` command exposes only names and descriptions.
 

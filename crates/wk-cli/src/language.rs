@@ -1,4 +1,4 @@
-//! Auto is resolved only when a localized response or template is needed.
+//! Auto is resolved only when a localized response or generated file is needed.
 //! The CLI executes one command per process. Explicit language flags never
 //! need to query system preferences, even when WK_LANG was set to auto.
 use std::{env, sync::OnceLock};

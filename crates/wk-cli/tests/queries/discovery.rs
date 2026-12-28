@@ -84,7 +84,7 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
             "tools/order-detail/AGENTS.md",
             "---\ndescription: Read orders.\n---",
         ),
-        ("skills/oder-debug/SKILL.md", "typo"),
+        ("skills/order-debug/README.md", "wrong entry point"),
         ("tools/common-legacy/README.md", "wrong entry point"),
         ("tools/Bad/AGENTS.md", "bad id"),
     ] {
@@ -92,7 +92,11 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
     }
     let issues = report(w, 1);
     assert_eq!(issues.as_array().unwrap().len(), 3);
-    for part in ["skills/oder-debug", "tools/common-legacy/AGENTS.md", "Bad"] {
+    for part in [
+        "skills/order-debug/SKILL.md",
+        "tools/common-legacy/AGENTS.md",
+        "Bad",
+    ] {
         assert!(issues.to_string().contains(part));
     }
     let v = query(w, &["find"]);
@@ -101,12 +105,12 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
     assert_eq!(ids(&v), ["order", "order-detail"]);
     run(w, &["find"], false, 0);
     run(w, &[], false, 0);
-    for (a, b) in [
-        ("skills/oder-debug", "skills/order-debug"),
-        ("tools/Bad", "tools/review"),
-    ] {
-        fs::rename(w.join(a), w.join(b)).unwrap();
-    }
+    fs::rename(w.join("tools/Bad"), w.join("tools/review")).unwrap();
+    put(
+        w,
+        "skills/order-debug/SKILL.md",
+        "---\nname: order-debug\n---\n",
+    );
     put(w, "tools/common-legacy/AGENTS.md", "");
     let warnings = report(w, 0);
     assert_eq!(warnings.as_array().unwrap().len(), 3);
@@ -118,11 +122,60 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
         put(
             w,
             file,
-            format!("---\ndescription: Valid entry\n---\n{}", contents(w, file)),
+            format!(
+                "---\n{}description: Valid entry\n---\n{}",
+                if file.starts_with("skills/") {
+                    "name: order-debug\n"
+                } else {
+                    ""
+                },
+                contents(w, file)
+            ),
         );
     }
     assert_eq!(report(w, 0), json!([]));
     assert_eq!(ids(&query(w, &["find"])).len(), 5);
+}
+
+#[test]
+fn a_standalone_skill_is_shared_and_a_tool_still_requires_its_prefix() {
+    let f = workspace();
+    let w = &f.0;
+    put(
+        w,
+        "skills/pdf-extract/SKILL.md",
+        "---\nname: pdf-extract\ndescription: >-\n  Extract\n  PDF tables\nlicense: MIT\nmetadata:\n  author: Studio\n---\nRead references/notes.md\n",
+    );
+    put(w, "skills/pdf-extract/references/notes.md", "unindexed");
+    let before = untouched(w);
+    for lang in ["en", "zh"] {
+        let found = query(
+            w,
+            &["find", "PDF tables", "--kind", "skill", "--lang", lang],
+        );
+        assert_eq!(ids(&found), ["pdf-extract"]);
+        assert!(found["result"][0].get("domain").is_none());
+        assert_eq!(found["result"][0]["description"], "Extract PDF tables");
+        assert!(found.get("incomplete").is_none());
+    }
+    assert_eq!(report(w, 0), json!([]));
+    assert_eq!(untouched(w), before);
+    put(
+        w,
+        "tools/pdf-extract/AGENTS.md",
+        "---\ndescription: Extract tables.\n---",
+    );
+    one_issue(w, "error", "capability.unknown-domain", "tools/pdf-extract");
+    put(
+        w,
+        "domains/pdf/AGENTS.md",
+        "---\ndescription: PDF files.\n---",
+    );
+    assert_eq!(report(w, 0), json!([]));
+    for kind in ["tool", "skill"] {
+        let found = query(w, &["find", "--kind", kind]);
+        assert_eq!(found["result"][0]["domain"], "pdf");
+    }
 }
 
 #[test]
@@ -203,27 +256,32 @@ fn empty_guides_and_skill_name_show_a_single_repairable_warning() {
 }
 
 #[test]
-fn builtin_shapes_version_and_registry_are_discoverable() {
+fn version_custom_classifications_and_registry_are_discoverable() {
     let f = workspace();
     let w = &f.0;
-    for arg in ["prime", "inspect", "subtask", "skill", "workflow", "init"] {
+    for arg in ["prime", "inspect", "subtask", "search", "workflow", "init"] {
         run(w, &[arg], false, 2);
     }
-    assert_eq!(
-        query(w, &["task", "templates"])["result"]
-            .as_array()
-            .unwrap()
-            .len(),
-        4
-    );
+    run(w, &["task", "templates"], true, 2);
+    run(w, &["task", "templates", "dev"], false, 2);
     let v: Value = serde_json::from_str(&run(w, &["version"], true, 0)).unwrap();
     assert_eq!(v["schemaVersion"], 2);
     assert_eq!(v["result"], expected_version());
-    for (kind, dirs) in [
-        ("general", &[][..]),
-        ("dev", &["docs", "local", "repos", "test"]),
-        ("debug", &["docs", "local", "test"]),
-        ("research", &["docs", "local", "output"]),
+    let before = snapshot(w);
+    run(w, &["task", "new", "bad", "--kind="], true, 2);
+    assert_eq!(before, snapshot(w));
+    for invalid in ["../x", "bad.kind", &"x".repeat(81)] {
+        denied(w, &["task", "new", "bad", "--kind", invalid]);
+    }
+    for kind in [
+        "missing",
+        "general",
+        "dev",
+        "debug",
+        "research",
+        "article",
+        "prd",
+        "custom_v2",
     ] {
         query(w, &["task", "new", kind, "--kind", kind]);
         let mut actual = fs::read_dir(w.join("task").join(kind))
@@ -231,11 +289,9 @@ fn builtin_shapes_version_and_registry_are_discoverable() {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect::<Vec<_>>();
         actual.sort();
-        assert_eq!(actual, [&["AGENTS.md", "TASK.md"], dirs].concat());
+        assert_eq!(actual, ["AGENTS.md", "TASK.md"]);
+        assert_eq!(ids(&query(w, &["task", "list", "--kind", kind])), [kind]);
     }
-    let t = &query(w, &["task", "templates", "debug"])["result"];
-    assert_eq!(t["directories"].as_array().unwrap().len(), 3);
-    assert!(!t["card"].as_str().unwrap().is_empty());
     query(w, &["repo", "add", "editor", "org/editor"]);
     query(w, &["task", "new", "work", "--repos", "editor"]);
     assert_eq!(
@@ -447,4 +503,36 @@ fn organization_handoff_routes_receipt_only_to_the_receiving_card() {
         query(&company, &["task", "show", "preview"])["result"]["task"]["status"],
         "active"
     );
+}
+
+#[test]
+fn description_warnings_share_the_code_but_explain_the_right_rule() {
+    let f = workspace();
+    let w = &f.0;
+    put(w, "domains/shop/AGENTS.md", "No header");
+    put(w, "tools/shop-export/AGENTS.md", "No header");
+    put(
+        w,
+        "skills/shop-review/SKILL.md",
+        "---\nname: shop-review\n---",
+    );
+    for (lang, single, yaml) in [
+        ("en", "4096 bytes", "1024 characters"),
+        ("zh", "4096 字节", "1024 字符"),
+    ] {
+        let raw = check(w, w, &["check", "--json", "--lang", lang], 0);
+        let data: Value = serde_json::from_str(&raw).unwrap();
+        let rows = data["result"]["findings"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        for (file, hint) in [
+            ("domains/shop/AGENTS.md", single),
+            ("tools/shop-export/AGENTS.md", single),
+            ("skills/shop-review/SKILL.md", yaml),
+        ] {
+            let row = rows.iter().find(|r| r["path"] == file).unwrap();
+            assert_eq!(row["code"], "discovery.description");
+            assert_eq!(row["level"], "warning");
+            assert!(row["suggestion"].as_str().unwrap().contains(hint), "{row}");
+        }
+    }
 }
