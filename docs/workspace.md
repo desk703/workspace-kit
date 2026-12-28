@@ -129,4 +129,4 @@ Only an explicit `wk check run NAME` runs the configured argument list in the ve
 
 Tools own their local data layout. Git ignore rules provide no access control. Confirm before deletion, tracking changes or handling sensitive data. Once authorized, repeat `wk check --git --json`.
 
-**Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and [Rust regression tests](development.md). If an existing rule is clear, fix the deviation and add regression coverage.
+**Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and Rust regression cases. If an existing rule is clear, fix the deviation and add coverage. Follow the [approval policy](development.md#how-to-verify) before running regression.

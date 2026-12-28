@@ -2,6 +2,8 @@
 
 [English](usage.md) · [首页](../README.zh-CN.md) · [工作区规范](workspace.zh-CN.md) · [JSON v2](client.zh-CN.md)
 
+本页只列当前可用的命令。编写规范用 `wk guide <主题>` 查阅。各类型的独立规范入口及迁移计划见[设计决策](design.zh-CN.md)。
+
 ## 安装 wk
 
 从 [GitHub Releases](https://github.com/desk703/workspace-kit/releases) 下载匹配平台和架构的压缩包，对照 `SHA256SUMS` 核对后解压。将 `wk` 或 `wk.exe` 所在目录加入 Agent 的 PATH，在其终端运行 `wk version` 验证。

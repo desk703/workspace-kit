@@ -5,17 +5,16 @@
 在源码根使用 Rust 1.89 或更高版本，准备 Cargo、rustfmt、Clippy 和 Git。无需预装 wk。Windows 上的链接测试需要创建符号链接的权限。
 
 ```sh
-cargo test --workspace --locked
 cargo build --release --locked -p wk-cli
 ```
 
 ## 从哪里改
 
-涉及对象、命令或发现行为，先查[设计决策](design.zh-CN.md)。在使用指南记录可运行的操作，在[规范](workspace.zh-CN.md)维护检查条件，在 [JSON v2](client.zh-CN.md) 维护程序接口。检查条件变化先改双语规范，再同步实现、示例和回归。
+涉及对象、命令或发现行为，先查[设计决策](design.zh-CN.md)。在使用指南记录可运行的操作，在[规范](workspace.zh-CN.md)维护检查条件，在 [JSON v2](client.zh-CN.md) 维护程序接口。检查条件变化先改双语规范，再同步实现、示例和回归用例。
 
 - [kit-core](../crates/kit-core/src/lib.rs) 提供工作区、任务、仓库和结构化错误。Rust 调用方可直接依赖这个库。见[调用方测试](../crates/wk-cli/tests/consumer.rs)，它对照库返回值、实际文件与命令的 JSON v2。
 - [wk-cli](../crates/wk-cli/src/main.rs) 解析命令、选择语言、格式化输出与退出码。默认英语，`--lang` 优先于 `WK_LANG`，可以放在命令前或命令选项中。仅 `auto` 依次读取 LC_ALL、LC_MESSAGES、LANG。三者皆空时，macOS 限时一秒读取当前用户的首选语言，Windows 读取用户界面语言，无法识别时使用英语。
-- [wk-release](../crates/wk-release/src/lib.rs) 让升级与打包共用版本、文件名和压缩包规则。[xtask](../crates/xtask) 负责报告、候选比对和打包。日常回归直接运行 Cargo 测试。
+- [wk-release](../crates/wk-release/src/lib.rs) 让升级与打包共用版本、文件名和压缩包规则。[xtask](../crates/xtask) 负责报告、候选比对和打包。
 
 ## 维护内置指引
 
@@ -27,7 +26,7 @@ CLI 在编译时嵌入[双语 Markdown](../crates/wk-cli/guides)，启动页只�
 4. “示例”沿用编辑工作室，写明相对路径和前提。在一个 `markdown` 围栏内放一份可复制的虚构文件，不含凭据。
 5. “验证”给出只读检查、预期结果、人工判断项及操作示例的授权前提。
 
-新增主题时同步[内置目录](../crates/wk-cli/src/guide.rs)、[使用指南的主题链接](usage.zh-CN.md#内置指引)和[回归用例](../crates/wk-cli/tests/queries/guide.rs)。验证两种语言的章节、命令、文本与 JSON、离线使用和错误。在临时副本中验证示例能被发现和交接，复核含义与权限。共用启动指引变化时跑全套[独立验收](../tests/agent-cases.md)，只给运行条件和用户目标。
+新增主题时同步[内置目录](../crates/wk-cli/src/guide.rs)、[使用指南的主题链接](usage.zh-CN.md#内置指引)和[回归用例](../crates/wk-cli/tests/queries/guide.rs)。用例应覆盖两种语言的章节、命令、文本与 JSON、离线使用和错误。涉及启动或交接代码的变更，按[验证授权规则](#怎样验证)评估受影响的场景。
 
 ## 读取与写入
 
@@ -47,20 +46,27 @@ CLI 在编译时嵌入[双语 Markdown](../crates/wk-cli/guides)，启动页只�
 
 ## 怎样验证
 
+纯文档改动只核对差异、链接、示例表述和中英文一致性。无需申请或执行回归，也不启动独立 Agent 验收或 A/B 评测。
+
+只有改动影响 Agent 行为的代码时，才评估是否需要回归，例如启动、发现、加载指引、授权判断或任务交接。先说明风险、拟运行的命令或用例和范围。**用户对本次回归手动明确授权后，才可在批准范围内执行。** 开发、提交和更新 MR 的请求不包含回归授权。未获授权就跳过，不阻塞交付。
+
+下列命令供按需选择。程序回归、独立验收和 A/B 评测各自需要明确授权。通过其他命令间接触发回归也适用相同规则。
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 cargo xtask verify --regression
 ```
 
 `wk check run verify` 从本仓根调用 `cargo xtask verify`，运行格式检查、Clippy 和 `cargo test`。`--regression` 先构建本机优化版供命令用例调用。用 `cargo xtask verify --candidate /path/to/wk --compare /path/to/reference` 比对可信程序。对照版只运行公开 CLI 测试，库与内部测试代表当前源码。支持 ThreadSanitizer 的主机可用安装了 rust-src 的 nightly 工具链运行 `cargo +nightly xtask verify --race`。
 
-检查退出码与每次覆盖的 `tests/.runs/latest.json`。核对测试输入摘要、指定候选的 SHA-256、失败、跳过、观察项及差异。用例覆盖七个示例、双进程竞写、Git 工作树、克隆隔离和组织间交接。所有写入仅用虚构临时副本，升级用离线模拟。规则变更先对齐中英文规范，保留输入、依据和两版结果。
+检查退出码与每次覆盖的 `tests/.runs/latest.json`。核对测试输入摘要、指定候选的 SHA-256、失败、跳过、观察项及差异。用例覆盖七个示例、双进程竞写、Git 工作树、克隆隔离和组织间交接。所有写入仅用虚构临时副本，升级用离线模拟。规则变更先对齐中英文规范。获准比对时保留输入、依据和两版结果。
 
-每次开发后主 Agent 按[独立验收用例](../tests/agent-cases.md)另做盲测，核对实际读取和结论。缺少独立会话或关键证据应列为未验证。
+获准进行[独立验收](../tests/agent-cases.md)时，每个选定场景使用不继承开发对话的新会话，只提供运行条件和用户请求。主 Agent 核对实际读取、文件差异和结论，分别记录用例编号、结果和未验证项。
 
 ## 打包与发布
 
-`sh scripts/build.sh` 或 `cargo xtask package` 先验证候选，再生成 `dist/dev/` 中的六个包及 `SHA256SUMS`。每个包只有 `wk` 或 `wk.exe`。本机全量打包需备齐 macOS、Linux、Windows 的 amd64 和 arm64 Rust 目标、链接器与 SDK。非 Windows 主机用 GNU 和 gnullvm 交叉构建 Windows 包。交叉编译后仍需在目标系统验证。
+打包会触发程序回归，执行前须满足[回归授权条件](#怎样验证)。`sh scripts/build.sh` 或 `cargo xtask package` 先验证候选，再生成 `dist/dev/` 中的六个包及 `SHA256SUMS`。每个包只有 `wk` 或 `wk.exe`。本机全量打包需备齐 macOS、Linux、Windows 的 amd64 和 arm64 Rust 目标、链接器与 SDK。非 Windows 主机用 GNU 和 gnullvm 交叉构建 Windows 包。交叉编译后仍需在目标系统验证。
 
 发布必须另获授权。核对 main 的目标提交后，只推送新建的稳定版本标签 `vX.Y.Z`。[发行流程](../.github/workflows/release.yml) 检查标签和提交归属，分平台运行 `cargo xtask package`，汇总时复核包名、内容、架构和校验清单。六个包和清单上传到同名草稿后才发布。失败先检查草稿，禁止覆盖已有发行版。

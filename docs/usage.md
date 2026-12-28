@@ -2,6 +2,8 @@
 
 [简体中文](usage.zh-CN.md) · [Home](../README.md) · [Workspace conventions](workspace.md) · [JSON v2](client.md)
 
+This guide covers the current CLI. Use `wk guide <topic>` for authoring guidance. The [design decisions](design.md) describe the planned per-type commands and migration.
+
 ## Install wk
 
 Download the matching [release](https://github.com/desk703/workspace-kit/releases), verify the archive against `SHA256SUMS`, then extract it. Add the directory containing `wk` or `wk.exe` to the agent's PATH. Verify with `wk version` in its terminal.
