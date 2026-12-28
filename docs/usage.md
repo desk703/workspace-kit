@@ -2,7 +2,7 @@
 
 [简体中文](usage.zh-CN.md) · [Home](../README.md) · [Workspace conventions](workspace.md) · [JSON v2](client.md)
 
-Use `wk help` or `wk --help` for the overview, `wk <type>` for conventions and `wk <type> --help` or an operation’s `--help` for syntax. See the [design decisions](design.md).
+Use `wk help` or `wk --help` for the overview and `wk <type>` for conventions. Use `wk task --help` for task syntax or `wk task update --help` for just that operation, its options and safeguards. Help works offline even outside a workspace. See the [design decisions](design.md).
 
 ## Install wk
 

@@ -25,7 +25,7 @@ An agent chooses a command by intent. To learn how to write a Skill, use `wk ski
 | Where am I and how do I start? | `wk` | Location, current task, a preview of relevant entries and hints for discovery by type |
 | What conventions govern this type? | `wk <type>` | Responsibilities, file conventions, discovery, operations, checks and a minimal example |
 | What can I reuse here? | `wk find [QUERY] [--kind TYPE]` | Matching summaries and paths to original files |
-| Which arguments does a command accept? | `wk help`, `wk --help`, `wk <type> --help`, `wk task update --help` | An overview or syntax and options for a specific command |
+| Which arguments does a command accept? | `wk help`, `wk --help`, `wk <type> --help`, `wk task update --help` | Overview, syntax for one type, or just the selected operation and its options |
 | Are the structure and references valid? | `wk check --json` | Severity, code, path and suggested repair |
 
 `wk version` and `wk update` manage the program itself. Use `Capability` for discovery results. Omit `wk entity` and generic create, read, update and delete verbs for every type. Configuration belongs to Workspace. Archive is a stage of the Task lifecycle. Local isolates runtime data for a workspace or task.

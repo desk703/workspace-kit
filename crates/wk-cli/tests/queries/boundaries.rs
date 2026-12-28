@@ -202,7 +202,12 @@ fn parsing_never_restarts_dispatch_or_redirects_writes_after_a_terminator() {
         &["task", "restore", "past", "--help", "extra"],
         &["help", "task", "new", "decoy"],
     ] {
-        assert!(run(&a, cmd, false, 0).contains("Run wk"));
+        let help = run(&a, cmd, false, 0);
+        if cmd.starts_with(&["task", "restore"]) {
+            assert!(help.starts_with("wk task restore ID") && !help.contains("wk task new"));
+        } else {
+            assert!(help.contains("Run wk"));
+        }
         assert_eq!(before, snapshot(&f.0));
     }
     for write in WRITES {
@@ -751,6 +756,7 @@ fn help_and_language_selection_cover_only_implemented_commands() {
     let before = untouched(&f.0);
     for (env, flags, locale, chinese) in [
         ("auto", &["--lang=en", "help"][..], "zh_CN", false),
+        ("en", &["--lang=zh", "--help"], "C", true),
         ("en", &["task", "new", "--lang=zh", "--help"], "C", true),
         ("zh", &["--lang=auto", "--help"], "POSIX", false),
         ("auto", &["--help"], "zh-Hant-TW", true),
@@ -767,6 +773,11 @@ fn help_and_language_selection_cover_only_implemented_commands() {
             .unwrap();
         assert!(result.status.success() && result.stderr.is_empty());
         let text = String::from_utf8(result.stdout).unwrap();
+        if flags.starts_with(&["task", "new"]) {
+            assert!(text.starts_with("wk task new ID") && text.contains("任务分类 ID"));
+            assert!(!text.contains("wk task restore") && !text.contains("wk repo"));
+            continue;
+        }
         assert_eq!(text.contains("跟随系统"), chinese);
         for example in [
             "--owner=--dry-run",

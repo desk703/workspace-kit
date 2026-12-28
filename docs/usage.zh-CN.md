@@ -2,7 +2,7 @@
 
 [English](usage.md) · [首页](../README.zh-CN.md) · [工作区规范](workspace.zh-CN.md) · [JSON v2](client.zh-CN.md)
 
-用 `wk help` 或 `wk --help` 看总览，用 `wk <类型>` 看规范，用 `wk <类型> --help` 或具体操作的 `--help` 查语法。参见[设计决策](design.zh-CN.md)。
+用 `wk help` 或 `wk --help` 看总览，用 `wk <类型>` 看规范。`wk task --help` 列出任务操作，`wk task update --help` 只展示更新语法、参数与写入保护。帮助可在工作区外离线查看。参见[设计决策](design.zh-CN.md)。
 
 ## 安装 wk
 

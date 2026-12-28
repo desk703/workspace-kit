@@ -170,3 +170,86 @@ fn every_embedded_example_passes_the_workspace_checks() {
         }
     }
 }
+
+#[test]
+fn bilingual_help_limits_syntax_to_the_selected_command_even_with_invalid_settings() {
+    let f = Fixture::new();
+    let root = &f.0;
+    put(root, "workspace-kit.json", "invalid");
+    let before = untouched(root);
+    let operations = [
+        "version",
+        "update",
+        "find",
+        "workspace init",
+        "workspace list",
+        "workspace link",
+        "workspace unlink",
+        "task new",
+        "task list",
+        "task show",
+        "task update",
+        "task archive",
+        "task restore",
+        "repo add",
+        "repo remove",
+        "repo list",
+        "repo path",
+        "repo status",
+        "check",
+        "check list",
+        "check run",
+    ];
+    for (lang, options, permission) in [
+        ("en", "Options", "explicit authorization"),
+        ("zh", "可用选项", "明确授权"),
+    ] {
+        let overview = run(root, &["help", "--lang", lang], false, 0);
+        assert_eq!(overview, run(root, &["--help", "--lang", lang], false, 0));
+        for (kind, _) in TYPES {
+            let page = run(root, &[kind, "--help", "--lang", lang], false, 0);
+            let prefix = format!("wk {kind} ");
+            let syntax: Vec<_> = page.lines().filter(|s| s.starts_with("wk ")).collect();
+            assert!(syntax.iter().all(|s| s.starts_with(&prefix)), "{page}");
+            let count = operations
+                .iter()
+                .filter(|op| op.split_whitespace().next() == Some(kind))
+                .count();
+            assert_eq!(syntax.len(), 1 + count, "{page}");
+        }
+        for op in operations {
+            let mut args: Vec<_> = op.split_whitespace().collect();
+            args.extend(["--help", "--lang", lang]);
+            let page = run(root, &args, false, 0);
+            let syntax: Vec<_> = page.lines().filter(|s| s.starts_with("wk ")).collect();
+            assert_eq!(syntax.len(), if op == "check" { 3 } else { 1 }, "{page}");
+            let prefix = format!("wk {op}");
+            assert!(
+                syntax
+                    .iter()
+                    .all(|line| line.starts_with(&prefix) && overview.lines().any(|s| s == *line)),
+                "{page}"
+            );
+            assert!(page.contains(options) && page.contains("--lang"), "{page}");
+            assert_eq!(page.contains("--json"), op != "check run", "{page}");
+            assert_eq!(
+                page.contains("--root"),
+                !matches!(op, "update" | "version"),
+                "{page}"
+            );
+            assert!(!page.contains("wk guide") && !page.contains("templates"));
+            match op {
+                "check run" => assert!(page.contains(permission) && !page.contains("--git")),
+                "task update" => assert!(
+                    page.contains("--dry-run")
+                        && page.contains("--if-match")
+                        && !page.contains("--kind")
+                ),
+                "task new" => assert!(page.contains("general") && !page.contains("--if-match")),
+                "find" => assert!(page.contains("domain|skill|tool") && !page.contains("--owner")),
+                _ => (),
+            }
+        }
+        assert_eq!(before, untouched(root));
+    }
+}
