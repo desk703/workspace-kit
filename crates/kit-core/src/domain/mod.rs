@@ -23,6 +23,7 @@ pub(crate) fn candidates(ws: &Workspace, catalog: &mut Catalog, include: bool) -
                     path: format!("domains/{id}/AGENTS.md"),
                     domain: String::new(),
                 },
+                None,
             );
         }
     }

@@ -55,6 +55,8 @@ pub struct Capability {
 pub(crate) struct Catalog<'a> {
     scopes: &'a [&'a str],
     pub entries: Vec<Candidate>,
+    // Safe to inspect during validation, never offer for use.
+    pub check_only: Vec<Candidate>,
     pub issues: Vec<Issue>,
 }
 
@@ -99,17 +101,28 @@ impl Candidate {
 }
 
 impl Catalog<'_> {
-    pub fn add(&mut self, ws: &Workspace, candidate: Candidate) {
-        if !self.scopes.is_empty() && !self.scopes.contains(&candidate.scope()) {
+    pub fn add(&mut self, ws: &Workspace, candidate: Candidate, rejection: Option<Issue>) {
+        if !self.scopes.is_empty()
+            && (rejection.is_some() || !self.scopes.contains(&candidate.scope()))
+        {
             return;
         }
-        match ws.guide(&candidate.path) {
-            Err(Error::Excluded) => (),
+        let access = ws.guide(&candidate.path);
+        if matches!(access, Err(Error::Excluded)) {
+            return;
+        }
+        let destination = if let Some(issue) = rejection {
+            self.issues.push(issue);
+            &mut self.check_only
+        } else {
+            &mut self.entries
+        };
+        match access {
             Err(error) => self.issues.push(Issue::Access {
                 path: candidate.path,
                 error,
             }),
-            Ok(()) => self.entries.push(candidate),
+            Ok(()) => destination.push(candidate),
         }
     }
 }

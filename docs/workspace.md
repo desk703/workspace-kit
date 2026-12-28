@@ -48,7 +48,7 @@ Check responses against invitations and retain the survey period. Read survey.md
 
 | Change | Expected result | Repair |
 | --- | --- | --- |
-| Tool has only a README | Error `discovery.guide` | Add or move guidance to the required entry |
+| Tool has only a README | Error `discovery.guide` plus `capability.unknown-domain` if the prefix is invalid | Add or move guidance to the required entry |
 | Capitalized `Description:`, indentation, duplicate field or multiline block | Warning `discovery.description` | Keep one unindented, single-line description inside a closed header |
 | Root guide contains prose without a header | Pass | No metadata needed |
 | Skill folder `research-verify` with `name: verify` and a valid description | Warning `skill.name` | Verify the intended ID and native name, then update references |
@@ -78,6 +78,8 @@ A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.js
 | Enumerate only immediate object directories under `domains/`, `skills/` and `tools/`. Require real directories with valid IDs | Error `discovery.directory`. Correct the path or directory name. Loose files and internal scripts do not create objects |
 | Tool IDs without hyphens or with the reserved `common-<name>` form are shared. All others must use `<existing-domain>-<name>` with a valid ID suffix | Error `capability.unknown-domain`. Check spelling and ownership. For shared `code-review` consider `common-code-review` and update references |
 | Match the longest whole prefix. Given `order` and `order-risk`, `order-risk-review` belongs to `order-risk` | Directory existence and guide validity are separate. A missing domain guide produces `discovery.guide`. Restore the guide in the existing domain |
+
+Check the prefix and entry independently. A readable guide still gets a description check when the prefix is invalid. An unavailable guide produces no secondary description warning. Invalid associations stay out of results and scoped previews.
 
 Domains supply decision criteria, skills describe methods and tools provide independent operations. Prose may reference relative paths. Checks do not parse dependencies or run commands. `wk` previews at most six summaries in workspace, domain and task views. Tasks prioritize primary, related and shared entries. `wk find` searches visible entries. Agents read sources on demand. The host controls native skill loading.
 

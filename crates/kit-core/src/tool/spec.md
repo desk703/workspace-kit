@@ -4,7 +4,7 @@ A tool performs a repeatable operation. Commit its guide with the workspace so i
 
 ## Checks
 
-The workspace specification requires a regular `tools/<id>/AGENTS.md`. Shared IDs use no hyphen or begin with common-. Domain tools use an existing domain ID, a hyphen and a valid suffix. Missing entries and invalid prefixes are errors. Close the header within the first 4096 bytes. A missing or invalid single-line description triggers a warning. Checks neither require installation scripts nor run tools.
+The workspace specification requires a regular `tools/<id>/AGENTS.md`. Shared IDs use no hyphen or begin with common-. Domain tools use an existing domain ID, a hyphen and a valid suffix. Missing entries and invalid prefixes are independent errors and can occur together. Close the header within the first 4096 bytes. A missing or invalid single-line description triggers a warning. Checks neither require installation scripts nor run tools.
 
 ## Recommendations
 

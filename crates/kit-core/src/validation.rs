@@ -223,7 +223,7 @@ impl Workspace {
                 }
             }
         }
-        for entry in search.entries {
+        for entry in search.entries.into_iter().chain(search.check_only) {
             match entry.read(self) {
                 Ok(data) => {
                     for issue in data.problems {

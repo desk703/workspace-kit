@@ -48,7 +48,7 @@ description: 核对问卷统计口径及引用来源。
 
 | 改动 | 预期结果 | 如何修复 |
 | --- | --- | --- |
-| 工具只有 README | 错误 `discovery.guide` | 补齐或迁移到正确入口 |
+| 工具只有 README | 错误 `discovery.guide`，前缀无效时另报 `capability.unknown-domain` | 补齐或迁移到正确入口 |
 | 把 `description:` 写成 `Description:`、缩进、重复或使用多行块 | 警告 `discovery.description` | 在完整文件头内只留一条顶格单行简介 |
 | 根指引只有自然语言且没有文件头 | 通过 | 无需添加元数据 |
 | 技能目录为 `research-verify`，文件头写 `name: verify`，简介有效 | 警告 `skill.name` | 先核对目录和原生名称，保留正确 ID 并同步引用 |
@@ -78,6 +78,8 @@ description: 核对问卷统计口径及引用来源。
 | `domains/`、`skills/`、`tools/` 只枚举一级对象目录。目录必须真实、ID 合法 | 错误 `discovery.directory`。修正路径或目录名。根下散放的文件、对象内部脚本不作为新对象 |
 | 工具无短横线，或采用保留形式 `common-<名称>`，均为公共能力。其他名称须为 `<已有领域>-<名称>`，后缀须为有效 ID | 错误 `capability.unknown-domain`。核对拼写和归属。公共的 `code-review` 可改为 `common-code-review` 并同步引用 |
 | 按最长完整前缀匹配。`order` 与 `order-risk` 并存时，`order-risk-review` 归 `order-risk` | 领域目录存在和入口合格分别判断。缺领域指引报 `discovery.guide`，不需要再建领域 |
+
+工具前缀和入口分别检查。前缀无效但入口可读时仍查简介，入口不可读时不追加简介警告。归属无效的工具不参与结果和限定范围的预览。
 
 领域决定判断依据，技能说明做法，工具提供独立操作。正文可用相对路径互相引用，检查不解析依赖或执行命令。`wk` 在工作区、领域和任务视图最多预览六条摘要，任务内按主领域、关联领域、公共能力排序。`wk find` 搜索可见入口。Agent 按需读原文，宿主决定是否自动加载技能。
 

@@ -49,6 +49,7 @@ pub(crate) fn candidates(ws: &Workspace, catalog: &mut Catalog, domains: &[Strin
                 path,
                 domain,
             },
+            None,
         );
     }
 

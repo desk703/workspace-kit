@@ -271,8 +271,53 @@ fn invalid_directory_missing_guide_and_unknown_tool_are_independent() {
             ("discovery.directory", "domains"),
             ("discovery.guide", "domains/good/AGENTS.md"),
             ("capability.unknown-domain", "tools/unknown-review"),
+            ("discovery.description", "tools/unknown-review/AGENTS.md"),
         ],
     );
+}
+
+#[test]
+fn tool_association_and_entry_are_independent_without_leaking_into_previews() {
+    let s = Sandbox::new();
+    let folder = "tools/payment-export";
+    let entry = "tools/payment-export/AGENTS.md";
+    let domain = ("capability.unknown-domain", folder);
+    let missing = ("discovery.guide", entry);
+    s.put("tools/payment-export/README.md", "not an entry");
+    s.guide("domains/research", "Research");
+    expect(&s, &[domain, missing]);
+    for ws in [
+        s.open(),
+        Workspace::discover(&s.root().join("domains/research")).unwrap(),
+    ] {
+        let view = ws.view().unwrap();
+        assert!(!view.warnings.contains(&Warning::SkippedCapabilities));
+        let result = ws.find(Some(CapabilityKind::Tool), "").unwrap();
+        assert!(result.items.is_empty());
+        assert_eq!(result.issues.len(), 2);
+    }
+    fs::create_dir(s.root().join(entry)).unwrap();
+    expect(&s, &[domain, missing]);
+    fs::remove_dir(s.root().join(entry)).unwrap();
+    s.guide(folder, "Export payments");
+    expect(&s, &[domain]);
+    assert!(s.open().find(None, "payments").unwrap().items.is_empty());
+    s.local(json!({"exclude":["payment-export"]}));
+    expect(&s, &[]);
+    assert!(s.open().find(None, "").unwrap().issues.is_empty());
+    s.local(json!({}));
+    s.guide("domains/payment", "Payments");
+    expect(&s, &[]);
+    assert_eq!(
+        s.open()
+            .find(Some(CapabilityKind::Tool), "")
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
+    fs::remove_file(s.root().join(entry)).unwrap();
+    expect(&s, &[missing]);
 }
 
 #[test]
