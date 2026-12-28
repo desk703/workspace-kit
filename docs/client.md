@@ -49,7 +49,7 @@ Startup includes seven standalone type commands in `result.commands`. For exampl
 
 ## Rust clients
 
-**Breaking Rust changes.** Pass `kit_core::Language::{English, Chinese}` to `Workspace::init` and `TaskEditor::create`. Remove uses of `TemplateLanguage`, `Template`, `TemplateIssue`, `Workspace::template`, `Workspace::templates`, `Error::Template`, `CheckIssue::TemplateDirectory` and `CheckIssue::Template`. Handle `Error::InvalidKind` and `CheckIssue::SkillMetadata`. Rust callers pass the classification explicitly. The CLI defaults to general. Use this example only after permission to create a task.
+**Breaking Rust changes.** Pass `kit_core::Language::{English, Chinese}` to `Workspace::init` and `TaskEditor::create`. Remove uses of `TemplateLanguage`, `Template`, `TemplateIssue`, `Workspace::template`, `Workspace::templates`, `Error::Template`, `CheckIssue::TemplateDirectory` and `CheckIssue::Template`. Handle `Error::InvalidKind` and `CheckIssue::SkillMetadata`. Exhaustive matches also need `Issue::AmbiguousSkill`, `Warning::AmbiguousSkills` and `CheckIssue::AmbiguousSkill` for name collisions. Rust callers pass the classification explicitly. The CLI defaults to general. Use this example only after permission to create a task.
 
 ```rust
 use kit_core::{Change, Language, Task, TaskId, Workspace};
@@ -96,7 +96,7 @@ Build the argument vector in order, with global flags, the command, its position
 ## Reading results safely
 
 - Use `code` and `level` for [check findings](workspace.md#checks-and-repairs). Allow new codes. Only `error` fails a completed check. Treat localized `suggestion` as advice. With `--git`, surface `local.skipped` even when `ok` is true. Local isolation was not verified.
-- The optional startup `capabilities` preview contains the same items as `find`. More than six in scope sets `moreCapabilities: true`. Use `wk find --json` for the full catalog. No matches returns an empty array. Invalid entries add `incomplete: true` and `warnings` to the find envelope.
+- The optional startup `capabilities` preview contains the same items as `find`. More than six in scope sets `moreCapabilities: true`. Use `wk find --json` for the full catalog. No matches returns an empty array. Invalid entries or ambiguous normalized Skill IDs add `incomplete: true` and `warnings` to the find envelope. Retain each original id and path. Resolve collisions before selecting a package.
 - `workspaceId` identifies the workspace. Each link is registered. `located` means a valid target marker was read. `state` is verified, mismatch or unavailable.
 - Empty `authorization` in startup or handoff means unconfirmed. Duplicate, fenced or overlong sections (over 1600 characters) are withheld with a warning. Indented examples, mixed or multiline comments and blockquotes can also make authorization unreliable. Read `task.path`. Treat `related` links as hints. Use `task.parentId` for the parent relationship.
 - A partial `task list` adds `incomplete: true`, `warnings`, `validCount` and `invalidCount` to the envelope. Counts cover visible entries before filtering. Excluded items count toward neither total. Missing entry files, bad states, duplicate active/archive IDs and invalid parent chains can make the result partial.

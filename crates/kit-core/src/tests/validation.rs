@@ -89,6 +89,104 @@ fn standard_skills_keep_yaml_and_resources_without_a_matching_domain() {
 }
 
 #[test]
+fn skill_names_compare_normalized_text_but_preserve_directory_paths() {
+    let s = Sandbox::new();
+    let id = "cafe\u{301}";
+    let path = format!("skills/{id}/SKILL.md");
+    let bytes = "---\nname: ' café '\ndescription: Brewing notes\n---\n";
+    s.put(&path, bytes);
+    expect(&s, &[]);
+    for query in [id, "café", "CAFÉ"] {
+        let result = s.open().find(Some(CapabilityKind::Skill), query).unwrap();
+        assert!(result.issues.is_empty());
+        assert_eq!(result.items.len(), 1);
+        let item = &result.items[0];
+        assert_eq!(item.path, format!("skills/{}/SKILL.md", item.id));
+        assert_eq!(
+            fs::read_to_string(s.root().join(&item.path)).unwrap(),
+            bytes
+        );
+    }
+    s.guide("domains/pdf", "Documents");
+    s.guide("skills/ｐｄｆ-extract", "Tables");
+    let result = s.open().find(None, "pdf-extract").unwrap();
+    assert_eq!(result.items.len(), 1);
+    assert_eq!(result.items[0].domain, "pdf");
+    assert_eq!(result.items[0].id, "ｐｄｆ-extract");
+    assert!(
+        s.open()
+            .find(Some(CapabilityKind::Domain), "ｐｄｆ")
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    expect(&s, &[]);
+}
+
+#[test]
+fn ambiguous_skill_ids_keep_all_visible_paths_and_respect_exclusions() {
+    let s = Sandbox::new();
+    for id in ["pdf", "ｐｄｆ", "ｐdf"] {
+        s.guide(&format!("skills/{id}"), "Documents");
+    }
+    let report = inspect(&s);
+    assert!(report.ok());
+    assert_eq!(report.findings.len(), 3);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| matches!(f.issue, CheckIssue::AmbiguousSkill))
+    );
+    let result = s.open().find(None, "pdf").unwrap();
+    assert_eq!(result.issues.len(), 3);
+    assert_eq!(result.items.len(), 3);
+    for item in result.items {
+        assert!(
+            result
+                .issues
+                .iter()
+                .any(|issue| matches!(issue, Issue::AmbiguousSkill(path) if path == &item.path))
+        );
+    }
+    assert!(
+        s.open()
+            .view()
+            .unwrap()
+            .warnings
+            .contains(&Warning::AmbiguousSkills)
+    );
+    s.local(json!({"exclude":["ｐｄｆ","ｐdf"]}));
+    expect(&s, &[]);
+    let result = s.open().find(None, "ｐｄｆ").unwrap();
+    assert!(result.issues.is_empty());
+    assert_eq!(result.items.len(), 1);
+    assert_eq!(result.items[0].id, "pdf");
+}
+
+#[test]
+fn skill_scalars_keep_their_spelling_and_host_extensions_remain_discoverable() {
+    let s = Sandbox::new();
+    let path = "skills/0x10/SKILL.md";
+    let header = "name: 0x10\ndescription: 1.00\nmetadata:\n  version: 1.0\n  enabled: true";
+    s.put(path, format!("---\n{header}\n---\n"));
+    expect(&s, &[]);
+    for extension in [
+        "host-field: true",
+        "compatiblity: Linux",
+        "allowed-tools: [Read]",
+        "license: [MIT]",
+    ] {
+        s.put(path, format!("---\n{header}\n{extension}\n---\n"));
+        expect(&s, &[("skill.metadata", path)]);
+        let result = s.open().find(None, "1.00").unwrap();
+        assert_eq!(result.items.len(), 1);
+        assert_eq!(result.items[0].id, "0x10");
+        assert_eq!(result.items[0].description, "1.00");
+    }
+}
+
+#[test]
 fn check_rejects_missing_entries_and_diagnoses_invalid_or_legacy_skill_headers() {
     let s = Sandbox::new();
     let path = "skills/pdf-extract/SKILL.md";

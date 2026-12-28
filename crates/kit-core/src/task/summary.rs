@@ -16,6 +16,8 @@ pub enum Warning {
     Access(String),
     /// The startup catalog could only be read in part.
     SkippedCapabilities,
+    /// The preview includes a scope with ambiguous skill IDs.
+    AmbiguousSkills,
 }
 
 /// Bounded excerpts from a task card. Empty fields may reflect ambiguity.

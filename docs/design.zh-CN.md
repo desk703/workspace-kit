@@ -64,7 +64,7 @@
 
 在根目录 `skills/<name>/` 直接维护一份 [Agent Skills](https://agentskills.io/specification) 标准包，保留 `SKILL.md`、脚本、参考资料和资源。Kit 负责发现与工作区关联。宿主决定是否自动加载和激活。根目录可见不保证宿主自动识别。
 
-采用标准 YAML 文件头，领域只用已知最长前缀作可选关联。保留 common- 公共能力。即使没有 pdf 领域，也能发现 pdf-extract。旧名称仍可定位，按[检查规范](workspace.zh-CN.md#agent-skills)提示差异，改名须核对引用和授权。歧义由人核对，工具仍严格检查前缀。
+采用标准 YAML 文件头，领域只用已知最长前缀作可选关联。保留 common- 公共能力。即使没有 pdf 领域，也能发现 pdf-extract。旧名称仍可定位，按[检查规范](workspace.zh-CN.md#agent-skills)提示差异，改名须核对引用和授权。名称比较遵循 skills-ref，保留每个包的原始路径。同名时由人核对，工具仍严格检查前缀。
 
 ## D4 · Repo 选副本，Git 管版本
 

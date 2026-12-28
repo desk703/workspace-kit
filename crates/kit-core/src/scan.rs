@@ -26,6 +26,8 @@ pub enum Issue {
     },
     /// A capability refers to a domain that cannot be resolved.
     UnknownDomain(String),
+    /// Visible skill entry whose ID collides with another after Unicode normalization.
+    AmbiguousSkill(String),
     /// The same ID occurs in both task areas.
     Duplicate {
         /// Shared task ID.

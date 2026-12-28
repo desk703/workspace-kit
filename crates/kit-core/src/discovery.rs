@@ -143,13 +143,18 @@ impl Workspace {
             items: Vec::new(),
             issues: catalog.issues,
         };
+        let skill_query = lowercase(&skill::normalized(query));
         let query = lowercase(query);
         for entry in catalog.entries {
             match entry.read(self) {
                 Ok(data) => {
-                    if lowercase(&entry.id).contains(&query)
-                        || lowercase(&data.description).contains(&query)
-                    {
+                    let id_matches = match entry.kind {
+                        CapabilityKind::Skill => {
+                            lowercase(&skill::normalized(&entry.id)).contains(&skill_query)
+                        }
+                        _ => lowercase(&entry.id).contains(&query),
+                    };
+                    if id_matches || lowercase(&data.description).contains(&query) {
                         search.items.push(entry.describe(&data.description));
                     }
                 }

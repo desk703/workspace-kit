@@ -49,7 +49,7 @@
 
 ## Rust 调用方
 
-**Rust 破坏性变更。** `Workspace::init` 和 `TaskEditor::create` 的语言改用 `kit_core::Language::{English, Chinese}`。移除 `TemplateLanguage`、`Template`、`TemplateIssue`、`Workspace::template`、`Workspace::templates`、`Error::Template`、`CheckIssue::TemplateDirectory` 和 `CheckIssue::Template`。处理无效分类 `Error::InvalidKind` 和元数据警告 `CheckIssue::SkillMetadata`。Rust 调用方显式传分类，CLI 默认 general。下例仅在获得建卡授权后使用。
+**Rust 破坏性变更。** `Workspace::init` 和 `TaskEditor::create` 的语言改用 `kit_core::Language::{English, Chinese}`。移除 `TemplateLanguage`、`Template`、`TemplateIssue`、`Workspace::template`、`Workspace::templates`、`Error::Template`、`CheckIssue::TemplateDirectory` 和 `CheckIssue::Template`。处理无效分类 `Error::InvalidKind` 和元数据警告 `CheckIssue::SkillMetadata`。穷举匹配还需处理重名相关的 `Issue::AmbiguousSkill`、`Warning::AmbiguousSkills` 和 `CheckIssue::AmbiguousSkill`。Rust 调用方显式传分类，CLI 默认 general。下例仅在获得建卡授权后使用。
 
 ```rust
 use kit_core::{Change, Language, Task, TaskId, Workspace};
@@ -96,7 +96,7 @@ fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
 ## 判断结果能否使用
 
 - 按 `code` 和 `level` 处理[检查结果](workspace.zh-CN.md#检查与修复)，允许新编码。检查完成后仅 `error` 导致失败。本地化的 `suggestion` 仅供参考。若显式使用 `--git`，遇到 `local.skipped` 表示本机隔离未核实，即使 `ok` 为 true 也应提示。
-- 启动视图的可选 `capabilities` 与 `find` 元素结构一致。当前范围超过六项时提供 `moreCapabilities: true`。完整查询用 `wk find --json`。无匹配项返回空数组。存在无效入口时，find 的响应信封带 `incomplete: true` 和 `warnings`。
+- 启动视图的可选 `capabilities` 与 `find` 元素结构一致。当前范围超过六项时提供 `moreCapabilities: true`。完整查询用 `wk find --json`。无匹配项返回空数组。存在无效入口或 Skill ID 归一化后同名时，find 的响应信封带 `incomplete: true` 和 `warnings`。保留各自原始 id 和 path，确认具体包后再选用。
 - `workspaceId` 是稳定身份。关联数组的每项均已登记，`located` 表示读到了有效目标配置。`state` 取 verified、mismatch 或 unavailable。
 - 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。

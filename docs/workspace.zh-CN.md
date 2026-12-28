@@ -58,8 +58,9 @@ description: 核对问卷统计口径及引用来源。
 [标准包](https://agentskills.io/specification)原样放在 `skills/<name>/`。SKILL.md 以 `---` 包围的 YAML 文件头开头，后接 Markdown。保留多行文本、脚本、参考资料和资源。只解析文件头（安全读取上限 1 MiB），不执行或遍历所附资源。
 
 - 标准要求 `name` 与目录相同，1–64 个 Unicode 小写字母、无大小写文字、数字或短横线，首尾不能是短横线，不能连续。缺失、越界或不一致警告 `skill.name`。旧 Kit 合法 ID 仍按目录发现，先核对宿主和引用再决定改名。
+- 按 [skills-ref 参考实现](https://github.com/agentskills/agentskills/blob/main/skills-ref/src/skills_ref/validator.py) 去掉 name 两端空白，对名称和目录名做 Unicode NFKC 归一化后校验长度、字符和一致性。Skill ID 搜索与领域前缀匹配也使用归一化值。排除规则、文件访问和返回路径均保留原名。多个可见入口归一化后同名时，每个入口警告 `skill.name`，查找保留各自的路径，须人工消歧。
 - 必填 `description` 为非空文本，最多 1024 字符，可折行或使用块文本。缺失或无效警告 `discovery.description`。按完整简介匹配，显示最多 120 字符。
-- 可选 `license`、实验性 `allowed-tools` 为字符串，`compatibility` 为 1–500 字符，`metadata` 为字符串到字符串的映射。文件头无法解析、超限或这些字段无效时警告 `skill.metadata`。警告保留按 ID 发现能力，不保证宿主能加载。
+- 可选 `license`、实验性 `allowed-tools` 为字符串，`compatibility` 为 1–500 字符，`metadata` 为字符串到字符串的映射。文件头无法解析、超限或这些字段无效时警告 `skill.metadata`。按参考解析器的文本语义读取 YAML 标量。参考校验器仅识别上述六个顶层字段，额外的宿主字段警告 `skill.metadata`，保留原包及按 ID 发现能力。宿主决定是否加载。
 - 工作区关联可选。保留 `common-` 公共约定，否则取最长已知完整领域前缀。未知前缀（如没有 pdf 领域的 `pdf-extract`）仍为公共能力。前缀歧义或拼写由人核实，正文可明确引用多个领域。
 
 ## 工作区边界

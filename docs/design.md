@@ -64,7 +64,7 @@ Each type defines enumeration, identification, description extraction, visibilit
 
 Keep one intact [Agent Skills](https://agentskills.io/specification) package per skill under the visible root directory `skills/<name>/`, with `SKILL.md`, scripts, references and assets. Kit handles discovery and workspace associations. The host decides whether to load and activate a skill automatically. Root visibility alone gives no guarantee of host recognition.
 
-Read standard YAML. Use the longest known prefix for optional domain association, reserving common- for shared skills. A pdf-extract package works without a pdf domain. Legacy names remain discoverable with [diagnostics](workspace.md#agent-skills). Resolve ambiguities by review and verify references and permission before renaming. Tool prefixes remain strict.
+Read standard YAML. Use the longest known prefix for optional domain association, reserving common- for shared skills. A pdf-extract package works without a pdf domain. Legacy names remain discoverable with [diagnostics](workspace.md#agent-skills). Compare names as skills-ref does while preserving each original path. When names coincide, review the packages and verify references and permission before renaming. Tool prefixes remain strict.
 
 ## D4 · Repo selects a checkout and Git manages versions
 

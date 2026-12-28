@@ -81,6 +81,7 @@ impl Output<'_> {
                 "技能元数据无效或文件头过大",
             )
             .into(),
+            AmbiguousSkill => l("Duplicate normalized skill ID", "技能 ID 归一化后同名").into(),
             SkillName => l(
                 "Missing, invalid or mismatched skill name",
                 "技能名称缺失、无效或与目录 ID 不一致",
@@ -150,8 +151,12 @@ impl Output<'_> {
                 "在文件开头 4 KiB 内的两行 --- 之间写入单行 description: 简介。",
             ),
             SkillMetadata => l(
-                "Check YAML delimiters, field types and limits with wk skill.",
-                "用 wk skill 核对 YAML 边界、字段类型和长度限制。",
+                "Check YAML delimiters, supported fields, types and limits with wk skill.",
+                "用 wk skill 核对 YAML 边界、支持的字段、类型和长度限制。",
+            ),
+            AmbiguousSkill => l(
+                "Compare original paths and references before selecting or renaming either package.",
+                "先核对各包原始路径和引用，再决定如何选用或改名。",
             ),
             SkillName => l(
                 "Verify the intended name and directory ID, then update references.",

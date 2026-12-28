@@ -46,8 +46,14 @@ impl Workspace {
             Vec::new()
         };
         let (catalog, domains) = self.catalog(None, &priority);
-        if !catalog.issues.is_empty() {
-            view.warnings.push(Warning::SkippedCapabilities);
+        for issue in &catalog.issues {
+            let warning = match issue {
+                crate::Issue::AmbiguousSkill(_) => Warning::AmbiguousSkills,
+                _ => Warning::SkippedCapabilities,
+            };
+            if !view.warnings.contains(&warning) {
+                view.warnings.push(warning);
+            }
         }
 
         // Round-robin by kind within each priority. No guide is opened before

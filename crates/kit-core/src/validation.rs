@@ -37,6 +37,8 @@ pub enum CheckIssue {
     Description,
     /// The required skill name is absent, invalid or differs from its directory ID.
     SkillName,
+    /// Multiple visible packages have the same normalized name.
+    AmbiguousSkill,
     /// Malformed or oversized YAML header or invalid optional fields.
     SkillMetadata,
     /// A task area contains an invalid entry.
@@ -86,7 +88,7 @@ impl CheckIssue {
             DiscoveryGuide(_) => "discovery.guide",
             UnknownDomain => "capability.unknown-domain",
             Description => "discovery.description",
-            SkillName => "skill.name",
+            SkillName | AmbiguousSkill => "skill.name",
             SkillMetadata => "skill.metadata",
             TaskDirectory(_) | Duplicate(_) | TaskStructure(_) | Checkout(_) => "task.structure",
             Card(_) => "task.card",
@@ -110,6 +112,7 @@ impl CheckIssue {
             EmptyGuide
                 | Description
                 | SkillName
+                | AmbiguousSkill
                 | SkillMetadata
                 | Material
                 | Ignore
@@ -206,6 +209,7 @@ impl Workspace {
         for issue in search.issues {
             match issue {
                 Issue::UnknownDomain(path) => report.add(path, CheckIssue::UnknownDomain),
+                Issue::AmbiguousSkill(path) => report.add(path, CheckIssue::AmbiguousSkill),
                 Issue::Access { path, error } if path.contains('/') => {
                     report.add(path, CheckIssue::DiscoveryGuide(error))
                 }

@@ -32,6 +32,7 @@ impl Output<'_> {
             Warning::MissingCurrent=>l("No Current work section. Check the baseline, evidence, decisions, and retests before handing off.","缺少本轮工作段，交接前核对基线、证据、决定与复测项。"),
             Warning::MissingNext=>l("No next step confirmed. Check the original card.","未确认下一步，请核对原卡。"),
             Warning::Access(message)=>return message.clone(),
+            Warning::AmbiguousSkills=>l("Some skill IDs normalize to the same name. Check paths with wk find --kind skill.","部分技能 ID 归一化后同名，请用 wk find --kind skill 核对原始路径。"),
             Warning::SkippedCapabilities=>l("Some capabilities were skipped. Run wk check.","部分能力已跳过，请运行 wk check。"),
         }.to_owned()).collect()
     }
