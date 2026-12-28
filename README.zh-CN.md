@@ -2,139 +2,45 @@
 
 [English](README.md) · 简体中文
 
-**一个面向 AI Agent 的轻量级、可持续演进的工作空间。**
+**换一个 Agent，不用重讲昨天的工作。** Workspace Kit 用本地文件保存任务、知识和可复用的方法。命令行工具 `wk` 从当前目录定位工作，给出相关入口，检查文件结构和引用。团队可以用 Git 共享选定的材料，无需额外服务。
 
-让知识、能力和任务沉淀在 Workspace 中，让不同的人和 Agent 可以理解、复用和接续已有工作。Workspace Kit 提供一套文件约定和命令行工具 `wk`，基于本地文件和 Git，无需额外服务。
-
-| 设计理念 | 在 Workspace 中如何体现 |
-| --- | --- |
-| **Local First · 本地优先** | 用可读、可编辑的文件保存工作，通过 Git 共享和追溯变更。 |
-| **Domain Driven · 领域驱动** | 围绕反复出现的专业问题积累知识，关联解决这些问题的方法和工具。 |
-| **Progressive Disclosure · 渐进式加载** | 先发现，再理解，按需读取原始资料。 |
-| **Continuous Work · 持续工作** | 任务可接续，知识可积累，能力可复用。 |
-| **Agent Friendly · 面向 Agent** | Kit 负责定位和检查，Agent 负责理解、判断和按授权执行。 |
-
-[快速开始](#快速开始) · [核心概念](#核心概念) · [领域组织](#领域组织) · [渐进式加载](#渐进式加载) · [持续工作与协作](#持续工作与协作) · [命令设计](#命令设计) · [规范与持续演进](#规范与持续演进)
+[安装 wk](docs/usage.zh-CN.md#安装-wk) · [目录与命令](docs/usage.zh-CN.md) · [设计决策](docs/design.zh-CN.md)
 
 ## 快速开始
 
-[安装 wk](docs/usage.zh-CN.md#安装-wk) 后，在空目录中打开一个能读写文件、运行命令的 Agent。分别把下面两段话交给两个会话。
+安装好 `wk` 后，在源码仓库根目录运行下面三条查询，试一次只读交接。
 
-**第一次会话，留下交接记录**
+```sh
+cd examples/team/task/first-review/docs
+wk --lang zh
+wk task show
+wk find 问卷
+```
 
-> 请用 wk 在这里初始化名为 Studio 的中文工作区，创建开发任务 export。目标是将订单导出为 CSV，下一步是确认列名。把这些内容和「仅做规划」的授权写入任务卡，先不要写代码。
+即使从 `docs/` 开始，`wk` 也能找到最近的工作区和当前任务。对照[任务原卡](examples/team/task/first-review/TASK.md)，接手者应该知道要核对第二章的数字，只能核对来源、给出建议，未经批准不能发布。仅询问进度时，到这里就可以停下。
 
-**第二次会话，从任务目录接手**
-
-在 `task/export/` 启动新会话，无需复制上次的聊天记录。
-
-> 运行 wk，读任务原卡。目标是什么？还有什么没定？我允许你做到哪一步？只回答，不改文件。
-
-对照 `task/export/TASK.md` 看看。新会话应该知道列名还没确定，也知道当前只允许规划。
+如果要核验数字，沿[研究领域](examples/team/domains/research/AGENTS.md)找到[核验方法](examples/team/skills/research-verify/SKILL.md)，再查[问卷原文](examples/team/domains/research/survey.md)。发出 60 份、收回 40 份，其中 30 份要求增加案例。稿件写的是“受访者”，所以分母应取 40。工具能计算比例，统计口径由原始证据决定。
 
 ## 核心概念
 
-**长期知识和能力持续积累，具体工作通过 Task 推进。** 一张任务卡保存这次工作的决定与证据。当其他任务也需要这些经验时，团队可以把判断依据整理为知识，把反复使用的工作方法和操作整理为能力。
+用“下一次工作还能复用什么”来决定把信息放在哪里。
 
-| 层次 | 对象 | 解决什么问题 | 复用范围 |
-| --- | --- | --- | --- |
-| 知识 | Context | 团队共同遵循哪些约定？例如术语、写作规范、环境说明。 | 整个工作区 |
-| 知识 | Domain | 某类专业问题该如何判断？依据是什么？ | 涉及该领域的任务 |
-| 能力 | Skill | 一类工作按什么步骤推进，如何判断和验收？ | 同类工作流程 |
-| 能力 | Tool | 哪个操作可以独立、重复执行？ | 多个流程或领域 |
-| 工作 | Template | 新任务需要哪些初始材料和目录？ | 同类任务的起点 |
-| 工作 | Task | 这次要交付什么、允许做什么、进展如何？ | 一次工作及其交接 |
-| 环境 | Local | 个人路径映射、缓存和运行数据放在哪里？ | 当前本机副本 |
-
-从一张任务卡开始就够了。比如一次退款评审的结论留在任务卡上，适用于所有订单的退款条件写入订单领域，反复使用的评审步骤整理为 Skill，查询订单状态的程序作为 Tool 独立维护。
-
-## 领域组织
-
-**领域是一组具有共同知识背景、判断依据和业务规则的问题。** 当同一个词在不同场景下有不同含义时，领域能帮 Agent 找到该采用的定义、规则和证据。
-
-当客服问「这笔订单能退款吗？」时，团队要分别判断订单是否允许取消、支付渠道能否受理退款，以及财务如何确认到账。一张退款任务卡可以把 `order` 设为主领域，同时关联另外三个领域。
-
-| 领域 | 需要回答的问题 |
-| --- | --- |
-| Order · 订单 | 当前订单状态允许退款吗？可退金额怎么算？ |
-| Payment · 支付 | 能否原路退回？支付渠道如何确认退款结果？ |
-| Finance · 财务 | 退款如何记账，如何与渠道对账？ |
-| Risk · 风控 | 哪些情形需要转人工审核？ |
-
-每个领域可以独立演进。例如渠道变更只需更新支付领域的规则，后续退款、撤销和对账任务都可以引用同一份依据。
-
-**`domains/`、`skills/`、`tools/` 是工作区根目录下的平级目录。** 下图的箭头表示关联和引用。
-
-```mermaid
-flowchart LR
-    T["Task · 退款评审"] -->|主领域| O["Domain · order"]
-    T -->|关联领域| P["Domain · payment"]
-    T -->|关联领域| F["Domain · finance"]
-    T -->|关联领域| R["Domain · risk"]
-    S["Skill · order-review"] -->|名称前缀| O
-    Q["Tool · order-query"] -->|名称前缀| O
-    S -->|正文引用| Q
-    S -->|正文引用| C["Tool · common-export"]
-    A["Skill · finance-reconcile"] -->|名称前缀| F
-    A -->|正文引用| C
-```
-
-任务通过卡头选择领域。Skill 和 Tool 通过名称前缀关联领域。一个 Skill 可以引用多个 Tool，同一个公共 Tool 也可以供不同领域的 Skill 使用。
-
-## 渐进式加载
-
-工作区越用越大，一次任务需要的资料往往只占其中一小部分。根目录的 [AGENTS.md](examples/team/AGENTS.md) 引导 Agent 先运行 `wk`。在任务目录中，`wk` 优先展示主领域、关联领域和公共能力。
-
-| 阶段 | Agent 获得什么 | 如何获取 |
+| 概念 | 回答的问题 | 审稿示例 |
 | --- | --- | --- |
-| Discover · 发现 | 当前任务、相关领域、能力名称、简介和路径 | `wk` 最多预览六项，更多入口用 `wk find` 查询 |
-| Understand · 理解 | 专业约定、判断步骤、工具用法 | 读取所需的 AGENTS.md、SKILL.md 和任务原卡 |
-| Execute · 执行 | 具体证据、源码和运行材料 | 沿引用读取原文，确认授权后再执行操作 |
+| Workspace 工作区 | 哪些人和 Agent 在什么范围内协作？ | [编辑工作室](examples/team)的身份、入口与约定 |
+| Context 共享知识 | 跨领域共用哪些约定？ | [数字表述要保留日期和口径](examples/team/context/voice.md) |
+| Domain 领域 | 这类问题依据什么判断？ | 出版领域管发布范围，研究领域管统计依据 |
+| Skill 技能 | 同类工作按哪些步骤做，如何验收？ | 核对计数、分母和引用来源 |
+| Tool 工具 | 哪项操作可以独立复用？ | [按计数和总数换算比例](examples/team/tools/common-ratio/AGENTS.md) |
+| Task 任务 | 这次交付什么，获准做到哪一步，停在哪里？ | 第一期稿件的审阅结论、证据与下一步 |
 
-在[审稿示例](examples/team/task/first-review)中，Agent 从出版任务找到研究领域的[核验方法](examples/team/skills/research-verify/SKILL.md)，再查阅[比例工具说明](examples/team/tools/common-ratio/AGENTS.md)和[问卷原文](examples/team/domains/research/survey.md)，就能判断分母该用发出的 60 份还是收回的 40 份。
+一项任务可以关联多个领域，领域之间可以共用工具。获准推进时，把本轮结果写回任务卡。反复出现的判断和做法再整理到领域或技能中。
 
-## 持续工作与协作
+## 从哪里继续
 
-**Agent 可以更换，Workspace 持续存在。** 任务卡是交接的起点。
-
-```text
-Agent A → 记录目标和授权 → 推进工作并更新任务卡 → Agent B 接续工作
-                              ↓
-                   留下可复用的知识、方法和工具
-```
-
-1. 创建任务时，写明目标、授权范围和下一步。工作目录决定当前任务，两个会话可以各自推进不同任务。
-2. 获准推进后，把决定、证据、结果和待办写回原卡。下一位接手者从任务目录运行 `wk`，核对原卡后继续。
-3. 团队通过 Git 共享选定的任务、交付物、知识和能力。每个克隆通过 `workspace-kit.local.json` 映射本机路径，用 `local/` 保存个人运行数据。
-
-[跨团队交接示例](examples/organization)展示同一份交付物在四个工作区之间如何流转。各组分别确认自己的操作权限。
-
-## 命令设计
-
-命令围绕 Agent 在工作过程中需要回答的问题组织。
-
-| 命令 | Agent 要解决的问题 |
+| 你要做的事 | 入口 |
 | --- | --- |
-| `wk` | 我在哪里？当前任务的目标和权限是什么？ |
-| `wk find` | 有哪些领域、Skill 和 Tool 可以使用？ |
-| [`wk guide`](docs/guide.zh-CN.md) | 创建或调整工作区对象时，有哪些建议和示例可以参考？ |
-| `wk task` | 如何创建、推进和接续任务？ |
-| `wk repo` | 相关源码和任务专用工作副本在哪里？ |
-| `wk workspace` | 如何建立工作区、关联其他工作区？ |
-| `wk check` | 哪些约定没有满足？如何处理？ |
-
-发现和查询默认只读。Agent 可以用 `--json` 获取结构化结果，修改任务前用 `--dry-run` 预览，正式更新时用 `--if-match` 避免覆盖他人的新进展。
-
-## 规范与持续演进
-
-[工作区规范](docs/workspace.zh-CN.md)定义目录职责、命名、入口文件、关联关系和共享边界。接管已有工作区或升级 Kit 后，Agent 可以按相同流程检查和调整。
-
-```text
-wk check --json → 查看问题代码、路径和建议 → Agent 按授权修复 → 再次检查
-```
-
-例如，`order-review` 被误写为 `oder-review` 时，wk 会报告找不到对应领域。Agent 需要查阅原有规则和引用，确认只是拼写错误后再更名并复查。至于一笔退款是否符合业务条件，仍要回到领域规则和实际证据。
-
-从源码构建可运行 `cargo build --release --locked -p wk-cli`。Rust 应用也可以直接调用 [kit-core](crates/kit-core)，向它传入工作区的绝对路径。
-
-[最小工作区](examples/minimal) · [使用指南](docs/usage.zh-CN.md) · [工作区规范](docs/workspace.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md)
+| 建立或接管工作区，编写 `AGENTS.md`，选择命令 | [使用指南](docs/usage.zh-CN.md) · [最小工作区](examples/minimal) · [跨团队交接](examples/organization) |
+| 排查 `wk check` 的诊断 | [工作区规范](docs/workspace.zh-CN.md) |
+| 接入脚本或 Rust 客户端 | [JSON v2 和调用约定](docs/client.zh-CN.md) · [kit-core](crates/kit-core) |
+| 了解取舍、提议改动或验证实现 | [设计决策与待验证项](docs/design.zh-CN.md) · [开发与验收](docs/development.zh-CN.md) |

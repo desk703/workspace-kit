@@ -1,6 +1,8 @@
 # Workspace Kit
 
-先读 [README](README.zh-CN.md) 和[开发指南](docs/development.zh-CN.md)。仅在明确授权后建立正式任务或子任务。
+本文件指导 Kit 源码仓库的开发。用户工作区的默认指引见[初始化模板](crates/kit-core/src/workspace.zh-CN.txt)。
+
+先读 [README](README.zh-CN.md) 和[开发指南](docs/development.zh-CN.md)。调整概念、命令或发现行为前，查[设计决策](docs/design.zh-CN.md)及重新评估条件。仅在明确授权后建立正式任务或子任务。
 
 - [检查规范](docs/workspace.zh-CN.md)是 `wk check` 的唯一依据。规则变化先对齐规范，再改实现、示例和回归用例。
 - 从源码根直接运行 `cargo test --workspace --locked`。交付前运行 `cargo xtask verify --regression`，检查失败、跳过和观察项。打包用 `sh scripts/build.sh`，发布须另行授权。

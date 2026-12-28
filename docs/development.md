@@ -11,19 +11,29 @@ cargo build --release --locked -p wk-cli
 
 ## Where to make changes
 
+Review the [design decisions](design.md) before changing objects, commands or discovery. Keep runnable procedures in the user guide, checks in the [specification](workspace.md) and program interfaces in [JSON v2](client.md). When a check changes, update both languages of the specification first, then the implementation, examples and regression tests.
+
 - [kit-core](../crates/kit-core/src/lib.rs) provides workspaces, tasks, repositories and typed errors. Rust applications can depend on it directly. The [consumer test](../crates/wk-cli/tests/consumer.rs) compares library results, real files and CLI JSON v2.
 - [wk-cli](../crates/wk-cli/src/main.rs) parses commands, selects the language and renders output and exit codes. English is the default. `--lang` overrides `WK_LANG` and works before the command or among its options. Only `auto` checks LC_ALL, LC_MESSAGES and LANG in order. When all are empty, macOS reads the first user preference with a one-second timeout and Windows uses the UI language. Unknown languages select English.
 - [wk-release](../crates/wk-release/src/lib.rs) shares version, naming and archive rules between upgrades and packaging. [xtask](../crates/xtask) handles reports, comparisons and packages. Use Cargo tests directly for routine changes.
 
 ## Maintaining built-in guides
 
-Follow the [authoring standards](guide.md) for topics, examples and verification in both languages. The CLI embeds the Markdown so `wk guide` works before opening a workspace. Startup lists only the command. Recommendations can change independently of checks. When shared startup instructions change, run all [independent agent cases](../tests/agent-cases.md) in addition to the program suite.
+The CLI embeds the [bilingual Markdown](../crates/wk-cli/guides) at compile time. Startup lists only the command. These conventions apply to built-in topics. Workspaces can organize their own material. Recommendations add no diagnostics.
+
+1. Use a first-line heading describing the job for the index. Explain how responsibilities differ from related objects.
+2. In “Checks”, summarize the relevant specification and distinguish errors, warnings and unchecked behavior.
+3. In “Recommendations”, give a minimal approach, conditions and pitfalls. Separate preparation and use of external tools, including the permissions for each.
+4. In “Example”, use the editorial studio. Specify the relative path and prerequisites. Include one copyable fictional file in a `markdown` fence, without credentials.
+5. In “Verify”, give read-only checks, expected results, judgment calls and the authorization needed for any actions.
+
+When adding a topic update the [built-in index](../crates/wk-cli/src/guide.rs), [user guide links](usage.md#built-in-guides) and [regression cases](../crates/wk-cli/tests/queries/guide.rs). Verify sections, commands, text and JSON in both languages, offline use and errors. Exercise discovery and handoff in temporary copies. Review meaning and permissions. For shared startup changes, run every [independent agent case](../tests/agent-cases.md) with only the environment and user goal.
 
 ## Reading and writing
 
 `Workspace::open` accepts an absolute workspace root. `Workspace::discover` walks up from an absolute starting path, stopping at an invalid marker or Git boundary. Both collapse `.` and `..` before resolving remaining links. The CLI resolves a relative `--root` from the current directory. It uses Unix PWD only when it names the same physical directory and contains no `..`.
 
-Keep the physical root, workspace ID, task ID and card revision together. Each operation rechecks directory identities and settings. Rediscover after a directory moves or changes, or a nearer workspace or Git boundary appears. Two copies with identical IDs and card contents remain independent write targets.
+[Clients](client.md#rust-clients) keep the physical root, workspace ID, task ID and card revision together. Each operation rechecks directory identities and settings. Two copies with identical IDs and card contents remain independent write targets.
 
 - `Workspace::init` selects an existing directory without searching parents. It preserves local material, guides and ignore files, validates local settings and publishes the shared marker last. Initializers share `.wk-write.lock`. On failure, cleanup checks the identity of each new entry and preserves material adopted by a successful initializer.
 - Inside a task, `wk` reads only that card. `wk find` searches visible entries and reads at most 4096 bytes of each guide. Startup reads up to six selected descriptions. `task list` combines filters and reports counts before filtering. Check the authorization summary from `task show --handoff` against the original.
