@@ -218,7 +218,7 @@ fn empty_guides_and_skill_name_show_a_single_repairable_warning() {
 fn builtin_shapes_version_and_registry_are_discoverable() {
     let f = workspace();
     let w = &f.0;
-    for arg in ["prime", "inspect", "subtask", "skill", "workflow", "init"] {
+    for arg in ["prime", "inspect", "subtask", "search", "workflow", "init"] {
         run(w, &[arg], false, 2);
     }
     run(w, &["task", "templates"], true, 2);

@@ -44,15 +44,9 @@ impl Output<'_> {
         if matches!(view.scope, "task" | "domain" | "domains" | "workspace") {
             commands.push("wk find".into());
         }
-        let guide = if self.json {
-            "wk guide"
-        } else {
-            self.lang.text(
-                "wk guide (authoring recommendations)",
-                "wk guide（创建与调整建议）",
-            )
-        };
-        commands.push(guide.into());
+        if self.json {
+            commands.extend(crate::spec::TYPES.iter().map(|ty| format!("wk {}", ty.id)));
+        }
         commands
     }
 

@@ -558,5 +558,5 @@ fn removal_waits_until_the_last_reference_is_released() {
 mod checkouts;
 #[path = "discovery.rs"]
 mod discovery;
-#[path = "guide.rs"]
-mod guide;
+#[path = "spec.rs"]
+mod spec;

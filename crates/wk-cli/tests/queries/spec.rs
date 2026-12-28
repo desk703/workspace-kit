@@ -1,17 +1,17 @@
 //! Check the shipped text and JSON, including the examples an agent would copy.
 use super::*;
 
-const TOPICS: [(&str, &str); 7] = [
+const TYPES: [(&str, &str); 7] = [
     ("workspace", "AGENTS.md"),
     ("context", "context/voice.md"),
     ("domain", "domains/research/AGENTS.md"),
     ("skill", "skills/research-verify/SKILL.md"),
     ("tool", "tools/common-ratio/AGENTS.md"),
     ("task", "task/review/TASK.md"),
-    ("local", "local/review/notes.md"),
+    ("repo", "task/review/TASK.md"),
 ];
 
-fn guide(root: &Path, args: &[&str]) -> Value {
+fn spec(root: &Path, args: &[&str]) -> Value {
     let data: Value = serde_json::from_str(&run(root, args, true, 0)).unwrap();
     assert_eq!(data["schemaVersion"], 2);
     assert_eq!(data["version"], expected_version());
@@ -22,7 +22,7 @@ fn guide(root: &Path, args: &[&str]) -> Value {
 }
 
 #[test]
-fn offline_topics_are_bilingual_and_only_load_on_request() {
+fn offline_specifications_are_bilingual_and_only_load_on_request() {
     let f = Fixture::new();
     let root = &f.0;
     let before = untouched(root);
@@ -32,25 +32,15 @@ fn offline_topics_are_bilingual_and_only_load_on_request() {
         ("en", ["Checks", "Recommendations", "Example", "Verify"]),
         ("zh", ["检查规则", "建议", "示例", "验证"]),
     ] {
-        let args = ["--lang", lang, "guide"];
-        let index = guide(root, &args);
-        let plain = run(root, &args, false, 0);
-        assert!(index["overview"].as_str().unwrap().contains("wk check"));
-        assert!(plain.contains(index["overview"].as_str().unwrap()));
-        let topics = index["topics"].as_array().unwrap();
-        assert_eq!(topics.len(), TOPICS.len());
-        assert!(!plain.contains("## ") && !index.to_string().contains("## "));
-        for (row, (id, _)) in topics.iter().zip(TOPICS) {
-            let title = row["title"].as_str().unwrap();
+        let overview = run(root, &["--help", "--lang", lang], false, 0);
+        for (id, _) in TYPES {
+            assert!(overview.contains(&format!("wk {id}")));
+            let args = [id, "--lang", lang];
+            let page = spec(root, &args);
+            let title = page["title"].as_str().unwrap();
             assert!(!title.is_empty() && titles.insert(title.to_owned()));
-            assert_eq!(row, &json!({"id":id,"title":title}));
-            assert!(
-                plain
-                    .lines()
-                    .any(|s| s.starts_with(&format!("wk guide {id} ")) && s.ends_with(title))
-            );
-            let args = ["guide", id, "--lang", lang];
-            let page = guide(root, &args);
+            let help = run(root, &[id, "--help", "--lang", lang], false, 0);
+            assert!(help.contains(&format!("wk {id} [--lang")) && !help.contains("## "));
             let text = run(root, &args, false, 0);
             assert_eq!(page, json!({"id":id,"title":title,"body":text}));
             assert!(text.contains("wk check --json"));
@@ -79,42 +69,52 @@ fn offline_topics_are_bilingual_and_only_load_on_request() {
 }
 
 #[test]
-fn guide_ignores_workspace_state_and_rejects_bad_topics_and_options() {
+fn specifications_ignore_workspace_state_and_reject_removed_commands() {
     let f = Fixture::new();
     let root = &f.0;
-    let page = guide(root, &["guide", "tool"]);
+    let pages = TYPES.map(|(id, _)| spec(root, &[id]));
     put(root, "workspace-kit.json", "invalid");
     put(root, "tools/tool/AGENTS.md", "local override");
     let before = untouched(root);
-    assert_eq!(guide(root, &["guide", "tool", "--root", "missing"]), page);
-    assert_eq!(guide(root, &["guide", "tool"]), page);
-    for args in [
-        &["guide", ""][..],
-        &["guide", "../tool"],
-        &["guide", "tool", "apply"],
-        &["guide", "--git"],
-        &["guide", "--apply"],
-    ] {
-        run(root, args, true, 2);
+    for ((id, _), expected) in TYPES.into_iter().zip(pages) {
+        assert_eq!(spec(root, &[id, "--root", "missing"]), expected);
+        assert_eq!(spec(root, &[id]), expected);
+        run(root, &[id, "--git"], true, 2);
+        run(root, &[id, "apply"], true, 2);
     }
-    for (lang, error) in [("zh", "未知指引主题"), ("en", "unknown guide topic")] {
-        let msg = run(root, &["guide", "other", "--lang", lang], true, 2);
-        assert!(msg.contains(error) && msg.contains("wk guide"));
-        let help = run(root, &["guide", "--help", "--lang", lang], false, 0);
-        assert!(help.contains("wk guide [TOPIC]") && help.contains("wk guide tool"));
-        assert!(run(root, &["--help", "--lang", lang], false, 0).contains("wk guide [TOPIC]"));
+    for lang in ["zh", "en"] {
+        for args in [
+            &["guide"][..],
+            &["guide", "task"],
+            &["guide", "--help"],
+            &["task", "templates"],
+            &["task", "templates", "dev"],
+            &["search"],
+            &["local"],
+        ] {
+            let msg = run(root, &[&["--lang", lang], args].concat(), true, 2);
+            assert!(msg.contains(if lang == "zh" {
+                "不支持的命令"
+            } else {
+                "unsupported command"
+            }));
+        }
+        for command in ["--help", "help"] {
+            let text = run(root, &["--lang", lang, command], false, 0);
+            assert!(!text.contains("wk guide") && !text.contains("templates"));
+        }
     }
     assert_eq!(before, untouched(root));
 }
 
 #[test]
-fn new_and_existing_workspaces_point_to_guides_without_requiring_them() {
+fn new_and_existing_workspaces_advertise_type_commands_without_loading_specs() {
     for lang in ["en", "zh"] {
         let f = Fixture::new();
         let root = &f.0;
         let init = query(root, &["workspace", "init", "--lang", lang]);
-        assert!(contains(&init["result"]["commands"], "wk guide"));
-        assert!(contents(root, "AGENTS.md").contains("wk guide"));
+        assert!(contains(&init["result"]["commands"], "wk task"));
+        assert!(contents(root, "AGENTS.md").contains("wk tool"));
         put(root, "AGENTS.md", "Legacy instructions");
         put(
             root,
@@ -126,10 +126,10 @@ fn new_and_existing_workspaces_point_to_guides_without_requiring_them() {
         for dir in [".", "task/sample", "tools/demo", "context"] {
             let here = root.join(dir);
             let data = query(&here, &["--lang", lang]);
-            assert!(contains(&data["result"]["commands"], "wk guide"));
+            assert!(contains(&data["result"]["commands"], "wk task"));
             let text = run(&here, &["--lang", lang], false, 0);
-            assert!(text.contains("wk guide"));
-            assert!(!text.contains("wk guide tool") && !text.contains("## "));
+            assert!(text.contains("wk task") && text.contains("wk tool"));
+            assert!(!text.contains("wk guide") && !text.contains("## "));
         }
         assert_eq!(report(root, 0), json!([]));
         assert_eq!(before, untouched(root));
@@ -142,14 +142,20 @@ fn every_embedded_example_passes_the_workspace_checks() {
     for (lang, example) in [("en", "team-en"), ("zh", "team")] {
         let root = f.copy(example);
         query(&root, &["task", "new", "review", "--lang", lang]);
-        for (id, file) in TOPICS {
-            let page = guide(&root, &["guide", id, "--lang", lang]);
+        for (id, file) in TYPES {
+            let page = spec(&root, &[id, "--lang", lang]);
             let text = page["body"].as_str().unwrap();
             let (intro, rest) = text.split_once("```markdown\n").unwrap();
             assert!(intro.contains(file));
             let (snippet, _) = rest.split_once("\n```").unwrap();
             assert!(!snippet.trim().is_empty());
-            put(&root, file, snippet);
+            if id == "repo" {
+                query(&root, &["repo", "add", "api", "example/api"]);
+                let body = contents(&root, file).replacen("\n## ", &format!("\n{snippet}\n## "), 1);
+                put(&root, file, body);
+            } else {
+                put(&root, file, snippet);
+            }
         }
         assert_eq!(report(&root, 0), json!([]));
         let catalog = query(&root, &["find"]);

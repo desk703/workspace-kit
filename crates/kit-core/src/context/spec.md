@@ -8,7 +8,7 @@ The workspace specification requires a real context/ directory. A missing or inv
 
 ## Recommendations
 
-Answer one recurring question per file and state its scope and source. Add a short navigation guide as material grows. Keep specialized decisions in domains/ and personal paths local.
+Identify documents by relative path. Follow the root guide or references. Context stays outside `wk find`. Answer one recurring question per file and state its scope and source. Add a short navigation guide as material grows. Keep specialized decisions in domains/ and personal paths local.
 
 ## Example
 

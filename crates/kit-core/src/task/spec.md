@@ -1,0 +1,38 @@
+# Create and hand off a task
+
+The card records this goal, scope, authorization and progress. Keep advice read-only and unrelated tasks closed. Run wk and confirm the original TASK.md at handoff. Obtain explicit permission to create a task or child.
+
+## Checks
+
+The workspace specification requires unique IDs across task/ and archive/. Missing regular AGENTS.md or TASK.md files, a missing title, invalid or absent status or kind, and invalid references are errors. Archived tasks are read-only.
+
+## Recommendations
+
+IDs and Kind match `^[a-z0-9][a-z0-9_-]{0,79}$`. With permission use `wk task new review --kind prd`. The default classification is general. No registration is needed. Filter with `wk task list --kind prd`. All kinds start with a planned TASK.md and AGENTS.md and grant no execution authority. Declare the parent only on the child, without cycles or inherited permission. Use existing primary and related domains. Include task copies in the registered repositories on the card. Record the goal, scope, authorization, progress, evidence and next step.
+
+Keep knowledge in Context or Domain. Choose Skills and Tools explicitly. Write authorized local steps in the task AGENTS.md. Create docs/, test/ and output/ as needed. Keep local/ material and repos/ checkouts off Git. Extra instructions, attachments and directories from older setups are no longer generated. Move checkouts out and release copy requirements before using archive or restore.
+
+## Example
+
+Record the review in task/review/TASK.md.
+
+```markdown
+# Check the numbers
+
+- Status: active
+- Kind: general
+- Next: Confirm the denominator
+
+## Goal
+Verify the survey percentage in chapter two.
+
+## Scope and authorization
+Check sources only. Publication requires approval.
+
+## Current work
+Located the survey. The response count still needs verification.
+```
+
+## Verify
+
+Compare `wk task show review --handoff` with the original card and review `wk check --json`. Preview updates with `--dry-run`, submit the original revision with `--if-match` and reread after writing.

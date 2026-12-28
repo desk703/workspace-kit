@@ -192,7 +192,8 @@ fn parsing_never_restarts_dispatch_or_redirects_writes_after_a_terminator() {
         &["workspace", "-h=false"],
         &["task", "--help=false"],
     ] {
-        run(&a, cmd, false, 1);
+        assert!(run(&a, cmd, false, 0).starts_with("# "));
+        assert_eq!(before, snapshot(&f.0));
     }
     for cmd in [
         &["task", "--help", "task", "archive", "draft"][..],

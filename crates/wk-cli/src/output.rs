@@ -161,6 +161,12 @@ impl Output<'_> {
         }
         lines.extend(warnings.iter().map(|w| format!("! {w}")));
         lines.push(commands.join("  ·  "));
+        let specs = crate::spec::TYPES
+            .iter()
+            .map(|ty| format!("wk {}", ty.id))
+            .collect::<Vec<_>>()
+            .join("  ·  ");
+        lines.push(format!("{}  {specs}", l("Specifications", "类型规范")));
         Ok(format!("{}\n", lines.join("\n")))
     }
     pub(crate) fn detail(&self, d: Detail, handoff: bool) -> Result<String, Error> {

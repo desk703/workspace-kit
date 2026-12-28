@@ -83,10 +83,7 @@ impl Language {
                     InUse { name, path } => {
                         format!("仓库 {name:?} 仍被 {path} 引用，请先解除该引用")
                     }
-                    Incomplete(area) => format!(
-                        "无法完整核对{}引用，已停止撤销登记",
-                        if *area == "task" { "任务" } else { "模板" }
-                    ),
+                    Incomplete(_) => "无法完整核对任务引用，已停止撤销登记".into(),
                     TaskRequired => "请用 --task 指定活动任务".into(),
                     NotAssociated { name, task } => format!("仓库 {name:?} 未关联任务 {task}"),
                     Unavailable(reason, path) => {
