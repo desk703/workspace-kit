@@ -397,6 +397,23 @@ fn checkout_resolution_distinguishes_required_copies_links_and_protected_layouts
 }
 
 #[test]
+fn missing_entries_outside_the_current_scope_only_affect_explicit_discovery() {
+    let s = Sandbox::new();
+    s.guide("domains/publishing", "Publishing");
+    s.put("skills/publishing-proof/notes", "no entry");
+    let ws = s.open();
+    let view = ws.view().unwrap();
+    assert!(view.capabilities.is_empty());
+    assert!(!view.warnings.contains(&Warning::SkippedCapabilities));
+    let search = ws.find(Some(CapabilityKind::Skill), "").unwrap();
+    assert!(search.items.is_empty());
+    assert!(
+        matches!(&search.issues[..], [Issue::Access { path, .. }] if path == "skills/publishing-proof/SKILL.md")
+    );
+    assert!(!ws.check().unwrap().ok());
+}
+
+#[test]
 fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits() {
     let s = Sandbox::new();
     for path in [

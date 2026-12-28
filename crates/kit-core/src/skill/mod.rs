@@ -31,14 +31,22 @@ pub(crate) fn candidates(ws: &Workspace, catalog: &mut Catalog, domains: &[Strin
                 .unwrap_or_default()
         }
         .to_owned();
-        catalog.add(ws, CapabilityKind::Skill, id, path, Some(domain));
+        catalog.add(
+            ws,
+            Candidate {
+                kind: CapabilityKind::Skill,
+                id,
+                path,
+                domain,
+            },
+        );
     }
 }
 
 // Bound even an unterminated first line. Preserve indentation, quotes and block scalars.
 fn header(dir: &Directory, name: &str) -> Result<Option<Mapping>> {
     const LIMIT: u64 = 1 << 20;
-    let mut input = BufReader::new(dir.reader(name)?.take(LIMIT + 1));
+    let mut input = BufReader::with_capacity(4096, dir.reader(name)?.take(LIMIT + 1));
     let mut bytes = Vec::new();
     loop {
         let start = bytes.len();

@@ -133,6 +133,10 @@ impl Workspace {
     pub fn location(&self) -> &str {
         &self.location
     }
+    pub(crate) fn guide(&self, path: &str) -> Result<()> {
+        self.inspect_entry(path, Directory::check_file)
+    }
+
     pub(crate) fn directory(&self, relative: &str) -> Result<Directory> {
         self.dir.checked_child(relative, &self.config)
     }

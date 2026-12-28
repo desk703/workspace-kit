@@ -21,10 +21,6 @@ pub struct View {
 }
 
 impl Workspace {
-    pub(crate) fn guide(&self, path: &str) -> Result<()> {
-        self.inspect_entry(path, crate::Directory::check_file)
-    }
-
     fn entry(&self, view: &mut View, dir: &str, required: bool) {
         match self.directory(dir) {
             Ok(_) => {
@@ -49,7 +45,7 @@ impl Workspace {
         } else {
             Vec::new()
         };
-        let (catalog, domains) = self.catalog(None);
+        let (catalog, domains) = self.catalog(None, &priority);
         if !catalog.issues.is_empty() {
             view.warnings.push(Warning::SkippedCapabilities);
         }
@@ -60,9 +56,6 @@ impl Workspace {
         let mut counters = std::collections::HashMap::new();
         for item in catalog.entries {
             let key = item.scope();
-            if !priority.is_empty() && !priority.contains(&key) {
-                continue;
-            }
             let group = priority.iter().position(|&entry| entry == key).unwrap_or(0);
             let count = counters.entry((group, item.kind)).or_insert(0);
             ranked.push(((group, *count), item));

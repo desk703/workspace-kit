@@ -1,14 +1,15 @@
-use crate::{Directory, Result, Workspace};
+//! Domain identity, directory lookup and entry discovery.
+use crate::{
+    CapabilityKind, Directory, Result, Workspace,
+    discovery::{Candidate, Catalog, Metadata, agents_metadata},
+};
+
 impl Workspace {
     pub(crate) fn domain_directory(&self, id: &str) -> Result<Directory> {
         self.directory(&format!("domains/{id}"))
     }
 }
 
-use crate::{
-    CapabilityKind,
-    discovery::{Candidate, Catalog, Metadata, agents_metadata},
-};
 pub(crate) fn candidates(ws: &Workspace, catalog: &mut Catalog, include: bool) -> Vec<String> {
     let scan = ws.scan("domains");
     catalog.issues.extend(scan.issues);
@@ -16,10 +17,12 @@ pub(crate) fn candidates(ws: &Workspace, catalog: &mut Catalog, include: bool) -
         for id in &scan.names {
             catalog.add(
                 ws,
-                CapabilityKind::Domain,
-                id.clone(),
-                format!("domains/{id}/AGENTS.md"),
-                Some(String::new()),
+                Candidate {
+                    kind: CapabilityKind::Domain,
+                    id: id.clone(),
+                    path: format!("domains/{id}/AGENTS.md"),
+                    domain: String::new(),
+                },
             );
         }
     }

@@ -202,7 +202,7 @@ impl Workspace {
     }
 
     fn check_catalog(&self, report: &mut Validation) {
-        let (search, _) = self.catalog(None);
+        let (search, _) = self.catalog(None, &[]);
         for issue in search.issues {
             match issue {
                 Issue::UnknownDomain(path) => report.add(path, CheckIssue::UnknownDomain),

@@ -1,6 +1,6 @@
 //! Tools require a known domain for non-shared hyphenated IDs.
 use crate::{
-    CapabilityKind, Result, Workspace,
+    CapabilityKind, Error, Issue, Result, Workspace,
     discovery::{Candidate, Catalog, Metadata, agents_metadata},
     domain, valid_id,
 };
@@ -21,8 +21,23 @@ pub(crate) fn candidates(ws: &Workspace, catalog: &mut Catalog, domains: &[Strin
     catalog.issues.extend(scan.issues);
     for id in scan.names {
         let path = format!("tools/{id}/AGENTS.md");
-        let domain = association(&id, domains);
-        catalog.add(ws, CapabilityKind::Tool, id, path, domain);
+        let Some(domain) = association(&id, domains) else {
+            if !matches!(ws.guide(&path), Err(Error::Excluded)) {
+                catalog
+                    .issues
+                    .push(Issue::UnknownDomain(format!("tools/{id}")));
+            }
+            continue;
+        };
+        catalog.add(
+            ws,
+            Candidate {
+                kind: CapabilityKind::Tool,
+                id,
+                path,
+                domain,
+            },
+        );
     }
 }
 

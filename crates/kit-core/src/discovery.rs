@@ -43,7 +43,7 @@ pub struct Capability {
     pub id: String,
     /// Workspace-relative guide location.
     pub path: String,
-    /// Associated domain ID when declared.
+    /// Associated domain ID when a visible domain matches.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub domain: String,
     /// Short description when available. Search does not inspect the entire body.
@@ -52,7 +52,8 @@ pub struct Capability {
 }
 
 #[derive(Default)]
-pub(crate) struct Catalog {
+pub(crate) struct Catalog<'a> {
+    scopes: &'a [&'a str],
     pub entries: Vec<Candidate>,
     pub issues: Vec<Issue>,
 }
@@ -97,40 +98,32 @@ impl Candidate {
     }
 }
 
-impl Catalog {
-    pub fn add(
-        &mut self,
-        ws: &Workspace,
-        kind: CapabilityKind,
-        id: String,
-        path: String,
-        domain: Option<String>,
-    ) {
-        let access = ws.guide(&path);
-        if matches!(access, Err(Error::Excluded)) {
+impl Catalog<'_> {
+    pub fn add(&mut self, ws: &Workspace, candidate: Candidate) {
+        if !self.scopes.is_empty() && !self.scopes.contains(&candidate.scope()) {
             return;
         }
-        let Some(domain) = domain else {
-            self.issues.push(Issue::UnknownDomain(
-                path.rsplit_once('/').unwrap().0.into(),
-            ));
-            return;
-        };
-        match access {
-            Err(error) => self.issues.push(Issue::Access { path, error }),
-            Ok(()) => self.entries.push(Candidate {
-                kind,
-                id,
-                path,
-                domain,
+        match ws.guide(&candidate.path) {
+            Err(Error::Excluded) => (),
+            Err(error) => self.issues.push(Issue::Access {
+                path: candidate.path,
+                error,
             }),
+            Ok(()) => self.entries.push(candidate),
         }
     }
 }
 
 impl Workspace {
-    pub(crate) fn catalog(&self, kind: Option<CapabilityKind>) -> (Catalog, Vec<String>) {
-        let mut result = Catalog::default();
+    pub(crate) fn catalog<'a>(
+        &self,
+        kind: Option<CapabilityKind>,
+        scopes: &'a [&'a str],
+    ) -> (Catalog<'a>, Vec<String>) {
+        let mut result = Catalog {
+            scopes,
+            ..Default::default()
+        };
         let include = |k| kind.is_none_or(|selected| selected == k);
         let domains = domain::candidates(self, &mut result, include(CapabilityKind::Domain));
         if include(CapabilityKind::Skill) {
@@ -145,7 +138,7 @@ impl Workspace {
     /// Search visible entry IDs and descriptions. Never search bodies or attached resources.
     pub fn find(&self, kind: Option<CapabilityKind>, query: &str) -> Result<Search> {
         self.checked_config()?;
-        let (catalog, _) = self.catalog(kind);
+        let (catalog, _) = self.catalog(kind, &[]);
         let mut search = Search {
             items: Vec::new(),
             issues: catalog.issues,
