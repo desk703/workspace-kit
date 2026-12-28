@@ -1,8 +1,10 @@
 //! Compose per-type candidates. Inspect metadata only after selecting the query scope.
-use crate::{
-    CheckIssue, Directory, Error, Issue, Result, Workspace, brief, domain, lowercase, skill, tool,
-};
+use crate::{CheckIssue, Error, Issue, Result, Workspace, brief, domain, lowercase, skill, tool};
 use serde::Serialize;
+use std::io::Read;
+
+/// Maximum bytes inspected for a Domain or Tool description in AGENTS.md.
+pub const AGENTS_HEADER_BYTES: u64 = 4096;
 
 /// Category used to narrow [`Workspace::find`] results.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -184,7 +186,13 @@ impl Workspace {
 
 // Domain and Tool share the deliberately narrow AGENTS.md description convention.
 pub(crate) fn agents_metadata(ws: &Workspace, item: &Candidate) -> Result<Metadata> {
-    let bytes = ws.inspect_entry(&item.path, Directory::guide_prefix)?;
+    let bytes = ws.inspect_entry(&item.path, |dir, name| {
+        let mut bytes = Vec::new();
+        dir.reader(name)?
+            .take(AGENTS_HEADER_BYTES)
+            .read_to_end(&mut bytes)?;
+        Ok(bytes)
+    })?;
     let description = description(&bytes).unwrap_or_default().to_owned();
     let mut problems = Vec::new();
     if description.is_empty() {

@@ -33,8 +33,13 @@ pub enum CheckIssue {
     DiscoveryGuide(Error),
     /// A capability names an invalid or missing domain.
     UnknownDomain,
-    /// The guide description is absent or invalid.
+    /// A single-line Domain or Tool description is absent or invalid.
     Description,
+    /// A Skill description is absent, blank or too long.
+    SkillDescription {
+        /// Character limit applied by the Skill reader.
+        max_chars: usize,
+    },
     /// The required skill name is absent, invalid or differs from its directory ID.
     SkillName,
     /// Multiple visible packages have the same normalized name.
@@ -87,7 +92,7 @@ impl CheckIssue {
             DiscoveryDirectory(_) => "discovery.directory",
             DiscoveryGuide(_) => "discovery.guide",
             UnknownDomain => "capability.unknown-domain",
-            Description => "discovery.description",
+            Description | SkillDescription { .. } => "discovery.description",
             SkillName | AmbiguousSkill => "skill.name",
             SkillMetadata => "skill.metadata",
             TaskDirectory(_) | Duplicate(_) | TaskStructure(_) | Checkout(_) => "task.structure",
@@ -111,6 +116,7 @@ impl CheckIssue {
             self,
             EmptyGuide
                 | Description
+                | SkillDescription { .. }
                 | SkillName
                 | AmbiguousSkill
                 | SkillMetadata

@@ -49,7 +49,7 @@ Startup includes seven standalone type commands in `result.commands`. For exampl
 
 ## Rust clients
 
-**Breaking Rust changes.** Pass `kit_core::Language::{English, Chinese}` to `Workspace::init` and `TaskEditor::create`. Remove uses of `TemplateLanguage`, `Template`, `TemplateIssue`, `Workspace::template`, `Workspace::templates`, `Error::Template`, `CheckIssue::TemplateDirectory` and `CheckIssue::Template`. Handle `Error::InvalidKind` and `CheckIssue::SkillMetadata`. Exhaustive matches also need `Issue::AmbiguousSkill`, `Warning::AmbiguousSkills` and `CheckIssue::AmbiguousSkill` for name collisions. Rust callers pass the classification explicitly. The CLI defaults to general. Use this example only after permission to create a task.
+**Breaking Rust changes.** Pass `kit_core::Language::{English, Chinese}` to `Workspace::init` and `TaskEditor::create`. Remove uses of `TemplateLanguage`, `Template`, `TemplateIssue`, `Workspace::template`, `Workspace::templates`, `Error::Template`, `CheckIssue::TemplateDirectory` and `CheckIssue::Template`. Handle `Error::InvalidKind`, `CheckIssue::SkillMetadata` and `CheckIssue::SkillDescription { max_chars }`. Exhaustive matches also need `Issue::AmbiguousSkill`, `Warning::AmbiguousSkills` and `CheckIssue::AmbiguousSkill` for name collisions. Rust callers pass the classification explicitly. The CLI defaults to general. Use this example only after permission to create a task.
 
 ```rust
 use kit_core::{Change, Language, Task, TaskId, Workspace};

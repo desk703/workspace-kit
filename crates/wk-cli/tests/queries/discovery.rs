@@ -504,3 +504,35 @@ fn organization_handoff_routes_receipt_only_to_the_receiving_card() {
         "active"
     );
 }
+
+#[test]
+fn description_warnings_share_the_code_but_explain_the_right_rule() {
+    let f = workspace();
+    let w = &f.0;
+    put(w, "domains/shop/AGENTS.md", "No header");
+    put(w, "tools/shop-export/AGENTS.md", "No header");
+    put(
+        w,
+        "skills/shop-review/SKILL.md",
+        "---\nname: shop-review\n---",
+    );
+    for (lang, single, yaml) in [
+        ("en", "4096 bytes", "1024 characters"),
+        ("zh", "4096 字节", "1024 字符"),
+    ] {
+        let raw = check(w, w, &["check", "--json", "--lang", lang], 0);
+        let data: Value = serde_json::from_str(&raw).unwrap();
+        let rows = data["result"]["findings"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        for (file, hint) in [
+            ("domains/shop/AGENTS.md", single),
+            ("tools/shop-export/AGENTS.md", single),
+            ("skills/shop-review/SKILL.md", yaml),
+        ] {
+            let row = rows.iter().find(|r| r["path"] == file).unwrap();
+            assert_eq!(row["code"], "discovery.description");
+            assert_eq!(row["level"], "warning");
+            assert!(row["suggestion"].as_str().unwrap().contains(hint), "{row}");
+        }
+    }
+}

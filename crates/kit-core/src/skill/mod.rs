@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use unicode_normalization::UnicodeNormalization;
 
+const MAX_DESCRIPTION_CHARS: usize = 1024;
+
 // Comparison only. Never use this string to construct a path or check exclusions.
 pub(crate) fn normalized(name: &str) -> String {
     name.nfkc().collect()
@@ -166,10 +168,12 @@ pub(crate) fn metadata(ws: &Workspace, entry: &Candidate) -> Result<Metadata> {
         data.problems.push(CheckIssue::SkillName);
     }
     match fields.get("description").and_then(Value::as_str) {
-        Some(text) if !text.trim().is_empty() && text.chars().count() <= 1024 => {
+        Some(text) if !text.trim().is_empty() && text.chars().count() <= MAX_DESCRIPTION_CHARS => {
             data.description = text.trim().into()
         }
-        _ => data.problems.push(CheckIssue::Description),
+        _ => data.problems.push(CheckIssue::SkillDescription {
+            max_chars: MAX_DESCRIPTION_CHARS,
+        }),
     }
     if !optional_fields(&fields) {
         data.problems.push(CheckIssue::SkillMetadata);

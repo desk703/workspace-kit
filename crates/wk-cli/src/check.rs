@@ -18,18 +18,7 @@ impl Output<'_> {
             let code = issue.code();
             let path = &finding.path;
             let message = self.check_message(issue, path);
-            let suggestion = if matches!(issue, CheckIssue::Ignore) {
-                format!("{}/{path}", self.suggestion(issue))
-            } else if matches!(issue, CheckIssue::Description) && path.starts_with("skills/") {
-                self.lang
-                    .text(
-                        "Supply a nonblank YAML description of at most 1024 characters.",
-                        "请填写非空 YAML 简介，最多 1024 字符。",
-                    )
-                    .to_owned()
-            } else {
-                self.suggestion(issue).to_owned()
-            };
+            let suggestion = self.suggestion(issue, path);
             if self.json {
                 findings.push(json!({"level":level,"code":code,"path":path,"message":message,"suggestion":suggestion}));
             } else {
@@ -75,7 +64,9 @@ impl Output<'_> {
             Reference(reason) => reason.to_string(),
             EmptyGuide => l("Empty guide", "指引为空").into(),
             UnknownDomain => l("Invalid domain prefix or name", "领域前缀或名称无效").into(),
-            Description => l("Missing or invalid description", "简介缺失或无效").into(),
+            Description | SkillDescription { .. } => {
+                l("Missing or invalid description", "简介缺失或无效").into()
+            }
             SkillMetadata => l(
                 "Invalid skill metadata or oversized header",
                 "技能元数据无效或文件头过大",
@@ -105,7 +96,7 @@ impl Output<'_> {
 
     // v2 reports localize layout messages and suggestions but preserve
     // the underlying parser diagnostic for invalid source data.
-    fn suggestion(&self, issue: &CheckIssue) -> &'static str {
+    fn suggestion(&self, issue: &CheckIssue, path: &str) -> String {
         use CheckIssue::*;
         let l = |en, zh| self.lang.text(en, zh);
         match issue {
@@ -125,7 +116,7 @@ impl Output<'_> {
                 "Review the index privately. Obtain approval before untracking files and keep local copies.",
                 "私下核对索引，取得授权后再取消跟踪，保留本机副本。",
             ),
-            Ignore => l("Review .gitignore and add ", "核对 .gitignore 并加入 "),
+            Ignore => return format!("{}/{path}", l("Review .gitignore and add ", "核对 .gitignore 并加入 ")),
             Structure(_) => l(
                 "Restore the required file or directory at this path.",
                 "核对路径并恢复所需文件或目录。",
@@ -146,10 +137,21 @@ impl Output<'_> {
                 "Use <existing-domain>-<name>, common-<name> or a single word. Update references after renaming.",
                 "请使用已有领域-名称、common-名称或单个词，改名后同步引用。",
             ),
-            Description => l(
-                "Add a single description: line between opening and closing --- within the first 4 KiB.",
-                "在文件开头 4 KiB 内的两行 --- 之间写入单行 description: 简介。",
-            ),
+            Description => {
+                let bytes = kit_core::AGENTS_HEADER_BYTES;
+                return if self.lang.chinese() {
+                    format!("在文件开头 {bytes} 字节内的两行 --- 之间写入单行 description: 简介。")
+                } else {
+                    format!("Add a single description: line between opening and closing --- within the first {bytes} bytes.")
+                };
+            }
+            SkillDescription { max_chars } => {
+                return if self.lang.chinese() {
+                    format!("请填写非空 YAML 简介，最多 {max_chars} 字符。")
+                } else {
+                    format!("Supply a nonblank YAML description of at most {max_chars} characters.")
+                };
+            }
             SkillMetadata => l(
                 "Check YAML delimiters, supported fields, types and limits with wk skill.",
                 "用 wk skill 核对 YAML 边界、支持的字段、类型和长度限制。",
@@ -186,6 +188,6 @@ impl Output<'_> {
                 "Verify the linked path and workspace ID.",
                 "核对关联路径和工作区 ID。",
             ),
-        }
+        }.to_owned()
     }
 }

@@ -34,7 +34,7 @@ mod view;
 mod workspace;
 
 use config::Config;
-pub use discovery::{Capability, CapabilityKind, Search};
+pub use discovery::{AGENTS_HEADER_BYTES, Capability, CapabilityKind, Search};
 pub use error::{ConfigIssue, Error};
 use files::{Directory, ExclusiveFile as Lock};
 pub use language::Language;
