@@ -267,7 +267,14 @@ fn version_custom_classifications_and_registry_are_discoverable() {
     let v: Value = serde_json::from_str(&run(w, &["version"], true, 0)).unwrap();
     assert_eq!(v["schemaVersion"], 2);
     assert_eq!(v["result"], expected_version());
+    let before = snapshot(w);
+    run(w, &["task", "new", "bad", "--kind="], true, 2);
+    assert_eq!(before, snapshot(w));
+    for invalid in ["../x", "bad.kind", &"x".repeat(81)] {
+        denied(w, &["task", "new", "bad", "--kind", invalid]);
+    }
     for kind in [
+        "missing",
         "general",
         "dev",
         "debug",

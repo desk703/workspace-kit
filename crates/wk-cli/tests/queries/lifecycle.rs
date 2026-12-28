@@ -188,8 +188,26 @@ fn classification_and_messages_follow_language_without_granting_scope() {
                 .unwrap()
                 .starts_with(guide)
         );
-        let handoff = query(&dir, &["task", "show", "--handoff"]);
-        assert!(handoff["result"].get("authorization").is_none());
+        let warning = if lang == "zh" {
+            "授权尚未确认"
+        } else {
+            "Authorization unconfirmed"
+        };
+        for data in [
+            query(&dir, &["--lang", lang]),
+            query(&dir, &["task", "show", "--handoff", "--lang", lang]),
+        ] {
+            let result = &data["result"];
+            assert_eq!(result["authorization"], "");
+            assert!(
+                result["warnings"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|w| { w.as_str().is_some_and(|text| text.starts_with(warning)) }),
+                "{data}"
+            );
+        }
     }
     let created = run(
         &root,

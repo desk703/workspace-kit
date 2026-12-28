@@ -456,7 +456,7 @@ fn links_recheck_local_identity_and_exclusions_apply_to_all_sources() {
 fn edits_filter_related_domains_and_preserve_every_unrelated_byte() {
     let f = Fixture::new();
     let w = f.copy("team");
-    for opt in ["--domain", "--parent", "--repos", "--task-copies", "--kind"] {
+    for opt in ["--domain", "--parent", "--repos", "--task-copies"] {
         denied(&w, &["task", "new", "bad", opt, "missing"]);
     }
     query(&w, &["task", "new", "audit", "--owner", "Ada"]);
