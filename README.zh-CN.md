@@ -38,13 +38,15 @@
 
 | 层次 | 对象 | 解决什么问题 | 复用范围 |
 | --- | --- | --- | --- |
+| 协作 | Workspace | 哪些知识、能力和任务可以一起共享？ | 当前工作区 |
 | 知识 | Context | 团队共同遵循哪些约定？例如术语、写作规范、环境说明。 | 整个工作区 |
 | 知识 | Domain | 某类专业问题该如何判断？依据是什么？ | 涉及该领域的任务 |
 | 能力 | Skill | 一类工作按什么步骤推进，如何判断和验收？ | 同类工作流程 |
 | 能力 | Tool | 哪个操作可以独立、重复执行？ | 多个流程或领域 |
-| 工作 | Template | 新任务需要哪些初始材料和目录？ | 同类任务的起点 |
 | 工作 | Task | 这次要交付什么、允许做什么、进展如何？ | 一次工作及其交接 |
 | 环境 | Local | 个人路径映射、缓存和运行数据放在哪里？ | 当前本机副本 |
+
+Repo 是登记的外部资源，Local 用来隔离本机资料。配置属于工作区，归档属于任务生命周期。
 
 从一张任务卡开始就够了。比如一次退款评审的结论留在任务卡上，适用于所有订单的退款条件写入订单领域，反复使用的评审步骤整理为 Skill，查询订单状态的程序作为 Tool 独立维护。
 
@@ -79,7 +81,7 @@ flowchart LR
     A -->|正文引用| C
 ```
 
-任务通过卡头选择领域。Skill 和 Tool 通过名称前缀关联领域。一个 Skill 可以引用多个 Tool，同一个公共 Tool 也可以供不同领域的 Skill 使用。
+任务通过卡头选择领域。Tool 按命名前缀关联领域。标准 Skill 可按已知前缀关联领域，也可独立使用。一个 Skill 可以引用多个 Tool，同一个公共 Tool 也可以供不同领域的 Skill 使用。
 
 ## 渐进式加载
 
@@ -117,7 +119,7 @@ Agent A → 记录目标和授权 → 推进工作并更新任务卡 → Agent B
 | --- | --- |
 | `wk` | 我在哪里？当前任务的目标和权限是什么？ |
 | `wk find` | 有哪些领域、Skill 和 Tool 可以使用？ |
-| [`wk guide`](docs/usage.zh-CN.md#内置指引) | 创建或调整工作区对象时，有哪些建议和示例可以参考？ |
+| [`wk <类型>`](docs/usage.zh-CN.md#类型规范) | 创建或调整工作区对象时，有哪些建议和示例可以参考？ |
 | `wk task` | 如何创建、推进和接续任务？ |
 | `wk repo` | 相关源码和任务专用工作副本在哪里？ |
 | `wk workspace` | 如何建立工作区、关联其他工作区？ |
@@ -133,8 +135,10 @@ Agent A → 记录目标和授权 → 推进工作并更新任务卡 → Agent B
 wk check --json → 查看问题代码、路径和建议 → Agent 按授权修复 → 再次检查
 ```
 
-例如，`order-review` 被误写为 `oder-review` 时，wk 会报告找不到对应领域。Agent 需要查阅原有规则和引用，确认只是拼写错误后再更名并复查。至于一笔退款是否符合业务条件，仍要回到领域规则和实际证据。
+例如，工具 `order-query` 被误写为 `oder-query` 时，wk 会报告找不到对应领域。Agent 需要查阅原有规则和引用，确认只是拼写错误后再更名并复查。至于一笔退款是否符合业务条件，仍要回到领域规则和实际证据。
+
+旧工作区升级时，请查阅[破坏性变更](docs/usage.zh-CN.md#旧工作区升级)。任务分类只影响分类字段，额外材料和步骤需自行选择。
 
 从源码构建可运行 `cargo build --release --locked -p wk-cli`。Rust 应用也可以直接调用 [kit-core](crates/kit-core)，向它传入工作区的绝对路径。
 
-[最小工作区](examples/minimal) · [使用指南](docs/usage.zh-CN.md) · [工作区规范](docs/workspace.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md) · [设计决策](docs/design.zh-CN.md)
+[最小工作区](examples/minimal) · [使用指南](docs/usage.zh-CN.md) · [工作区规范](docs/workspace.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md) · [设计决策](docs/design.zh-CN.md) · [技术架构](docs/architecture.zh-CN.md)

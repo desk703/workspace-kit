@@ -29,7 +29,7 @@
 | 这个命令接受哪些参数？ | `wk help`、`wk --help`、`wk <类型> --help`、`wk task update --help` | 总览或指定命令的语法和选项 |
 | 结构和引用是否合规？ | `wk check --json` | 诊断级别、代码、路径和修复建议 |
 
-`wk version` 和 `wk update` 管理程序本身。`Entity`、`Capability` 可用于内部实现，无需引入 `wk entity` 或给每类补齐增删改查。配置属于 Workspace，Archive 是 Task 生命周期的一部分，Local 用于工作区或任务的本机隔离。
+`wk version` 和 `wk update` 管理程序本身。`Capability` 表示发现结果，无需引入 `wk entity` 或给每类补齐增删改查。配置属于 Workspace，Archive 是 Task 生命周期的一部分，Local 用于工作区或任务的本机隔离。
 
 ## D2 · 怎样发现实例并核对规范
 

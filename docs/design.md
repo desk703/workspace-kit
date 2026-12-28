@@ -29,7 +29,7 @@ An agent chooses a command by intent. To learn how to write a Skill, use `wk ski
 | Which arguments does a command accept? | `wk help`, `wk --help`, `wk <type> --help`, `wk task update --help` | An overview or syntax and options for a specific command |
 | Are the structure and references valid? | `wk check --json` | Severity, code, path and suggested repair |
 
-`wk version` and `wk update` manage the program itself. Keep `Entity` and `Capability` as implementation terms. Omit `wk entity` and generic create, read, update and delete verbs for every type. Configuration belongs to Workspace. Archive is a stage of the Task lifecycle. Local isolates runtime data for a workspace or task.
+`wk version` and `wk update` manage the program itself. Use `Capability` for discovery results. Omit `wk entity` and generic create, read, update and delete verbs for every type. Configuration belongs to Workspace. Archive is a stage of the Task lifecycle. Local isolates runtime data for a workspace or task.
 
 ## D2 · How to find instances and check conventions
 

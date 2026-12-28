@@ -1,6 +1,6 @@
 # 工作区规范 · wk check
 
-[English](workspace.md) · [首页](../README.zh-CN.md) · [使用指南](usage.zh-CN.md) · [JSON v2](client.zh-CN.md)
+[English](workspace.md) · [首页](../README.zh-CN.md) · [使用指南](usage.zh-CN.md) · [类型规范](usage.zh-CN.md#类型规范) · [JSON v2](client.zh-CN.md)
 
 > **本文是 `wk check` 检查规则的唯一依据。** 检查条件、诊断和修复方式以本页中文规范为准，英文版同步翻译。设计取舍见[决策记录](design.zh-CN.md)。
 
@@ -67,7 +67,7 @@ description: 核对问卷统计口径及引用来源。
 [最小工作区](../examples/minimal)除根指引外还需要 `workspace-kit.json` 和真实目录 `context/`。README 可选。`context/` 缺失，或已存在的 `repos/` 类型错误，报 `error / structure.invalid`。根 `local/` 存在时同样要求真实目录，不遍历内部数据。
 
 - **加载前提。** 最小标记为 `{"schemaVersion":2,"id":"studio","name":"Studio"}`。共享配置和可选 `workspace-kit.local.json` 须为不超过 64 KiB 的普通 JSON 文件，拒绝未知字段和尾随数据。共享配置可登记 `repositories`、`links`、`checks`、`exclude`。本机配置仅允许 `repositories`、`links`、`exclude`。
-- **ID。** 除下述 Skill 外，工作区、对象、任务分类和登记键使用 `^[a-z0-9][a-z0-9_-]{0,79}$`，且必须为本机有效文件名。名称非空。仓库标识用 `owner/repo`。关联工作区使用不同于自身的 ID 和相对根目录的路径。外部检查需要非空说明和命令，须另行审阅并显式运行。
+- **ID。** 除上述 Skill 外，工作区、对象、任务分类和登记键使用 `^[a-z0-9][a-z0-9_-]{0,79}$`，实际用作文件名时还须在本机有效。名称非空。仓库标识用 `owner/repo`。关联工作区使用不同于自身的 ID 和相对根目录的路径。外部检查需要非空说明和命令，须另行审阅并显式运行。
 - **范围。** 合并共享和本机 `exclude`，逐层按单个名称区分大小写匹配。`*` 匹配任意数量的字符，`?` 匹配一个字符，`[a-z]` 表示范围，`[^a-z]` 表示不在此范围内。模式不含路径分隔符。枚举跳过隐藏和排除项，直接访问受保护路径会被拒绝。被跳过的对象未经验证。若排除项使工作副本无法唯一确定，定位源码时仍须停止。
 
 ## 领域与能力

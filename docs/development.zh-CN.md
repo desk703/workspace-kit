@@ -16,17 +16,17 @@ cargo build --release --locked -p wk-cli
 - [wk-cli](../crates/wk-cli/src/main.rs) 解析命令、选择语言、格式化输出与退出码。默认英语，`--lang` 优先于 `WK_LANG`，可以放在命令前或命令选项中。仅 `auto` 依次读取 LC_ALL、LC_MESSAGES、LANG。三者皆空时，macOS 限时一秒读取当前用户的首选语言，Windows 读取用户界面语言，无法识别时使用英语。
 - [wk-release](../crates/wk-release/src/lib.rs) 让升级与打包共用版本、文件名和压缩包规则。[xtask](../crates/xtask) 负责报告、候选比对和打包。
 
-## 维护内置指引
+## 维护类型规范
 
-CLI 在编译时嵌入[双语 Markdown](../crates/wk-cli/guides)，启动页只列命令。以下约定适用于内置主题。工作区可以自行组织材料，建议不产生额外诊断。
+按[技术架构](architecture.zh-CN.md)定位模块。在 `crates/kit-core/src/<type>/spec.md` 和同目录 spec.zh-CN.md 维护每类唯一一对编写说明。CLI 在编译时嵌入，启动只列命令。
 
-1. 首行用一级标题概括用途，供目录显示。开头说明和相邻对象的分工。
+1. 首行一级标题用作 JSON 的 title。说明和相邻对象的分工。
 2. “检查规则”只摘要相关规范，区分错误、警告和未检查的事项。
 3. “建议”写明最小做法、适用条件和常见误区。区分外部工具的准备、使用及各自授权。
-4. “示例”沿用编辑工作室，写明相对路径和前提。在一个 `markdown` 围栏内放一份可复制的虚构文件，不含凭据。
+4. “示例”沿用编辑工作室，写明相对路径和前提。在一个 `markdown` 围栏内放一份可复制的虚构文件或卡头片段，不含凭据。
 5. “验证”给出只读检查、预期结果、人工判断项及操作示例的授权前提。
 
-新增主题时同步[内置目录](../crates/wk-cli/src/guide.rs)、[使用指南的主题链接](usage.zh-CN.md#内置指引)和[回归用例](../crates/wk-cli/tests/queries/guide.rs)。用例应覆盖两种语言的章节、命令、文本与 JSON、离线使用和错误。涉及启动或交接代码的变更，按[验证授权规则](#怎样验证)评估受影响的场景。
+调整入口时同步[命令定义](../crates/wk-cli/src/spec.rs)、[使用指南的规范链接](usage.zh-CN.md#类型规范)和[回归用例](../crates/wk-cli/tests/queries/spec.rs)。用例应覆盖两种语言的章节、命令、文本与 JSON、离线使用和错误。涉及启动或交接代码的变更，按[验证授权规则](#怎样验证)评估受影响的场景。
 
 ## 读取与写入
 
@@ -35,11 +35,11 @@ CLI 在编译时嵌入[双语 Markdown](../crates/wk-cli/guides)，启动页只�
 [调用方](client.zh-CN.md#rust-调用方)应同时保存物理根、工作区 ID、任务 ID 和原卡修订。每次操作都复核目录和配置。即使 ID 和内容相同，两份副本仍是独立的写入目标。
 
 - `Workspace::init` 选择已有目录，不向上搜索。保留本机材料、指引和忽略文件，检查本机设置，最后发布共享标记。初始化者共用 `.wk-write.lock`。失败时只清理本次创建且身份未变的对象，保留已被成功初始化采用的材料。
-- `wk` 在任务内只读当前卡。`wk find` 搜索可见入口，每份指引最多读开头 4096 字节。启动页只读入选的至多六份简介。`task list` 可组合筛选，计数在筛选前计算。`task show --handoff` 的授权摘要需回原卡核实。
+- `wk` 在任务内只读当前卡。`wk find` 搜索可见入口，领域和工具读前 4096 字节，Skill 按需解析 YAML 文件头（上限 1 MiB）。启动页只读入选的至多六份简介。`task list` 可组合筛选，计数在筛选前计算。`task show --handoff` 的授权摘要需回原卡核实。
 - `workspace.task_editor()` 提供 `create`、`preview`、`update`、`archive`、`restore`。`Workspace::preview` 和 `update` 共用上述校验。`Change` 的可选字段区分省略与显式清空。预览不取锁，用原修订提交后重新读取。归档卡只读，恢复后才能修改。
-- 新建时核对活动和归档区、模板、引用和父链，在目标卷的私有暂存目录复核名称冲突。模板根的 `directories.txt` 只作输入，子目录的同名材料占用输出位置。整目录移动拒绝链接、未迁出的仓库、Git 管理目录、其他工作区和受保护条目。不会通过跨卷复制删除来完成移动。
+- 新建时核对活动和归档区、分类、引用和父链，在目标卷的私有暂存目录复核名称冲突。仅写任务卡和接手指引。整目录移动拒绝链接、未迁出的仓库、Git 管理目录、其他工作区和受保护条目。不会通过跨卷复制删除来完成移动。
 - 按实际名称和请求名称逐级核对排除规则。Linux 在有排除项时需要本进程的 `/proc/self/fd`。Windows 拒绝重解析点，移动使用禁止覆盖目标、禁止跨卷复制的 `MoveFileExW`。
-- `workspace link/unlink` 和 `repo add/remove` 只改共享配置。移除前检查本机映射、活动任务、归档任务和模板引用。`repo path` 尊重任务指定副本。只有 `repo status` 和 `check --git` 调用本机 Git。
+- `workspace link/unlink` 和 `repo add/remove` 只改共享配置。移除前检查本机映射、活动任务、归档任务中的引用。`repo path` 尊重任务指定副本。只有 `repo status` 和 `check --git` 调用本机 Git。
 - `wk check` 按[检查规范](workspace.zh-CN.md)离线读取结构和声明，检查材料链接时不读附件正文。警告退出 0，发现错误时仍输出报告并退出 1。`check list` 只列说明，审阅后才可用 `check run NAME` 在工作区根执行指定程序并透传参数、输出和退出状态。
 
 写命令中 `--owner --dry-run` 缺少值。字面值写为 `--owner=--dry-run` 或 `--next=--lang=zh`。冲突的根、冲突的条件版本，以及启用后又取消预览或帮助，在访问工作区前退出 2。单独使用 `--dry-run=false` 会提交。锁冲突、清理失败、中断或写入后标准输出失败时，先核实原卡、两端目录和锁的归属，勿自动重试。

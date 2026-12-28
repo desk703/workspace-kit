@@ -1,6 +1,6 @@
 # Workspace conventions for wk check
 
-[中文](workspace.zh-CN.md) · [Home](../README.md) · [Usage](usage.md) · [JSON v2](client.md)
+[中文](workspace.zh-CN.md) · [Home](../README.md) · [Usage](usage.md) · [Type specifications](usage.md#type-specifications) · [JSON v2](client.md)
 
 > The [Chinese specification](workspace.zh-CN.md) is the single source of truth for `wk check`. This translation follows its checks, diagnostics and repairs. See the [decision record](design.md) for design trade-offs.
 
@@ -67,7 +67,7 @@ Keep one intact [standard package](https://agentskills.io/specification) in `ski
 A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.json` and a real `context/` directory. README is optional. Missing context or a wrong directory type at context or repos produces `error / structure.invalid`. If present, root `local/` must also be a real directory. Its contents are not inspected.
 
 - **Loading.** A minimal marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Shared configuration and optional `workspace-kit.local.json` must be regular JSON files of at most 64 KiB each. Unknown fields and trailing data are rejected. Shared configuration may declare `repositories`, `links`, `checks` and `exclude`. Local configuration allows only `repositories`, `links` and `exclude`.
-- **IDs.** Except for Skills as detailed below, workspace and object IDs, task classifications and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be valid local filenames. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
+- **IDs.** Except for Skills as detailed above, workspace and object IDs, task classifications and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be locally valid filenames when used on disk. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
 - **Scope.** Combine shared and local `exclude` patterns. Match individual names case-sensitively at every depth. Use `*` for zero or more characters, `?` for one character, `[a-z]` for a range and `[^a-z]` for its complement. Patterns cannot include path separators. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated. Stop checkout resolution if exclusions prevent an unambiguous selection.
 
 ## Domains and capabilities

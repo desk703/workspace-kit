@@ -2,7 +2,7 @@
 
 [简体中文](client.zh-CN.md) · [User guide](usage.md) · [Conventions](workspace.md)
 
-Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Version, guide and update checks omit workspace identity and paths. This is the shape of an initial view.
+Pass `--json` to a command. Decode the envelope before processing result. Require schemaVersion 2. The version identifies the binary. root is the absolute workspace root. workspace is a display name. Version, type specifications and update checks omit workspace identity and paths. This is the shape of an initial view.
 
 ```json
 {
@@ -16,7 +16,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk guide"]
+    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo"]
   }
 }
 ```
@@ -24,11 +24,9 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | Command | result |
 | --- | --- |
 | wk, workspace init | scope, location, rules, entries, commands. Optional task, goal, authorization, current, revision, repositories and warnings |
-| guide | overview and a topics array of stable id and localized title pairs |
-| guide TOPIC | id, title and body. The body contains one complete Markdown page including its heading |
+| workspace / context / domain / skill / tool / task / repo | id, title and body. The body contains one complete Markdown page including its heading |
 | find | Array of capabilities with kind (domain, skill or tool), id, path and optional domain and description. Domain entries and shared capabilities omit domain |
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
-| task templates | Array of kind and source summaries. With KIND, one object with card, instructions and optional directories and files |
 | task new/archive/restore | Task object |
 | task list | Array of task objects |
 | task show/update | task and revision. Full reads and previews include body. Handoff summaries can include header, goal, authorization, current, sections, related, handoff and warnings |
@@ -41,15 +39,26 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 
 A task has id, path, title, status and kind. Optional fields are parentId, owner, next, domain, relatedDomains, repositories, taskCopies and archived. Parent references are IDs. Resolve relative paths from root. revision identifies the exact card bytes. Use it with `--if-match`. A preview returns the current revision alongside proposed content.
 
-Treat missing optional fields as unknown or absent. Display strings, templates and diagnostics can vary by language. Never execute a returned string automatically. Read the original card before acting on summaries. Root discovery lists up to 12 domain entry points, then points to domains/. It does not enumerate cards.
+Treat missing optional fields as unknown or absent. Display strings, specifications and diagnostics can vary by language. Never execute a returned string automatically. Read the original card before acting on summaries. Root discovery lists up to 12 domain entry points, then points to domains/. It does not enumerate cards.
 
 Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally exit 1 and write diagnostics to stderr. A completed check with errors returns structured stdout and exits 1. A missing checkout reports state unavailable in repo status. Use check --git to fail on unavailable checkouts. Explicit check run streams the selected process, propagates positive exit codes and has no JSON mode.
 
-### Built-in guides
+### Type specifications
 
-Startup lists `wk guide` in `result.commands`. Request the index with `wk guide --json`. Select an id from workspace, context, domain, skill, tool, task or local. Use `wk guide task --json` for one page. Both envelopes contain only schemaVersion, version and result. A valid global `--root` option has no effect on the built-in content and never triggers workspace access. Unknown topics exit 2 with stderr only. Recommendations and examples vary by language. Never execute them automatically.
+Startup includes seven standalone type commands in `result.commands`. For example, `wk task --lang en --json` returns only schemaVersion, version and result. The result has id (task), title and body. A valid `--root` causes no workspace access. Standalone Guide and template queries and their JSON have been removed. Unsupported commands exit 2. Never execute examples automatically.
 
 ## Rust clients
+
+**Breaking Rust changes.** Pass `kit_core::Language::{English, Chinese}` to `Workspace::init` and `TaskEditor::create`. Remove uses of `TemplateLanguage`, `Template`, `TemplateIssue`, `Workspace::template`, `Workspace::templates`, `Error::Template`, `CheckIssue::TemplateDirectory` and `CheckIssue::Template`. Handle `Error::InvalidKind` and `CheckIssue::SkillMetadata`. Rust callers pass the classification explicitly. The CLI defaults to general. Use this example only after permission to create a task.
+
+```rust
+use kit_core::{Change, Language, Task, TaskId, Workspace};
+
+fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
+    let id = TaskId::new("review")?;
+    ws.task_editor().create(&id, "prd", Language::English, &Change::default())
+}
+```
 
 Use an absolute path with `kit-core`. Use `Workspace::open` for an exact root or `Workspace::discover` for a supplied starting directory. Retain `root()`, `id()`, the task ID and the original `Revision` together. Preview and conditionally commit on the same handle. `Workspace::preview` and `Workspace::update` use the same configuration, exclusion and reference checks as `task_editor()`. On `Error::Conflict` preserve the draft, select the root again and reread the card. `check()` is offline. Request `check_git()` explicitly. `check_command()` returns an argument vector for the host to authorize.
 
@@ -59,7 +68,7 @@ Use an absolute path with `kit-core`. Use `Workspace::open` for an exact root or
 
 ### Offline validation
 
-A completed `wk check --json` writes `result.ok` and the `result.findings` array to stdout. No findings yields `[]`. Each finding contains `level`, `code`, `path`, `message` and `suggestion`. Use levels and codes for decisions. Text varies by language and may retain a parser's original diagnostic. Paths are workspace-relative. Link errors use the registered key. Excluded template outputs report the template source and exclusion reason without the protected name.
+A completed `wk check --json` writes `result.ok` and the `result.findings` array to stdout. No findings yields `[]`. Each finding contains `level`, `code`, `path`, `message` and `suggestion`. Use levels and codes for decisions. Text varies by language and may retain a parser's original diagnostic. Paths are workspace-relative. Link errors use the registered key.
 
 Warnings alone leave the exit code at 0. Errors set `ok=false` and exit 1 with a report on stdout. Loading failures exit 1 and usage errors exit 2, both with stderr only. Require a complete report before accepting a check. Plain `wk check` prints `OK` when there are no findings. Only `--git` requests local Git inspection. `check list` returns descriptions. `check run NAME` forwards the external command’s streams and exit status and rejects JSON.
 
@@ -71,16 +80,16 @@ If initialization succeeded but the subsequent read, lock release or output fail
 
 ### Task operations
 
-- `task templates` returns a summary array. `task templates KIND` returns one template. Creation must still validate the actual ID, overrides and write conditions.
+- `task new ID` writes only TASK.md and AGENTS.md with status planned. The classification field kind defaults to general. Use `task list --kind KIND` for exact matching.
 - `task new ID`, `task archive ID` and `task restore ID` return a task directly. Inspect `result.path` and `result.archived`. Read the revision with `task show ID`, adding `--archived` for the archive. Restore before editing an archived task.
 - `task update [ID] --dry-run` returns `result.task`, the proposed `result.body` and the **original** `result.revision`. Commit the same edits against the same root and ID with that revision as `--if-match`. Success returns the new revision and omits the body. Reread and confirm on a conflict. Equal revisions can identify identical copies or content that changed and was later restored.
-- Omitted options retain the original or template value. Explicit empty values such as `--owner=` clear optional fields. Use commas for lists. Use `--owner=--dry-run`, `--next=--help` or `--root=--dry-run` for literal option text. A separate option or `--` cannot stand in for a missing write argument, even with surrounding whitespace. An empty `--if-match=` is a usage error with exit 2. Missing changes, invalid references, busy locks and stale revisions exit 1 with diagnostics on stderr only.
+- Omitted update options retain the original value. Explicit empty values such as `--owner=` clear optional fields. Use commas for lists. Use `--owner=--dry-run`, `--next=--help` or `--root=--dry-run` for literal option text. A separate option or `--` cannot stand in for a missing write argument, even with surrounding whitespace. An empty `--if-match=` is a usage error with exit 2. Missing changes, invalid references, busy locks and stale revisions exit 1 with diagnostics on stderr only.
 
 **Rejection before a write.** `--owner --dry-run` lacks a value and exits 2 before accessing the workspace. Conflicting nonempty roots or revisions, clearing an earlier nonempty constraint, or disabling an enabled preview or help flag also cause exit 2. Identical repeats and ordinary field overrides are allowed. Read-only `task list --query --help` still searches for the literal term.
 
 **Output failure.** If a successful create, update commit, archive or restore cannot write or flush stdout, the CLI exits 1. Stderr states that the change was committed and includes the I/O cause. JSON may be partial. Reread the actual location and revision using the same root and ID before deciding what to do. Never retry automatically. Queries, previews and help do not claim a commit on delivery failure.
 
-Build the argument vector in order, with global flags, the command, its positional argument and command flags. A `--` ends the current flag set. Later flags cannot restart command selection. Explicit roots collapse parent segments before resolving remaining links. Verify the physical `root` in both preview and commit responses. Template path arrays preserve original spelling. Equivalent Unicode directory names can resolve to one physical directory. The template root manifest `directories.txt` is omitted from `files`. A directory with that name can appear in `directories`. The destination volume can have different naming rules. Creation rechecks output conflicts and local ignore files there. Conflicts with reserved output slots, cross-filesystem moves and moves involving update locks, nested checkouts or Git administrative data exit 1. Do not retry with a case variant.
+Build the argument vector in order, with global flags, the command, its positional argument and command flags. A `--` ends the current flag set. Later flags cannot restart command selection. Explicit roots collapse parent segments before resolving remaining links. Verify the physical `root` in both preview and commit responses. Creation checks both files and exclusions on the destination volume. Conflicts with reserved output slots, cross-filesystem moves and moves involving update locks, nested checkouts or Git administrative data exit 1. Do not retry with a case variant.
 
 **Language selection.** `--lang zh` and `--lang en` work both before and after `task list` without changing the JSON schema.
 

@@ -38,13 +38,15 @@ Compare the answer with `task/export/TASK.md`. The new session should know the c
 
 | Layer | Object | Question it answers | Scope |
 | --- | --- | --- | --- |
+| Collaboration | Workspace | Which knowledge, capabilities and tasks belong together? | This workspace |
 | Knowledge | Context | What conventions, terminology and environment notes does the team share? | The whole workspace |
 | Knowledge | Domain | How do we decide a specialist question, and on what evidence? | Tasks involving that domain |
 | Capabilities | Skill | What steps, decisions and acceptance criteria guide the work? | A recurring workflow |
 | Capabilities | Tool | What operation can run independently and repeatedly? | Multiple workflows or domains |
-| Work | Template | Which files and directories should a new task start with? | Tasks of the same kind |
 | Work | Task | What are we delivering, what is authorized and where did we stop? | One assignment and its handoffs |
 | Environment | Local | Where do personal path mappings, caches and runtime data belong? | This checkout |
+
+Repo is a registered external resource. Local isolates machine data. Configuration belongs to the workspace and archiving belongs to the task lifecycle.
 
 Start with one card. A refund review can leave its verdict on the card, record general eligibility rules in the order domain, capture the review procedure in a skill and maintain the order lookup program as a separate tool.
 
@@ -79,7 +81,7 @@ flowchart LR
     A -->|references| C
 ```
 
-A task selects domains in its card header. Skills and tools use name prefixes to associate with domains. A skill can reference several tools in its instructions, and skills across domains can share the same tool.
+A task selects domains in its card header. Tools use name prefixes to associate with domains. Standard skills can use a known prefix or stand alone. A skill can reference several tools in its instructions, and skills across domains can share the same tool.
 
 ## Progressive disclosure
 
@@ -117,7 +119,7 @@ Commands follow the questions an agent needs to answer as work progresses.
 | --- | --- |
 | `wk` | Where am I? What is the current goal and scope? |
 | `wk find` | Which domains, skills and tools are available? |
-| [`wk guide`](docs/usage.md#built-in-guides) | What practices and examples can help me create or change a workspace object? |
+| [`wk <type>`](docs/usage.md#type-specifications) | What practices and examples can help me create or change a workspace object? |
 | `wk task` | How do I create, advance and resume a task? |
 | `wk repo` | Where are the source repositories and task-specific checkouts? |
 | `wk workspace` | How do I initialize a workspace and link to others? |
@@ -133,8 +135,10 @@ Discovery and queries are read-only by default. Agents can request structured re
 wk check --json → Review codes, paths and suggestions → Make authorized repairs → Check again
 ```
 
-For example, if someone misspells `order-review` as `oder-review`, wk can flag the unknown domain. The agent checks the existing rules and references before correcting the typo and rerunning the check. Deciding whether a particular refund qualifies still requires domain rules and evidence.
+For example, if someone misspells the tool `order-query` as `oder-query`, wk can flag the unknown domain. The agent checks the existing rules and references before correcting the typo and rerunning the check. Deciding whether a particular refund qualifies still requires domain rules and evidence.
+
+For existing workspaces, review the [breaking changes](docs/usage.md#upgrading-existing-workspaces). Task classification only changes the Kind field. Choose additional materials and steps explicitly.
 
 Build from source with `cargo build --release --locked -p wk-cli`. Rust applications can also pass an absolute workspace path directly to [kit-core](crates/kit-core).
 
-[Minimal workspace](examples/minimal) · [User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md) · [Design decisions](docs/design.md)
+[Minimal workspace](examples/minimal) · [User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md) · [Design decisions](docs/design.md) · [Architecture](docs/architecture.md)

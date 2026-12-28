@@ -2,7 +2,7 @@
 
 [简体中文](usage.zh-CN.md) · [Home](../README.md) · [Workspace conventions](workspace.md) · [JSON v2](client.md)
 
-This guide covers the current CLI. Use `wk guide <topic>` for authoring guidance. The [design decisions](design.md) describe the planned per-type commands and migration.
+Use `wk help` or `wk --help` for the overview, `wk <type>` for conventions and `wk <type> --help` or an operation’s `--help` for syntax. See the [design decisions](design.md).
 
 ## Install wk
 
@@ -31,7 +31,6 @@ domains/<id>/AGENTS.md              Decision rules, evidence and sources
 skills/<id>/SKILL.md                Reusable method, optionally with scripts and resources
 tools/<id>/AGENTS.md                Operation, requirements and risks
 
-templates/task/<kind>/TASK.md       Custom task template
 task/<id>/AGENTS.md                 Instructions for taking over this task
 task/<id>/TASK.md                   Goal, authorization, status, evidence and next step
 archive/<id>/                       Archived task folder, restore before updating
@@ -50,7 +49,7 @@ task/<id>/local/                    Private inputs and runtime files for this ta
 
 ## Writing the root AGENTS.md
 
-Adapt this example to your team. It uses current commands. The [full default instructions](../crates/kit-core/src/workspace.en.txt) generated at initialization also cover local isolation and updates.
+Adapt this example to your team. It uses current commands. The [full default instructions](../crates/kit-core/src/workspace/workspace.en.txt) generated at initialization also cover local isolation and updates.
 
 ```markdown
 # Start here
@@ -62,9 +61,9 @@ Inside a task read TASK.md for the goal, scope, authorization, progress and next
 Outside a task use wk task list only to look for work. Never assume a default task.
 Use wk find as needed. Follow domain guides to methods, tool instructions and sources.
 
-Keep questions and reviews read-only. Creating tasks or subtasks requires explicit permission.
-Check authorization before using tools or expanding scope. Consult the relevant wk guide
-topic before creating or changing workspace objects. Run wk check --json at handoff
+Keep questions, discussions and reviews read-only. Creating tasks or subtasks requires explicit permission.
+Get permission before running external tools or expanding scope. Check wk <type>
+before creating or changing workspace objects. Run wk check --json at handoff
 and before and after structural changes. Record authorized decisions, evidence and
 next steps on the original card. Keep local settings, private material and checkouts out of Git.
 ```
@@ -79,21 +78,28 @@ Put stable rules at the root, local steps in task instructions and facts on the 
 | Which domains, skills and tools are available? | `wk find`, `wk find survey`, `wk find --kind tool --json` | Visible `domain`, `skill` and `tool` entries across this workspace. Matches IDs or descriptions, including outside the current task |
 | Which tasks involve research? | `wk task list --domain research` | Primary and related domains. Filter IDs or titles with `--query`. Select the archive with `--archived` |
 | What was authorized? | `wk task show first-review` | Original card. Add `--handoff` for a summary. Check nested progress notes on the card itself |
-| Which template fits? | `wk task templates`, `wk task templates dev` | List or preview templates. Workspace templates override built-ins of the same kind |
 | What repositories, workspaces and checks are registered? | `wk repo list`, `wk workspace list`, `wk check list` | Repository registrations, direct workspace links and check descriptions respectively |
-| How do I author and validate entries? | `wk guide tool`, `wk check --json` | The guide provides recommendations. The check validates the current workspace offline |
+| How do I author and validate entries? | `wk tool`, `wk check --json` | The type command provides conventions. The check validates the current workspace offline |
 
 In the [editorial workspace](../examples/team-en), `wk find percentage` returns the verification skill and ratio tool. `wk find invitations` cannot match a word found only in the skill body. If a query comes up empty, try words from IDs or descriptions, browse by kind and use `--json` to check `incomplete` and `warnings`. Follow references or use local text search for document contents.
 
-## Built-in guides
+## Type specifications
 
-`wk guide` lists topics offline, even before initialization. Read only the relevant page. These links open the exact text shipped with the program.
+Run the type command alone for offline reading, including outside a workspace. Both `--lang en` and `--json` work without scanning instances. The following pages are the authoring sources embedded in the CLI. The [workspace specification](workspace.md) defines check criteria.
 
-[Workspace](../crates/wk-cli/guides/workspace.md) · [Context](../crates/wk-cli/guides/context.md) · [Domain](../crates/wk-cli/guides/domain.md) · [Skill](../crates/wk-cli/guides/skill.md) · [Tool](../crates/wk-cli/guides/tool.md) · [Task](../crates/wk-cli/guides/task.md) · [Local data](../crates/wk-cli/guides/local.md)
+[`wk workspace`](../crates/kit-core/src/workspace/spec.md) · [`wk context`](../crates/kit-core/src/context/spec.md) · [`wk domain`](../crates/kit-core/src/domain/spec.md) · [`wk skill`](../crates/kit-core/src/skill/spec.md) · [`wk tool`](../crates/kit-core/src/tool/spec.md) · [`wk task`](../crates/kit-core/src/task/spec.md) · [`wk repo`](../crates/kit-core/src/repo/spec.md)
 
 Before adding an existing tool, check `wk find --kind tool` for overlap. Read the tool guide, create an authorized entry and verify it with `wk check --json` and `wk find`. Check permissions separately for documenting, installing and running the tool.
 
+## Upgrading existing workspaces
+
+Two breaking changes affect older instructions and scripts. Replace the removed `wk guide` with the relevant type command. Local rules appear under `wk workspace` and `wk task`. The `wk task templates` command and template behavior have also been removed. An existing `templates/` is an ordinary directory. Kit leaves existing cards, instructions, attachments and directories intact. Organize them only with permission.
+
+Extra guidance, attachments and directories are no longer generated. Keep team conventions in Context and specialist evidence in Domain. Use standard Skills for repeated workflows and Tools for independent operations. Choose workflows explicitly. With permission, write task-specific steps in its AGENTS.md. Keep each intact package in `skills/<name>/`. The host controls loading. Use the longest known whole prefix for optional domain association. Unknown prefixes remain discoverable. See [Agent Skills](workspace.md#agent-skills).
+
 ## Tasks
+
+With permission, `wk task new order-refund --kind prd` creates only a planned TASK.md and handoff AGENTS.md. It grants no execution authority. Classification defaults to general. Valid custom values need no registration. Filter with `wk task list --kind prd`. The entry selector in `wk find --kind skill` is independent.
 
 The following commands create a task and a child task. Both need explicit authorization. The last command previews the update.
 
@@ -105,7 +111,7 @@ wk task show verify --handoff --json
 wk task update verify --status active --next "Check sources" --dry-run
 ```
 
-Within the task, omit its ID for show and update. Read the full card with `wk task show`. Check authorization and pass the last revision to `--if-match REV` when applying an update. Use an empty value to clear a reference. See `wk task update --help` for options and [tasks and templates](workspace.md#tasks-and-templates) for file formats.
+Within the task, omit its ID for show and update. Read the full card with `wk task show`. Check authorization and pass the last revision to `--if-match REV` when applying an update. Use an empty value to clear a reference. See `wk task update --help` for options and [tasks](workspace.md#tasks) for file formats.
 
 Try a handoff. Ask the first session to record on the export card that the goal is to export orders to CSV, only planning is authorized and the next step is to confirm column names. Start a fresh session in `task/export/` and ask it to run `wk` and read the card. It should know the column names are undecided and coding is outside scope.
 
@@ -115,8 +121,8 @@ Archive with `wk task archive verify`, find it with `wk task list --archived` an
 
 Register a repository with `wk repo add api example/api`. For an isolated checkout, run `wk task update export --repos api --task-copies api` and prepare the [required copy](workspace.md#sharing-and-isolation) separately. This command records the requirement only.
 
-- `wk repo path api` locates a checkout. A missing required copy blocks fallback to the shared checkout. Verify the branch and revision with `wk repo status --task export` before editing. Inside a task, list, path and status default to that task. Git checks the origin owner/repo suffix without authenticating the server. Upstream differences use local references.
-- `wk repo remove api` drops the registration. Clear references in active and archived cards, template headers and local mappings first. An incomplete inventory blocks removal.
+- `wk repo path api` locates a checkout. Stop if the required copy is missing. Use Git for cloning, worktrees, comparison, commits and pushes. Verify the branch and revision with `wk repo status --task export` before editing. Inside a task, list, path and status default to that task. Git checks the origin owner/repo suffix without authenticating the server. Upstream differences use local references.
+- `wk repo remove api` drops the registration. Clear references in active and archived cards and local mappings first. An incomplete inventory blocks removal.
 - `wk check --git` includes checkout verification. `wk check list` lists external checks. Only `wk check run NAME` executes a selected command from the workspace root. Review it first.
 
 ## Sharing an existing workspace

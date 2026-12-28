@@ -2,7 +2,7 @@
 
 [English](client.md) · [使用指南](usage.zh-CN.md) · [规范](workspace.zh-CN.md)
 
-加 `--json` 后先核对 schemaVersion 为 2，再按命令读取 result。version 是程序版本。root 为工作区绝对路径，workspace 为显示名称。version、guide 和 update 查询省略工作区身份及路径。最小根视图如下。
+加 `--json` 后先核对 schemaVersion 为 2，再按命令读取 result。version 是程序版本。root 为工作区绝对路径，workspace 为显示名称。version、类型规范和 update 查询省略工作区身份及路径。最小根视图如下。
 
 ```json
 {
@@ -16,7 +16,7 @@
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk task templates", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk guide"]
+    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo"]
   }
 }
 ```
@@ -24,11 +24,9 @@
 | 命令 | result |
 | --- | --- |
 | wk、workspace init | scope、location、rules、entries、commands。按需提供 task、goal、authorization、current、revision、repositories 和 warnings |
-| guide | overview 和 topics 数组，每项含稳定的 id 与本地化的 title |
-| guide TOPIC | id、title、body。body 为单个主题的 Markdown 全文，含标题 |
+| workspace / context / domain / skill / tool / task / repo | id、title、body。body 为单个类型的 Markdown 全文，含标题 |
 | find | 能力数组。每项包含 kind（domain、skill 或 tool）、id、path，可选 domain 和 description。领域本身及公共能力省略 domain |
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
-| task templates | 类型与来源摘要数组。指定 KIND 时返回单个模板，含 card、instructions 和可选的 directories、files |
 | task new/archive/restore | 任务对象 |
 | task list | 任务对象数组 |
 | task show/update | task、revision。完整读取和预览带 body。交接摘要按需返回 header、goal、authorization、current、sections、related、handoff、warnings |
@@ -41,15 +39,26 @@
 
 任务对象含 id、path、title、status、kind。可选 parentId、owner、next、domain、relatedDomains、repositories、taskCopies、archived。父任务按 ID 关联。相对路径基于 root。revision 取自原卡完整字节，更新时传给 `--if-match`。预览随拟修改内容返回当前版本。
 
-缺失字段表示未提供。显示文本、模板和诊断可随语言变化。根视图最多列出 12 个领域入口，更多时指向 domains/。不扫描全部任务。不要自动执行返回的信息，按摘要操作前核对原卡。
+缺失字段表示未提供。显示文本、规范和诊断可随语言变化。根视图最多列出 12 个领域入口，更多时指向 domains/。不扫描全部任务。不要自动执行返回的信息，按摘要操作前核对原卡。
 
 成功退出 0，参数错误退出 2，其他失败通常退出 1 并写入标准错误。完成检查且发现错误时，标准输出仍提供结构化诊断，退出 1。仓库不可用时 repo status 返回 unavailable，需要失败退出时使用 check --git。check run 透传外部输出及正退出码，不支持 JSON。
 
-### 内置指引
+### 类型规范
 
-启动视图的 `result.commands` 包含 `wk guide`。用 `wk guide --json` 取得目录，按 id 选择 workspace、context、domain、skill、tool、task 或 local。用 `wk guide task --json` 取得单页。两种结果都只含 schemaVersion、version 和 result。有效的全局 `--root` 参数不影响内置内容，也不会触发工作区访问。未知主题退出 2，仅写标准错误。建议和示例按语言变化，不应自动执行。
+启动的 `result.commands` 列出七个独立类型命令。例 `wk task --lang zh --json` 只返回 schemaVersion、version 和 result，结果键为 id（task）、title、body。有效的 `--root` 不触发访问。已移除独立 Guide 和模板查询的 JSON 及命令。旧命令按不支持的命令退出 2。不要自动执行示例。
 
 ## Rust 调用方
+
+**Rust 破坏性变更。** `Workspace::init` 和 `TaskEditor::create` 的语言改用 `kit_core::Language::{English, Chinese}`。移除 `TemplateLanguage`、`Template`、`TemplateIssue`、`Workspace::template`、`Workspace::templates`、`Error::Template`、`CheckIssue::TemplateDirectory` 和 `CheckIssue::Template`。处理无效分类 `Error::InvalidKind` 和元数据警告 `CheckIssue::SkillMetadata`。Rust 调用方显式传分类，CLI 默认 general。下例仅在获得建卡授权后使用。
+
+```rust
+use kit_core::{Change, Language, Task, TaskId, Workspace};
+
+fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
+    let id = TaskId::new("review")?;
+    ws.task_editor().create(&id, "prd", Language::English, &Change::default())
+}
+```
 
 `kit-core` 接受绝对路径。用 `Workspace::open` 锁定明确根，或用 `Workspace::discover` 从显式起点查找。调用方同时保存 `root()`、`id()`、任务 ID 和原卡 `Revision`，在同一工作区句柄上预览并有条件提交。`Workspace::preview` 和 `Workspace::update` 与 `task_editor()` 共用完整的配置、排除和引用检查。`Error::Conflict` 表示原有状态不能继续沿用，请保留草稿，重新选择根并重读原卡。`check()` 默认离线，`check_git()` 需明确授权。`check_command()` 只返回参数，由调用方决定是否执行。
 
@@ -59,7 +68,7 @@
 
 ### 离线检查
 
-`wk check --json` 完成时在标准输出提供 `result.ok` 和数组 `result.findings`。无问题时数组为 `[]`。每项包含 `level`、`code`、`path`、`message` 和 `suggestion`。按级别与代码处理，文案会随语言变化，底层解析原因可能保留原文。路径相对于工作区，关联错误使用登记键。被排除的模板输出只报告模板来源与排除原因。
+`wk check --json` 完成时在标准输出提供 `result.ok` 和数组 `result.findings`。无问题时数组为 `[]`。每项包含 `level`、`code`、`path`、`message` 和 `suggestion`。按级别与代码处理，文案会随语言变化，底层解析原因可能保留原文。路径相对于工作区，关联错误使用登记键。
 
 无错误时退出 0，警告不改变成功状态。有错误时 `ok=false`，仍须解析标准输出，进程退出 1。工作区加载失败退出 1，参数错误退出 2，两者只写标准错误。未输出完整报告时不得按通过处理。`wk check` 的文本形式在没有问题时输出 `OK`。仅 `--git` 请求本地 Git 核验。`check list` 返回说明，`check run NAME` 转交外部命令输出与退出状态，拒绝 JSON。
 
@@ -71,16 +80,16 @@
 
 ### 任务操作
 
-- `task templates` 返回摘要数组，`task templates KIND` 返回一个模板对象。预览成功后，实际 ID、覆盖字段和写入条件仍须校验。
+- `task new ID` 仅写 TASK.md 和 AGENTS.md，status 为 planned，kind 仅作分类，默认 general。用 `task list --kind KIND` 精确匹配。
 - `task new ID`、`task archive ID` 和 `task restore ID` 直接返回任务对象。检查 `result.path` 和 `result.archived`。需要修订时重新 `task show ID`，归档卡另加 `--archived`。归档卡需先恢复才能修改。
 - `task update [ID] --dry-run` 返回 `result.task`、拟写入的 `result.body` 和**原卡**的 `result.revision`。提交时保留相同改动和根、ID，传入原修订作为 `--if-match`。成功后返回新修订，省略正文。并发冲突时重读并确认，版本相同不能区分物理副本或先改后还原。
-- 省略可选参数会保留原值或模板值。显式传 `--owner=` 等空值可以清除可选字段。多值字段用英文逗号分隔。写入选项文本请使用 `--owner=--dry-run`、`--next=--help` 或 `--root=--dry-run`。独立的选项名或 `--` 不能用作缺失的写入参数值，包括两端带空白的情形。空 `--if-match=` 属参数错误，退出 2。无改动、无效引用、锁忙、版本过期等操作错误退出 1，仅输出标准错误。
+- 更新时省略可选参数会保留原值。显式传 `--owner=` 等空值可以清除可选字段。多值字段用英文逗号分隔。写入选项文本请使用 `--owner=--dry-run`、`--next=--help` 或 `--root=--dry-run`。独立的选项名或 `--` 不能用作缺失的写入参数值，包括两端带空白的情形。空 `--if-match=` 属参数错误，退出 2。无改动、无效引用、锁忙、版本过期等操作错误退出 1，仅输出标准错误。
 
 **写入前的拒绝条件。**  `--owner --dry-run`  缺少值，在访问工作区之前退出 2。写入时重复指定不同的非空根或修订、给出非空值后再清空、先开启再关闭预览或帮助也会退出 2。同值重复和普通字段覆盖仍可用。只读的 `task list --query --help` 保留搜索含义。
 
 **输出失败。** 建卡、更新提交、归档或恢复成功后，标准输出写入或刷新失败仍退出 1。标准错误会注明已写入及 I/O 原因。客户端可能只收到部分 JSON。请按原根和 ID 重新读取实际位置及修订，再决定下一步。切勿直接重试。查询、预览和帮助输出失败不会宣称已提交。
 
-客户端应将全局参数、命令、位置参数和命令选项分开组装。`--` 终止当前组选项，后续不能通过另一组选项重新选择写命令。明确根先按文本折叠父级段，再解析剩余链接。请在预览与提交时都核对返回的物理 `root`。模板路径数组保留原始拼写，等价的 Unicode 目录可能只对应一个物理目录。模板根的 `directories.txt` 不列入 `files`，同名目录可以出现在 `directories` 中。目标卷命名规则可能不同，创建时会重新检查输出冲突与本机忽略文件。保留位置别名冲突、跨文件系统移动或移动时遇到更新锁、嵌套仓库和 Git 管理目录会退出 1，不能通过改写大小写重试。
+客户端应将全局参数、命令、位置参数和命令选项分开组装。`--` 终止当前组选项，后续不能通过另一组选项重新选择写命令。明确根先按文本折叠父级段，再解析剩余链接。请在预览与提交时都核对返回的物理 `root`。建卡在目标卷核对两个输出及排除项。保留位置别名冲突、跨文件系统移动或移动时遇到更新锁、嵌套仓库和 Git 管理目录会退出 1，不能通过改写大小写重试。
 
 **语言选项。** `--lang zh` 和 `--lang en` 可置于 `task list` 前后。JSON 结构保持不变。
 

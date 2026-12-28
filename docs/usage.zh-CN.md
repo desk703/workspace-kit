@@ -2,7 +2,7 @@
 
 [English](usage.md) · [首页](../README.zh-CN.md) · [工作区规范](workspace.zh-CN.md) · [JSON v2](client.zh-CN.md)
 
-本页只列当前可用的命令。编写规范用 `wk guide <主题>` 查阅。各类型的独立规范入口及迁移计划见[设计决策](design.zh-CN.md)。
+用 `wk help` 或 `wk --help` 看总览，用 `wk <类型>` 看规范，用 `wk <类型> --help` 或具体操作的 `--help` 查语法。参见[设计决策](design.zh-CN.md)。
 
 ## 安装 wk
 
@@ -31,7 +31,6 @@ domains/<id>/AGENTS.md              专业规则、依据及原始资料入口
 skills/<id>/SKILL.md                可复用的工作方法，可随附脚本和资料
 tools/<id>/AGENTS.md                独立操作的用法、依赖和风险
 
-templates/task/<kind>/TASK.md       自定义任务模板
 task/<id>/AGENTS.md                 如何接手这项工作
 task/<id>/TASK.md                   目标、授权、状态、证据和下一步
 archive/<id>/                       归档后的任务目录，恢复后才能更新
@@ -50,7 +49,7 @@ task/<id>/local/                    仅本任务使用的本机材料
 
 ## 编写根 AGENTS.md
 
-以下示例可按团队需要改写。它只使用当前命令。初始化生成的[完整默认指引](../crates/kit-core/src/workspace.zh-CN.txt)另含本机隔离与升级提示。
+以下示例可按团队需要改写。它只使用当前命令。初始化生成的[完整默认指引](../crates/kit-core/src/workspace/workspace.zh-CN.txt)另含本机隔离与升级提示。
 
 ```markdown
 # 工作入口
@@ -62,8 +61,8 @@ Skill 说明做法，Tool 提供独立操作，Task 记录本次交付与进度�
 没有当前任务时，仅在需要找工作时运行 wk task list，不默认接手。
 用 wk find 按需找入口，沿领域指引读取相关方法、工具说明和原始证据。
 
-咨询和审阅保持只读。建卡或建子任务须明确授权。运行工具或扩大范围前核对权限。
-创建或调整工作区对象前用 wk guide 查相应主题。接管或变更结构前后用 wk check --json。
+咨询、讨论和审阅保持只读。建卡或建子任务须明确授权。运行外部工具或扩大范围前须明确授权。
+创建或调整工作区对象前用 wk <类型> 查规范。接管或变更结构前后用 wk check --json。
 获准推进后，将决定、证据和下一步写回原卡。本机配置、私有材料和检出不提交。
 ```
 
@@ -77,21 +76,28 @@ Skill 说明做法，Tool 提供独立操作，Task 记录本次交付与进度�
 | 有哪些领域、技能和工具？ | `wk find`、`wk find 问卷`、`wk find --kind tool --json` | 当前工作区内可见的 `domain`、`skill`、`tool`，按 ID 或简介匹配，范围可超出当前任务 |
 | 哪些任务涉及研究？ | `wk task list --domain research` | 主领域或关联领域。`--query` 查 ID 或标题，用 `--archived` 查归档区 |
 | 上次允许做到哪一步？ | `wk task show first-review` | 读取原卡。`--handoff` 返回交接摘要，嵌套的进展细节要回原卡核实 |
-| 该从哪个模板开始？ | `wk task templates`、`wk task templates dev` | 列出或预览模板，同名工作区模板覆盖内置模板 |
 | 有哪些仓库、工作区和外部检查？ | `wk repo list`、`wk workspace list`、`wk check list` | 分别查询登记、直接关联和检查说明 |
-| 如何编写入口，结构是否合规？ | `wk guide tool --lang zh`、`wk check --json` | 前者给建议，后者离线检查当前工作区 |
+| 如何编写入口，结构是否合规？ | `wk tool --lang zh`、`wk check --json` | 前者提供规范，后者离线检查当前工作区 |
 
 在[编辑工作室](../examples/team)中，`wk find 分母` 能找到核验技能和比例工具。`wk find 回收数` 找不到只出现在技能正文中的词。空结果时换用 ID 或简介中的词，也可按类型查找，加 `--json` 核对 `incomplete` 和 `warnings`。要找知识正文，沿指引打开文件或使用本地文本搜索。
 
-## 内置指引
+## 类型规范
 
-`wk guide --lang zh` 离线列出主题，初始化前也可用。只读所需的那一页。下列链接指向随程序发布的原文。
+不带子命令即可离线阅读，支持 `--lang zh` 和 `--json`，工作区外也可用，不扫描实例。下列链接是程序内嵌的权威编写说明。检查判据以[检查规范](workspace.zh-CN.md)为准。
 
-[工作区](../crates/wk-cli/guides/workspace.zh-CN.md) · [共享知识](../crates/wk-cli/guides/context.zh-CN.md) · [领域](../crates/wk-cli/guides/domain.zh-CN.md) · [技能](../crates/wk-cli/guides/skill.zh-CN.md) · [工具](../crates/wk-cli/guides/tool.zh-CN.md) · [任务](../crates/wk-cli/guides/task.zh-CN.md) · [本机数据](../crates/wk-cli/guides/local.zh-CN.md)
+[`wk workspace`](../crates/kit-core/src/workspace/spec.zh-CN.md) · [`wk context`](../crates/kit-core/src/context/spec.zh-CN.md) · [`wk domain`](../crates/kit-core/src/domain/spec.zh-CN.md) · [`wk skill`](../crates/kit-core/src/skill/spec.zh-CN.md) · [`wk tool`](../crates/kit-core/src/tool/spec.zh-CN.md) · [`wk task`](../crates/kit-core/src/task/spec.zh-CN.md) · [`wk repo`](../crates/kit-core/src/repo/spec.zh-CN.md)
 
 接入已有工具时，先用 `wk find --kind tool` 查重。阅读工具指引，获准后编写入口，再用 `wk check --json` 和 `wk find` 验证。登记用法、安装程序和实际执行分别核对授权。
 
+## 旧工作区升级
+
+两项破坏性变更。独立的 `wk guide` 已删除，旧脚本和 AGENTS.md 中的编写入口改为对应类型命令。本机规则见 `wk workspace` 和 `wk task`。另已删除 `wk task templates` 及所有模板行为。旧 `templates/` 是普通目录。Kit 不自动更改已有卡、指引、附件或目录。获准后再整理需要保留的材料。
+
+额外指引、附件和子目录不再自动生成。团队约定放 Context，专业依据放 Domain，重复步骤写入标准 Skill，独立操作用 Tool 说明。任务局部步骤获准后写入该任务的 AGENTS.md。显式选择所需流程。完整标准包放入 `skills/<name>/`，宿主决定是否加载。已知领域按最长完整前缀关联，未知前缀仍可发现，详见 [Agent Skills](workspace.zh-CN.md#agent-skills)。
+
 ## 任务
+
+获准后，`wk task new order-refund --kind prd` 仅创建计划中的 TASK.md 和接手指引 AGENTS.md，未授予执行权限。分类省略时为 general，合法自定义值无需登记。用 `wk task list --kind prd` 筛选。与 `wk find --kind skill` 的入口类型筛选相互独立。
 
 以下示例会创建任务和子任务，需要明确授权。最后一条命令只预览更新。
 
@@ -103,7 +109,7 @@ wk task show verify --handoff --json
 wk task update verify --status active --next "核对原始材料" --dry-run
 ```
 
-任务目录内 show 和 update 可省略 ID。用 `wk task show` 看原卡，核对授权。正式更新时用 `--if-match REV` 提交上次读取的 revision，防止覆盖新版本。传空值可解除引用。参数见 `wk task update --help`，文件格式见[任务与模板](workspace.zh-CN.md#任务与模板)。
+任务目录内 show 和 update 可省略 ID。用 `wk task show` 看原卡，核对授权。正式更新时用 `--if-match REV` 提交上次读取的 revision，防止覆盖新版本。传空值可解除引用。参数见 `wk task update --help`，文件格式见[任务](workspace.zh-CN.md#任务)。
 
 可以做一次交接练习。让第一个会话在 export 原卡写明“导出订单 CSV，仅做规划，下一步确认列名”。在 `task/export/` 打开新会话，只要求它运行 `wk` 并读原卡。接手者应知道列名未定、还不能写代码。
 
@@ -113,8 +119,8 @@ wk task update verify --status active --next "核对原始材料" --dry-run
 
 用 `wk repo add api example/api` 登记仓库。需要独立副本时，执行 `wk task update export --repos api --task-copies api` 记录要求，另行准备[指定副本](workspace.zh-CN.md#共享与隔离)。
 
-- `wk repo path api` 只定位。指定独立副本缺失时不能回退到共享副本。编辑前用 `wk repo status --task export` 核对分支和版本。任务目录内的 list、path、status 默认沿用当前任务。Git 核对 origin 的 owner/repo 后缀，不能据此认证服务器身份。上游差异取自本机引用。
-- `wk repo remove api` 只撤销登记。先解除活动卡、归档卡、模板卡头和本机映射中的引用。清单不完整时停止撤销。
+- `wk repo path api` 只定位。指定独立副本缺失时停止，不回退到共享副本。克隆、工作树、比较、提交和推送直接用 Git。编辑前用 `wk repo status --task export` 核对分支和版本。任务目录内的 list、path、status 默认沿用当前任务。Git 核对 origin 的 owner/repo 后缀，不能据此认证服务器身份。上游差异取自本机引用。
+- `wk repo remove api` 只撤销登记。先解除活动卡、归档卡和本机映射中的引用。清单不完整时停止撤销。
 - `wk check --git` 增加检出核验。`wk check list` 列出外部检查。审阅命令后，显式运行 `wk check run NAME` 才会在工作区根执行选定命令。
 
 ## 共享已有工作区
