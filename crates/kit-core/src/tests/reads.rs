@@ -36,9 +36,14 @@ impl Sandbox {
         } else {
             "AGENTS.md"
         };
+        let name = if guide == "SKILL.md" {
+            format!("name: {}\n", path.rsplit('/').next().unwrap())
+        } else {
+            String::new()
+        };
         self.put(
             &format!("{path}/{guide}"),
-            format!("---\ndescription: {text}\n---\nOnly in body."),
+            format!("---\n{name}description: {text}\n---\nOnly in body."),
         );
     }
 
@@ -404,7 +409,7 @@ fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits()
     ] {
         s.guide(path, "Find the tax rate");
     }
-    s.guide("skills/unknown-rate", "Invalid");
+    s.guide("tools/unknown-rate", "Invalid");
     s.guide("skills/order-private", "Excluded");
     s.guide("tools/common-", "Invalid");
     s.guide("tools/.hidden", "Hidden");
@@ -421,7 +426,7 @@ fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits()
     assert_eq!(search.items[5].domain, "");
     let skills = ws.find(Some(CapabilityKind::Skill), "TOTAL").unwrap();
     assert_eq!(skills.items.len(), 1);
-    assert_eq!(skills.issues.len(), 1);
+    assert!(skills.issues.is_empty());
     let none = ws.find(None, "Only in body").unwrap();
     assert!(none.items.is_empty() && none.issues.len() == 4);
     let domains = ws.find(Some(CapabilityKind::Domain), "").unwrap();
@@ -429,7 +434,7 @@ fn search_uses_the_longest_domain_and_reports_broken_entries_even_without_hits()
     fs::remove_file(s.root().join("domains/order-tax/AGENTS.md")).unwrap();
     let skills = ws.find(Some(CapabilityKind::Skill), "total").unwrap();
     assert_eq!(skills.items[0].domain, "order-tax");
-    assert_eq!(skills.issues.len(), 1);
+    assert!(skills.issues.is_empty());
 }
 
 #[test]
@@ -495,16 +500,16 @@ fn description_reads_stop_after_4096_bytes_and_clip_by_character() {
     let s = Sandbox::new();
     let ws = s.open();
     let description = || {
-        ws.find(Some(CapabilityKind::Skill), "")
+        ws.find(Some(CapabilityKind::Tool), "")
             .unwrap()
             .items
             .remove(0)
             .description
     };
-    s.guide("skills/plan", &"稿".repeat(121));
+    s.guide("tools/plan", &"稿".repeat(121));
     assert_eq!(description(), format!("{}…", "稿".repeat(119)));
     s.put(
-        "skills/plan/SKILL.md",
+        "tools/plan/AGENTS.md",
         "---\r\ndescription: ' 待核对 '\r\n---\r\n",
     );
     assert_eq!(description(), "待核对");
@@ -518,15 +523,15 @@ fn description_reads_stop_after_4096_bytes_and_clip_by_character() {
         "'half",
         "a\tb",
     ] {
-        s.guide("skills/plan", text);
+        s.guide("tools/plan", text);
         assert_eq!(description(), "");
     }
-    s.put("skills/plan/SKILL.md", b"---\ndescription: \xff\n---\n");
+    s.put("tools/plan/AGENTS.md", b"---\ndescription: \xff\n---\n");
     assert_eq!(description(), "");
     let prefix = "---\ndescription: good\n";
     for extra in [0, 1] {
         let pad = "x".repeat(4096 + extra - prefix.len() - 4);
-        s.put("skills/plan/SKILL.md", format!("{prefix}{pad}\n---\n"));
+        s.put("tools/plan/AGENTS.md", format!("{prefix}{pad}\n---\n"));
         assert_eq!(description(), if extra == 0 { "good" } else { "" });
     }
 }

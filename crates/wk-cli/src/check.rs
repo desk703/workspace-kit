@@ -20,6 +20,13 @@ impl Output<'_> {
             let message = self.check_message(issue, path);
             let suggestion = if matches!(issue, CheckIssue::Ignore) {
                 format!("{}/{path}", self.suggestion(issue))
+            } else if matches!(issue, CheckIssue::Description) && path.starts_with("skills/") {
+                self.lang
+                    .text(
+                        "Supply a nonblank YAML description of at most 1024 characters.",
+                        "请填写非空 YAML 简介，最多 1024 字符。",
+                    )
+                    .to_owned()
             } else {
                 self.suggestion(issue).to_owned()
             };
@@ -69,9 +76,14 @@ impl Output<'_> {
             EmptyGuide => l("Empty guide", "指引为空").into(),
             UnknownDomain => l("Invalid domain prefix or name", "领域前缀或名称无效").into(),
             Description => l("Missing or invalid description", "简介缺失或无效").into(),
+            SkillMetadata => l(
+                "Invalid skill metadata or oversized header",
+                "技能元数据无效或文件头过大",
+            )
+            .into(),
             SkillName => l(
-                "Skill name differs from its directory ID",
-                "技能名称与目录 ID 不一致",
+                "Missing, invalid or mismatched skill name",
+                "技能名称缺失、无效或与目录 ID 不一致",
             )
             .into(),
             Material => l(
@@ -136,6 +148,10 @@ impl Output<'_> {
             Description => l(
                 "Add a single description: line between opening and closing --- within the first 4 KiB.",
                 "在文件开头 4 KiB 内的两行 --- 之间写入单行 description: 简介。",
+            ),
+            SkillMetadata => l(
+                "Check YAML delimiters, field types and limits with wk skill.",
+                "用 wk skill 核对 YAML 边界、字段类型和长度限制。",
             ),
             SkillName => l(
                 "Verify the intended name and directory ID, then update references.",

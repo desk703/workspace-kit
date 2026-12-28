@@ -53,42 +53,117 @@ fn check_is_explicit_repeatable_and_revalidates_the_open_location() {
 }
 
 #[test]
-fn guidance_fields_are_independent_bounded_and_never_guess_duplicate_names() {
+fn standard_skills_keep_yaml_and_resources_without_a_matching_domain() {
     let s = Sandbox::new();
-    let path = "skills/common-format/SKILL.md";
-    for head in [
-        "name: other\nname: other\n",
-        "name: \nname: other\n",
-        " name: other\n",
-        "name: [other]\n",
-        "name: 'common-format'\n",
-    ] {
-        s.put(path, format!("---\n{head}description: good\n---\n"));
-        expect(&s, &[]);
-    }
-    s.put(
-        path,
-        "---\r\nname: \"other\"\r\ndescription: ok\r\ndescription: again\r\n---\r\n",
+    let path = "skills/pdf-extract/SKILL.md";
+    let header = format!(
+        "---\r\nname: 'pdf-extract'\r\nmetadata:\r\n  author: Editorial\r\n  notes: '{}'\r\nlicense: MIT\r\nallowed-tools: Read\r\ncompatibility: Linux\r\ndescription: >-\r\n  {}\r\n  Search multiline descriptions.\r\n---\r\nNever index this body.",
+        "x".repeat(4200),
+        "长".repeat(130)
     );
-    expect(&s, &[("discovery.description", path), ("skill.name", path)]);
-    let text = "---\nname: other\ndescription: ";
+    s.put(path, &header);
+    s.put("skills/pdf-extract/assets/image", [0xff]);
+    s.put("skills/pdf-extract/scripts/example", "never run");
+    s.put("skills/pdf-extract/references/notes", "private reference");
+    expect(&s, &[]);
+    let ws = s.open();
+    let search = ws
+        .find(Some(CapabilityKind::Skill), "search multiline")
+        .unwrap();
+    assert!(search.issues.is_empty());
+    assert_eq!(search.items.len(), 1);
+    let item = &search.items[0];
+    assert_eq!(item.domain, "");
+    assert_eq!(item.description, format!("{}…", "长".repeat(119)));
+    assert!(ws.find(None, "this body").unwrap().items.is_empty());
+    assert!(ws.find(None, "private reference").unwrap().items.is_empty());
+    assert_eq!(fs::read_to_string(s.root().join(path)).unwrap(), header);
+    s.guide("domains/pdf", "PDF");
+    assert_eq!(ws.find(None, "pdf-extract").unwrap().items[0].domain, "pdf");
+    s.put(
+        "skills/提取-数据/SKILL.md",
+        "---\nname: 提取-数据\ndescription: |\n  提取\n  数据\n---\n",
+    );
+    expect(&s, &[]);
+    assert_eq!(ws.find(None, "数据").unwrap().items.len(), 1);
+}
+
+#[test]
+fn check_rejects_missing_entries_and_diagnoses_invalid_or_legacy_skill_headers() {
+    let s = Sandbox::new();
+    let path = "skills/pdf-extract/SKILL.md";
+    s.put("skills/pdf-extract/README.md", "not an entry");
+    expect(&s, &[("discovery.guide", path)]);
+    assert!(!s.open().find(None, "none").unwrap().issues.is_empty());
+    for (header, code) in [
+        ("description: good", "skill.name"),
+        ("name: other\ndescription: good", "skill.name"),
+        ("name: [other]\ndescription: good", "skill.name"),
+        ("name: pdf-extract", "discovery.description"),
+        (
+            "name: pdf-extract\ndescription: ' '",
+            "discovery.description",
+        ),
+        (
+            "name: pdf-extract\ndescription: [bad]",
+            "discovery.description",
+        ),
+        (
+            "name: pdf-extract\ndescription: x\nmetadata: {key: [bad]}",
+            "skill.metadata",
+        ),
+        (
+            "name: pdf-extract\ndescription: x\ncompatibility: ''",
+            "skill.metadata",
+        ),
+        (
+            "name: other\nname: pdf-extract\ndescription: ok",
+            "skill.metadata",
+        ),
+        ("name: pdf-extract\ndescription: [", "skill.metadata"),
+    ] {
+        s.put(path, format!("---\n{header}\n---\n"));
+        expect(&s, &[(code, path)]);
+        assert_eq!(s.open().find(None, "pdf-extract").unwrap().items.len(), 1);
+    }
     for extra in [0, 1] {
         s.put(
             path,
-            format!("{text}{}\n---", "a".repeat(4096 - text.len() - 4 + extra)),
+            format!(
+                "---\nname: pdf-extract\ndescription: {}\ncompatibility: {}\n---",
+                "稿".repeat(1024 + extra),
+                "a".repeat(500 + extra)
+            ),
         );
-        let report = inspect(&s);
-        assert!(report.ok());
-        assert_eq!(report.findings.len(), 1);
-        assert_eq!(
-            report.findings[0].issue.code(),
-            if extra == 0 {
-                "skill.name"
-            } else {
-                "discovery.description"
-            }
-        );
+        if extra == 0 {
+            expect(&s, &[]);
+        } else {
+            expect(
+                &s,
+                &[("discovery.description", path), ("skill.metadata", path)],
+            );
+        }
     }
+    s.put(path, format!("---\n{}\n---", "a".repeat(1 << 20)));
+    expect(&s, &[("skill.metadata", path)]);
+    s.guide("skills/pdf-extract", "okay");
+    s.guide("skills/legacy_id", "legacy");
+    s.guide("skills/bad--name", "legacy");
+    s.guide(&format!("skills/{}", "a".repeat(65)), "legacy");
+    let report = inspect(&s);
+    assert!(report.ok());
+    assert_eq!(report.findings.len(), 3);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.issue.code() == "skill.name")
+    );
+}
+
+#[test]
+fn invalid_directory_missing_guide_and_unknown_tool_are_independent() {
+    let s = Sandbox::new();
     s.put("tools/unknown-review/AGENTS.md", "ignored");
     s.put("domains/bad ID/AGENTS.md", "ignored");
     s.put("domains/good/.hidden", "not guidance");
@@ -98,7 +173,6 @@ fn guidance_fields_are_independent_bounded_and_never_guess_duplicate_names() {
             ("discovery.directory", "domains"),
             ("discovery.guide", "domains/good/AGENTS.md"),
             ("capability.unknown-domain", "tools/unknown-review"),
-            ("discovery.description", path),
         ],
     );
 }

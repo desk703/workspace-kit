@@ -84,7 +84,7 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
             "tools/order-detail/AGENTS.md",
             "---\ndescription: Read orders.\n---",
         ),
-        ("skills/oder-debug/SKILL.md", "typo"),
+        ("skills/order-debug/README.md", "wrong entry point"),
         ("tools/common-legacy/README.md", "wrong entry point"),
         ("tools/Bad/AGENTS.md", "bad id"),
     ] {
@@ -92,7 +92,11 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
     }
     let issues = report(w, 1);
     assert_eq!(issues.as_array().unwrap().len(), 3);
-    for part in ["skills/oder-debug", "tools/common-legacy/AGENTS.md", "Bad"] {
+    for part in [
+        "skills/order-debug/SKILL.md",
+        "tools/common-legacy/AGENTS.md",
+        "Bad",
+    ] {
         assert!(issues.to_string().contains(part));
     }
     let v = query(w, &["find"]);
@@ -101,12 +105,12 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
     assert_eq!(ids(&v), ["order", "order-detail"]);
     run(w, &["find"], false, 0);
     run(w, &[], false, 0);
-    for (a, b) in [
-        ("skills/oder-debug", "skills/order-debug"),
-        ("tools/Bad", "tools/review"),
-    ] {
-        fs::rename(w.join(a), w.join(b)).unwrap();
-    }
+    fs::rename(w.join("tools/Bad"), w.join("tools/review")).unwrap();
+    put(
+        w,
+        "skills/order-debug/SKILL.md",
+        "---\nname: order-debug\n---\n",
+    );
     put(w, "tools/common-legacy/AGENTS.md", "");
     let warnings = report(w, 0);
     assert_eq!(warnings.as_array().unwrap().len(), 3);
@@ -118,7 +122,15 @@ fn invalid_capabilities_repair_from_errors_through_warnings() {
         put(
             w,
             file,
-            format!("---\ndescription: Valid entry\n---\n{}", contents(w, file)),
+            format!(
+                "---\n{}description: Valid entry\n---\n{}",
+                if file.starts_with("skills/") {
+                    "name: order-debug\n"
+                } else {
+                    ""
+                },
+                contents(w, file)
+            ),
         );
     }
     assert_eq!(report(w, 0), json!([]));

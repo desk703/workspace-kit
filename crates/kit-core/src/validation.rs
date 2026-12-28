@@ -35,8 +35,10 @@ pub enum CheckIssue {
     UnknownDomain,
     /// The guide description is absent or invalid.
     Description,
-    /// The skill name differs from its directory ID.
+    /// The required skill name is absent, invalid or differs from its directory ID.
     SkillName,
+    /// Malformed or oversized YAML header or invalid optional fields.
+    SkillMetadata,
     /// A task area contains an invalid entry.
     TaskDirectory(Issue),
     /// An ID occurs in both task areas.
@@ -85,6 +87,7 @@ impl CheckIssue {
             UnknownDomain => "capability.unknown-domain",
             Description => "discovery.description",
             SkillName => "skill.name",
+            SkillMetadata => "skill.metadata",
             TaskDirectory(_) | Duplicate(_) | TaskStructure(_) | Checkout(_) => "task.structure",
             Card(_) => "task.card",
             Reference(_) => "task.reference",
@@ -104,7 +107,14 @@ impl CheckIssue {
         use CheckIssue::*;
         matches!(
             self,
-            EmptyGuide | Description | SkillName | Material | Ignore | GitExcluded | NoGit
+            EmptyGuide
+                | Description
+                | SkillName
+                | SkillMetadata
+                | Material
+                | Ignore
+                | GitExcluded
+                | NoGit
         )
     }
 }
@@ -192,7 +202,7 @@ impl Workspace {
     }
 
     fn check_catalog(&self, report: &mut Validation) {
-        let (search, _) = self.catalog(None, &[]);
+        let (search, _) = self.catalog(None);
         for issue in search.issues {
             match issue {
                 Issue::UnknownDomain(path) => report.add(path, CheckIssue::UnknownDomain),
@@ -209,13 +219,15 @@ impl Workspace {
                 }
             }
         }
-        for item in search.items {
-            let fields = self.guide_fields(&item);
-            if fields.description.is_empty() {
-                report.add(&item.path, CheckIssue::Description);
-            }
-            if item.kind == "skill" && !fields.name.is_empty() && fields.name != item.id {
-                report.add(item.path, CheckIssue::SkillName);
+        for entry in search.entries {
+            match entry.read(self) {
+                Ok(data) => {
+                    for issue in data.problems {
+                        report.add(&entry.path, issue);
+                    }
+                }
+                Err(Error::Excluded) => (),
+                Err(error) => report.add(entry.path, CheckIssue::DiscoveryGuide(error)),
             }
         }
     }

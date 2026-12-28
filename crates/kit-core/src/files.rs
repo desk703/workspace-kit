@@ -135,6 +135,10 @@ impl Directory {
         Ok(true)
     }
 
+    pub(crate) fn reader(&self, name: &str) -> Result<impl Read> {
+        self.open_file(name)
+    }
+
     pub(crate) fn guide_prefix(&self, name: &str) -> Result<Vec<u8>> {
         let mut bytes = Vec::new();
         self.open_file(name)?.take(4096).read_to_end(&mut bytes)?;

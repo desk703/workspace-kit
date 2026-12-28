@@ -419,17 +419,21 @@ fn find_returns_global_matches_and_partial_diagnostics_without_task_counts() {
         assert!(result.get("incomplete").is_none());
     }
     put(&root, "skills/missing/file", "body");
-    put(&root, "skills/absent-plan/SKILL.md", "secret");
+    put(
+        &root,
+        "skills/absent-plan/SKILL.md",
+        "---\nname: absent-plan\ndescription: Shared\n---\n",
+    );
+    let shared = query(&scope, &["find", "absent-plan", "--kind=skill"]);
+    assert_eq!(ids(&shared), ["absent-plan"]);
+    assert!(shared["result"][0].get("domain").is_none());
     let partial = query(&scope, &["find", "nomatch", "--kind=skill", "--lang=zh"]);
     assert_eq!(partial["result"], json!([]));
     assert_eq!(partial["incomplete"], true);
     assert!(partial.get("validCount").is_none() && partial.get("invalidCount").is_none());
     assert_eq!(
         partial["warnings"],
-        json!([
-            "skills/absent-plan 领域前缀或名称无效",
-            "skills/missing/SKILL.md 文件或目录不存在：skills/missing/SKILL.md"
-        ])
+        json!(["skills/missing/SKILL.md 文件或目录不存在：skills/missing/SKILL.md"])
     );
     let view = query(&scope, &[]);
     assert!(view.get("warnings").is_none());

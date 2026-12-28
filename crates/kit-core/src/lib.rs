@@ -17,6 +17,7 @@
 
 mod config;
 mod context;
+mod discovery;
 mod domain;
 mod error;
 mod files;
@@ -33,6 +34,7 @@ mod view;
 mod workspace;
 
 use config::Config;
+pub use discovery::{Capability, CapabilityKind, Search};
 pub use error::{ConfigIssue, Error};
 use files::{Directory, ExclusiveFile as Lock};
 pub use language::Language;
@@ -48,7 +50,7 @@ pub use task::{
     TaskEditor, TaskId, Warning,
 };
 pub use validation::{CheckIssue, Finding, Validation};
-pub use view::{Capability, CapabilityKind, Search, View};
+pub use view::View;
 use workspace::WK_LOCK;
 pub use workspace::{LinkState, LinkedWorkspace, Workspace, WorkspaceId};
 
