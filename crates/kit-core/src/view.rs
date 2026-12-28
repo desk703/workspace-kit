@@ -302,7 +302,6 @@ impl Workspace {
             ("skills", _) => "skills",
             ("tools", _) => "tools",
             ("context", _) => "context",
-            ("templates", _) => "templates",
             ("repos", _) => "repos",
             _ => "workspace",
         };
@@ -333,7 +332,7 @@ impl Workspace {
                 rule(format!("{prefix}AGENTS.md"), index == 1 && first == "task");
             }
         }
-        for dir in ["context", "skills", "tools", "templates/task"] {
+        for dir in ["context", "skills", "tools"] {
             self.entry(&mut v, dir, dir == "context");
         }
         if scope == "task" {

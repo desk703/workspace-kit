@@ -1,6 +1,6 @@
 //! Changes to the shared marker. Never create, move or delete checkout directories.
 use crate::{
-    Config, Error, Filter, Lock, Result, Task, TaskArea, TaskId, TemplateLanguage, Workspace,
+    Config, Error, Filter, Lock, Result, TaskArea, Workspace,
     config::{Link, SHARED, Shared},
     valid_id,
 };
@@ -17,7 +17,7 @@ pub enum RegistrationIssue {
     MissingLink(String),
     /// Clear the local override before removing its shared link.
     LocalLink,
-    /// A task or template still references the repository.
+    /// A task still references the repository.
     InUse {
         /// Repository key proposed for removal.
         name: String,
@@ -192,23 +192,6 @@ impl Workspace {
                 if task.repositories.iter().any(|name| name == key) {
                     return Err(used(task.path));
                 }
-            }
-        }
-        let templates = self.scan("templates/task");
-        if templates.protected || !templates.issues.is_empty() {
-            return Err(RegistrationIssue::Incomplete("template").into());
-        }
-        for kind in templates.names {
-            let source = format!("templates/task/{kind}");
-            let t = self
-                .template(&kind, TemplateLanguage::English)
-                .map_err(|e| e.at(&source))?;
-            if t.source != source {
-                return Err(Error::Conflict);
-            }
-            let card = Task::parse(&TaskId::new(&kind)?, &t.card)?;
-            if card.repositories.iter().any(|name| name == key) {
-                return Err(used(format!("{source}/TASK.md")));
             }
         }
         Ok(())

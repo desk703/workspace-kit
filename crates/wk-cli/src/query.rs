@@ -23,7 +23,6 @@ impl Output<'_> {
                 .into(),
             _ => [
                 "wk task list",
-                "wk task templates",
                 "wk repo list",
                 "wk workspace list",
                 "wk check",

@@ -104,7 +104,7 @@ impl Status {
 
 /// A partial edit. `None` leaves a field unchanged and `Some(String::new())` clears
 /// an optional text field. Supply the entire comma-separated value for a list.
-/// Creating a task uses the template defaults for unspecified fields.
+/// New tasks start planned with empty optional fields.
 #[derive(Default, Debug)]
 pub struct Change {
     /// New progress state. Only available for updates.
@@ -140,7 +140,7 @@ pub struct Task {
     pub title: String,
     /// Current progress as recorded in the card.
     pub status: Status,
-    /// Task type or template key.
+    /// Classification only. Never used for path selection.
     pub kind: String,
     /// Responsible party, empty when unassigned.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -441,29 +441,73 @@ impl Header {
 pub(crate) fn edit(id: &TaskId, body: &str, edits: &Change) -> Result<String> {
     let header = Header::parse(body)?;
     header.task(id, body)?;
-    render(body, header, edits, None)
+
+    render(body, header, edits)
 }
 
-/// A template may omit its kind. Inject it before validating the resulting card.
-pub(crate) fn render_template(body: &str, kind: &str, edits: &Change) -> Result<String> {
-    let header = Header::parse(body)?;
-    if let Some(range) = header.spans.get("kind") {
-        let existing = body[range.clone()].trim();
-        if !existing.is_empty() && existing != kind {
-            return Err(Error::Template(crate::TemplateIssue::Mismatch(kind.into())));
-        }
+pub(crate) fn initial(
+    id: &TaskId,
+    kind: &str,
+    language: crate::Language,
+    edits: &Change,
+) -> Result<String> {
+    if !valid_id(kind) {
+        return Err(Error::InvalidKind);
     }
-    render(body, header, edits, Some(kind))
+    let title = id.as_str();
+    let body = match language {
+        crate::Language::English => format!(
+            "# {title}
+
+- Kind: {kind}
+- Status: planned
+- Next:
+- Parent:
+- Domain:
+- Related:
+- Repos:
+- Task Copies:
+
+## Goal
+
+## Scope and authorization
+
+## Current work
+"
+        ),
+        crate::Language::Chinese => format!(
+            "# {title}
+
+- 类型：{kind}
+- 当前状态：计划中
+- 下一步：
+- 父任务：
+- 主领域：
+- 关联领域：
+- 仓库：
+- 任务副本：
+
+## 目标
+
+## 范围与授权
+
+## 本轮工作
+"
+        ),
+    };
+    match render(&body, Header::parse(&body)?, edits) {
+        Err(Error::NoChanges) => Ok(body),
+        result => result,
+    }
 }
 
-fn render(body: &str, header: Header, edits: &Change, kind: Option<&str>) -> Result<String> {
+fn render(body: &str, header: Header, edits: &Change) -> Result<String> {
     let values = [
         (
             "status",
             edits.status.map(|s| s.text(header.chinese_status)),
         ),
         ("next", edits.next.as_deref()),
-        ("kind", kind),
         ("owner", edits.owner.as_deref()),
         ("parent", edits.parent.as_deref()),
         ("domain", edits.domain.as_deref()),

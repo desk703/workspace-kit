@@ -12,7 +12,6 @@ wk workspace init [--name NAME] [--id ID]
 wk workspace list
 wk workspace link NAME PATH
 wk workspace unlink NAME
-wk task templates [KIND]
 wk task new ID [--kind KIND] [--owner NAME] [--parent ID] [--domain ID] [--related IDS] [--repos NAMES] [--task-copies NAMES]
 wk task list [--archived] [--parent ID] [--kind KIND] [--query TEXT] [--domain DOMAIN] [--status planned|active|blocked|review|done]
 wk task show [ID] [--handoff] [--archived]
@@ -162,8 +161,8 @@ pub(super) fn render(command: Command, lang: Language) -> String {
             if command == New {
                 option(
                     "--kind",
-                    "Task template (default general)",
-                    "任务模板，默认为 general",
+                    "Classification ID (default general)",
+                    "任务分类 ID，默认为 general",
                 );
             } else {
                 option(

@@ -1,6 +1,6 @@
 //! Initialize exactly the requested directory. The marker is the commit point.
 use crate::{
-    Config, Directory, Error, Lock, Result, TemplateLanguage, WK_LOCK, Workspace,
+    Config, Directory, Error, Language, Lock, Result, WK_LOCK, Workspace,
     config::SHARED,
     files::{self, InitialFiles},
 };
@@ -15,7 +15,7 @@ pub(crate) fn local_patterns() -> impl Iterator<Item = &'static str> {
     IGNORE.lines().map(|s| s.trim_start_matches('/'))
 }
 
-fn guide(language: TemplateLanguage) -> &'static str {
+fn guide(language: Language) -> &'static str {
     language.text(
         include_str!("workspace.en.txt"),
         include_str!("workspace.zh-CN.txt"),
@@ -56,7 +56,7 @@ impl Workspace {
         requested: &Path,
         id: Option<&str>,
         name: Option<&str>,
-        language: TemplateLanguage,
+        language: Language,
     ) -> Result<Self> {
         let requested = files::clean_absolute(requested)?;
         let root = requested.canonicalize()?;
@@ -105,7 +105,7 @@ impl Workspace {
 
     // Reject known conflicts before taking the lock. The checks in publish
     // remain necessary because another process can change the directory.
-    fn preflight(&self, language: TemplateLanguage) -> Result<Plan> {
+    fn preflight(&self, language: Language) -> Result<Plan> {
         self.check_existing_names()?;
         if !self.dir.vacant(STAGE)? {
             return Err(Error::Occupied(STAGE.into()));

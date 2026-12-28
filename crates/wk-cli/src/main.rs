@@ -11,8 +11,8 @@ mod language;
 use language::Language;
 mod output;
 use kit_core::{
-    CapabilityKind, Change, Error, Filter, Revision, Status, TaskArea, TaskId, TemplateLanguage,
-    Workspace,
+    CapabilityKind, Change, Error, Filter, Language as FileLanguage, Revision, Status, TaskArea,
+    TaskId, Workspace,
 };
 mod management;
 mod query;
@@ -53,7 +53,6 @@ enum Command {
     Init,
     Links,
     Show,
-    Templates,
     New,
     Update,
     Archive,
@@ -198,9 +197,9 @@ impl Options {
         let lang = self.lang;
         let language = || {
             if lang.chinese() {
-                TemplateLanguage::Chinese
+                FileLanguage::Chinese
             } else {
-                TemplateLanguage::English
+                FileLanguage::English
             }
         };
         let explicit = self.root.is_some();
@@ -227,9 +226,6 @@ impl Options {
                     .view()
                     .and_then(|view| out.start(view))
                     .map_err(|e| Error::Initialized(Box::new(e)));
-            }
-            Command::Templates => {
-                return out.templates(self.id.as_deref().unwrap_or(""), language());
             }
             Command::View => return out.start(ws.view()?),
             Command::Find => {

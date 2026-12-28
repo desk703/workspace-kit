@@ -239,66 +239,22 @@ fn folded(root: &Path) -> bool {
 }
 
 #[test]
-fn files_directly_under_the_canonical_checkout_directory_are_always_rejected() {
-    let (f, a, _) = copies();
-    let template = a.join("templates/task/custom");
-    put(&template, "TASK.md", "# <task-id>\n- Status: planned\n");
-    put(&template, "repos/Other", "file");
-    let before = snapshot(&f.0);
-    for args in [
-        &["task", "templates", "custom"][..],
-        &["task", "new", "fresh", "--kind=custom"],
+fn old_material_cannot_influence_output_even_through_case_aliases() {
+    let (_fixture, a, _b) = copies();
+    let legacy = a.join("templates/task/custom");
+    for name in [
+        "repos/Other",
+        "TASK.md",
+        "docs/Workspace-Kit.Local.Json",
+        "directories.txt",
+        "local/.gitignore",
     ] {
-        let msg = run(&a, args, true, 1);
-        assert!(msg.contains("repos/Other"), "{msg}");
-        assert_eq!(before, snapshot(&f.0));
+        put(&legacy, name, "inert");
     }
-}
-
-#[test]
-fn preview_and_create_agree_on_aliases_in_material_and_directory_declarations() {
-    let (f, a, _b) = copies();
-    let aliases = folded(&a);
-    let pairs = [
-        ("WORKSPACE-KIT.JSON", "{}"),
-        ("docs/Workspace-Kit.Local.Json", "{}"),
-        ("DoCs", "file"),
-        ("TEST", "file"),
-        ("OUTPUT", "file"),
-        ("REPOS", "file"),
-        ("Local", "file"),
-        ("Repo", "file"),
-        ("Repos/Other", "file"),
-        ("AgEntS.MD", "file"),
-        ("DIRECTORIES.TXT", "file"),
-        ("directories.txt", "docs/WORKSPACE-KIT.JSON"),
-        ("directories.txt", "WORKSPACE-KIT.LOCAL.JSON/child"),
-        ("directories.txt", "Repos/unregistered"),
-        ("directories.txt", "REPO/data"),
-        ("directories.txt", "TASK.Md/child"),
-        ("directories.txt", "AgEntS.md"),
-        ("directories.txt", "Papers/one\npapers/two"),
-        ("directories.txt", "docs/note.md/nested"),
-    ];
-    for (i, (file, body)) in pairs.into_iter().enumerate() {
-        let kind = format!("custom{i}");
-        let template = a.join("templates/task").join(&kind);
-        put(&template, "TASK.md", "# <task-id>\n- Status: planned\n");
-        if body.contains("note.md") {
-            put(&template, "docs/Note.md", "normal");
-        }
-        put(&template, file, body);
-        let before = snapshot(&f.0);
-        let exit = if aliases { 1 } else { 0 };
-        run(&a, &["task", "templates", &kind], true, exit);
-        assert_eq!(before, snapshot(&f.0));
-        run(&a, &["task", "new", &kind, "--kind", &kind], true, exit);
-        if aliases {
-            assert_eq!(before, snapshot(&f.0), "{file} {body}");
-        } else {
-            assert!(a.join("task").join(kind).join("TASK.md").is_file());
-        }
-    }
+    let before = snapshot(&legacy);
+    query(&a, &["task", "new", "receipt", "--kind=custom"]);
+    assert_eq!(before, snapshot(&legacy));
+    assert_eq!(fs::read_dir(a.join("task/receipt")).unwrap().count(), 2);
 }
 
 #[test]
@@ -367,122 +323,14 @@ fn harmless_lookalikes_do_not_block_an_ordinary_round_trip() {
 }
 
 #[test]
-fn equivalent_unicode_directories_reuse_only_real_directories_and_preserve_names() {
+fn unicode_material_names_and_contents_survive_moves() {
     let (f, a, _) = copies();
-    let template = a.join("templates/task/cafe");
-    let nfc = "docs/caf\u{e9}";
-    let nfd = "docs/cafe\u{301}";
-    put(&template, "TASK.md", "# <task-id>\n- Status: planned\n");
-    put(
-        &template,
-        "directories.txt",
-        format!("{nfc}\n{nfd}\n{nfc}/数据\n{nfd}/原文\n"),
-    );
+    for name in ["docs/caf\u{e9}/one", "docs/cafe\u{301}/two"] {
+        put(&a, &format!("task/draft/{name}"), name);
+    }
     let before = snapshot(&f.0);
-    let preview = query(&a, &["task", "templates", "cafe"]);
-    assert_eq!(preview["result"]["directories"][0], nfc);
-    assert_eq!(preview["result"]["directories"][1], nfd);
-    assert_eq!(snapshot(&f.0), before);
-    query(&a, &["task", "new", "first", "--kind=cafe"]);
-    let first = a.join("task/first");
-    assert!(first.join(nfc).join("数据").is_dir());
-    assert!(first.join(nfd).join("原文").is_dir());
-
-    put(&template, "directories.txt", format!("{nfc}\n"));
-    put(&template, &format!("{nfd}/a.md"), "one <task-id>");
-    let canonical = template.join(nfc).exists()
-        && identity(&template.join(nfc)) == identity(&template.join(nfd));
-    query(&a, &["task", "templates", "cafe"]);
-    query(&a, &["task", "new", "second", "--kind=cafe"]);
-    let second = a.join("task/second");
-    assert!(second.join(nfc).is_dir());
-    assert_eq!(
-        fs::read(second.join(nfd).join("a.md")).unwrap(),
-        b"one second"
-    );
-    assert_eq!(
-        fs::read_dir(second.join("docs")).unwrap().count(),
-        if canonical { 1 } else { 2 }
-    );
-    let before = snapshot(&f.0);
-    query(&a, &["task", "archive", "second"]);
-    query(&a, &["task", "restore", "second"]);
-    assert_eq!(snapshot(&f.0), before);
-}
-
-#[test]
-fn equivalent_unicode_file_directory_conflicts_fail_at_preview_and_creation() {
-    for (file, dir) in [("caf\u{e9}", "cafe\u{301}"), ("cafe\u{301}", "caf\u{e9}")] {
-        let (f, a, _) = copies();
-        let template = a.join("templates/task/notes");
-        put(&template, "TASK.md", "# X\n- Status: planned\n");
-        put(&template, &format!("docs/{file}"), "file");
-        put(&template, "directories.txt", format!("docs/{dir}/note\n"));
-        let collides = template.join("docs").join(dir).is_file();
-        let before = snapshot(&f.0);
-        let exit = if collides { 1 } else { 0 };
-        run(&a, &["task", "templates", "notes"], true, exit);
-        assert_eq!(before, snapshot(&f.0));
-        run(&a, &["task", "new", "reading", "--kind=notes"], true, exit);
-        if collides {
-            assert_eq!(before, snapshot(&f.0));
-        } else {
-            assert!(a.join("task/reading/docs").join(dir).join("note").is_dir());
-            assert_eq!(
-                fs::read(a.join("task/reading/docs").join(file)).unwrap(),
-                b"file"
-            );
-        }
-    }
-}
-
-#[test]
-fn input_metadata_does_not_reserve_a_published_path_but_nested_material_does() {
-    let (f, a, _) = copies();
-    let t = a.join("templates/task/custom");
-    put(&t, "TASK.md", "# <task-id>\n- Status: planned\n");
-    put(&t, "docs/guide.md", "reader");
-    for (id, path) in [
-        ("plain", "directories.txt"),
-        ("sub", "directories.txt/abc"),
-        ("alias", "DiReCtOrIeS.TxT/abc"),
-    ] {
-        put(&t, "directories.txt", format!("{path}\n"));
-        let before = snapshot(&f.0);
-        let preview = query(&a, &["task", "templates", "custom"]);
-        assert_eq!(preview["result"]["files"], json!(["docs/guide.md"]));
-        assert_eq!(before, snapshot(&f.0));
-        let task = query(&a, &["task", "new", id, "--kind=custom"]);
-        assert_eq!(task["result"]["id"], id);
-        let published = a.join("task").join(id);
-        assert!(published.join(path).is_dir());
-        assert_eq!(
-            fs::read(published.join("docs/guide.md")).unwrap(),
-            b"reader"
-        );
-    }
-    put(&t, "notes/directories.txt", "material");
-    let mut reserved = vec![
-        "notes/directories.txt/abc",
-        "TASK.md/sub",
-        "AGENTS.md",
-        "AGENTS.md/sub",
-    ];
-    if folded(&a) {
-        reserved.extend(["NOTES/Directories.TXT/abc", "agENTS.MD/abc", "taSK.Md"]);
-    }
-    for path in reserved {
-        put(&t, "directories.txt", path);
-        let before = snapshot(&f.0);
-        run(&a, &["task", "templates", "custom"], true, 1);
-        run(&a, &["task", "new", "blocked", "--kind=custom"], true, 1);
-        assert_eq!(snapshot(&f.0), before, "{path}");
-    }
-    put(&t, "directories.txt", "directories.txt/private");
-    put(&a, "workspace-kit.local.json", r#"{"exclude":["private"]}"#);
-    let before = snapshot(&f.0);
-    run(&a, &["task", "templates", "custom"], true, 1);
-    run(&a, &["task", "new", "blocked", "--kind=custom"], true, 1);
+    query(&a, &["task", "archive", "draft"]);
+    query(&a, &["task", "restore", "draft"]);
     assert_eq!(before, snapshot(&f.0));
 }
 
@@ -889,26 +737,10 @@ fn failure_context_distinguishes_named_locks_task_ids_and_protected_inputs() {
         }
         put(
             &a,
-            "templates/task/custom/TASK.md",
-            "# Entry\n- Status: planned\n",
+            "workspace-kit.local.json",
+            r#"{"exclude":["AGENTS.md"]}"#,
         );
-        put(&a, "templates/task/custom/directories.txt", "hidden-item");
-        deny(
-            &["task", "templates", "custom"],
-            &["directories.txt", blocked],
-        );
-        deny(
-            &["task", "new", "entry", "--kind=custom"],
-            &["directories.txt", blocked],
-        );
-        fs::remove_file(a.join("templates/task/custom/directories.txt")).unwrap();
-        put(&a, "templates/task/custom/extra", [0xff]);
-        deny(&["task", "templates", "custom"], &["extra", "UTF-8"]);
-        deny(
-            &["task", "new", "entry", "--kind=custom"],
-            &["extra", "UTF-8"],
-        );
-        fs::remove_dir_all(a.join("templates")).unwrap();
+        deny(&["task", "new", "entry", "--kind=custom"], &[blocked]);
     }
 }
 

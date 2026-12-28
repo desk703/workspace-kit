@@ -1,6 +1,6 @@
 //! Render the same validation in human and JSON v2 form.
 use crate::output::Output;
-use kit_core::{CheckIssue, Error, LinkState, TemplateIssue, Validation};
+use kit_core::{CheckIssue, LinkState, Validation};
 use serde_json::json;
 use std::fmt::Write;
 
@@ -42,13 +42,8 @@ impl Output<'_> {
         use CheckIssue::*;
         let l = |en, zh| self.lang.text(en, zh);
         match issue {
-            Template(e) if self.lang.chinese() => self.template_finding(e),
-            Structure(e) | TaskStructure(e) | DiscoveryGuide(e) | Card(e) | Template(e) => {
-                self.lang.error(e)
-            }
-            DiscoveryDirectory(issue) | TaskDirectory(issue) | TemplateDirectory(issue) => {
-                self.issue(issue, false)
-            }
+            Structure(e) | TaskStructure(e) | DiscoveryGuide(e) | Card(e) => self.lang.error(e),
+            DiscoveryDirectory(issue) | TaskDirectory(issue) => self.issue(issue, false),
             Repository(w) => self.repository_diagnostic(Some(w), path),
             Git => l(
                 "Cannot inspect the local Git index",
@@ -97,27 +92,6 @@ impl Output<'_> {
 
     // v2 reports localize layout messages and suggestions but preserve
     // the underlying parser diagnostic for invalid source data.
-    fn template_finding(&self, error: &Error) -> String {
-        use TemplateIssue::*;
-        match error {
-            Error::Template(ExpectedDirectory(path)) => {
-                format!("任务目录位置不能写入普通文件：{path}")
-            }
-            Error::Template(CheckoutFile(path)) => format!("工作副本位置不能写入普通文件：{path}"),
-            Error::Template(CheckoutDirectory(path)) => {
-                format!("工作副本目录未声明，请检查任务副本字段：{path}")
-            }
-            Error::Template(Collision(path)) => format!("文件和目录同名：{path}"),
-            Error::Template(Entry(_) | Directory(_) | Planned(_) | Mismatch(_) | Total)
-            | Error::Reference(_)
-            | Error::Header(_) => error.to_string(),
-            Error::At { source, .. } if matches!(source.as_ref(), Error::Template(Encoding)) => {
-                error.to_string()
-            }
-            _ => self.lang.error(error),
-        }
-    }
-
     fn suggestion(&self, issue: &CheckIssue) -> &'static str {
         use CheckIssue::*;
         let l = |en, zh| self.lang.text(en, zh);
@@ -166,10 +140,6 @@ impl Output<'_> {
             SkillName => l(
                 "Verify the intended name and directory ID, then update references.",
                 "核对技能名称和目录 ID，改名后同步引用。",
-            ),
-            TemplateDirectory(_) | Template(_) => l(
-                "Check the task header, output paths and exclusions.",
-                "核对任务卡头、模板输出路径及排除规则。",
             ),
             TaskDirectory(_) | TaskStructure(_) | Duplicate(_) | Checkout(_) => l(
                 "Check task IDs, guides and directory layout.",

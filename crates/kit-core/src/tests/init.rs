@@ -2,7 +2,7 @@ use super::*;
 use crate::files::InitialFiles;
 
 fn initialize(root: &Path) -> Result<Workspace> {
-    Workspace::init(root, Some("sample"), None, TemplateLanguage::English)
+    Workspace::init(root, Some("sample"), None, Language::English)
 }
 
 #[test]
@@ -32,7 +32,7 @@ fn init_returns_a_checked_root_handle_and_uses_the_requested_basename() {
             .create(
                 &TaskId::new("draft").unwrap(),
                 "dev",
-                TemplateLanguage::English,
+                Language::English,
                 &Change::default()
             )
             .is_err()
@@ -52,7 +52,7 @@ fn generated_ids_are_distinct_and_the_local_settings_remain_in_force() {
             r#"{"exclude":["secret"]}"#,
         )
         .unwrap();
-        let ws = Workspace::init(&w, None, Some("中文"), TemplateLanguage::Chinese).unwrap();
+        let ws = Workspace::init(&w, None, Some("中文"), Language::Chinese).unwrap();
         assert!(seen.insert(ws.id().as_str().to_owned()));
         assert!(valid_id(ws.id().as_str()));
         let before = s.snapshot();
@@ -61,7 +61,7 @@ fn generated_ids_are_distinct_and_the_local_settings_remain_in_force() {
                 .create(
                     &TaskId::new("secret").unwrap(),
                     "general",
-                    TemplateLanguage::Chinese,
+                    Language::Chinese,
                     &Change::default()
                 )
                 .is_err()
@@ -80,7 +80,7 @@ fn marker_validation_counts_the_escaped_bytes_including_the_trailing_lf() {
     let before = s.snapshot();
     assert!(initialize(Path::new(".")).is_err());
     for id in ["", "X", "../../other", "_first", &"x".repeat(81)] {
-        assert!(Workspace::init(&w, Some(id), None, TemplateLanguage::English).is_err());
+        assert!(Workspace::init(&w, Some(id), None, Language::English).is_err());
         assert_eq!(before, s.snapshot());
     }
     let base = "{\n  \"id\": \"i\",\n  \"schemaVersion\": 2,\n  \"name\": \"\"\n}\n";
@@ -93,10 +93,10 @@ fn marker_validation_counts_the_escaped_bytes_including_the_trailing_lf() {
         &format!("{name}x"),
         &"<".repeat(11000),
     ] {
-        assert!(Workspace::init(&w, Some("i"), Some(bad), TemplateLanguage::English).is_err());
+        assert!(Workspace::init(&w, Some("i"), Some(bad), Language::English).is_err());
         assert_eq!(before, s.snapshot());
     }
-    Workspace::init(&w, Some("i"), Some(&name), TemplateLanguage::English).unwrap();
+    Workspace::init(&w, Some("i"), Some(&name), Language::English).unwrap();
     assert_eq!(fs::read(w.join("workspace-kit.json")).unwrap().len(), 65536);
     assert_eq!(Workspace::open(&w).unwrap().name(), name);
 }
@@ -112,8 +112,8 @@ fn competing_initializers_publish_exactly_one_coherent_set() {
             barrier.wait();
             Workspace::init(&w, Some(id), Some(id), lang)
         };
-        let a = scope.spawn(move || start("alpha", TemplateLanguage::English));
-        let b = scope.spawn(move || start("beta", TemplateLanguage::Chinese));
+        let a = scope.spawn(move || start("alpha", Language::English));
+        let b = scope.spawn(move || start("beta", Language::Chinese));
         [a.join().unwrap(), b.join().unwrap()]
     });
     assert_eq!(results.iter().filter(|v| v.is_ok()).count(), 1);

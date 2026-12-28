@@ -1,7 +1,5 @@
 use crate::{Language, VERSION};
-use kit_core::{
-    Detail, Error, Status, Summary, Task, Template, TemplateLanguage, View, Warning, Workspace,
-};
+use kit_core::{Detail, Error, Status, Summary, Task, View, Warning, Workspace};
 use serde_json::{Value, json};
 
 pub(crate) struct Output<'a> {
@@ -24,33 +22,6 @@ impl Output<'_> {
         } else {
             format!("{}\n", self.task_header(&task).join("\n"))
         }
-    }
-
-    pub(crate) fn templates(&self, kind: &str, lang: TemplateLanguage) -> Result<String, Error> {
-        let header = |t: &Template| format!("{} {} {}\n", t.kind, t.source, t.description);
-        if kind.is_empty() {
-            let items = self.ws.templates(lang)?;
-            return Ok(if self.json {
-                self.send(json!(items))
-            } else if items.is_empty() {
-                self.lang.text("No entries\n", "暂无条目\n").to_owned()
-            } else {
-                items.iter().map(header).collect()
-            });
-        }
-        let t = self.ws.template(kind, lang)?;
-        Ok(if self.json {
-            self.send(json!(t))
-        } else {
-            format!(
-                "{}{} {}\n{}\n{}\n",
-                header(&t),
-                t.directories.join(" "),
-                t.files.join(" "),
-                t.instructions,
-                t.card
-            )
-        })
     }
 
     fn warnings(&self, warnings: &[Warning]) -> Vec<String> {

@@ -20,7 +20,7 @@ impl Options {
             return crate::query::repo_reason(self.lang, Some(reason), path);
         }
         match (error, id) {
-            (Error::InvalidId, Some(id)) if self.command != Command::Templates => {
+            (Error::InvalidId, Some(id)) => {
                 if zh {
                     format!("任务 ID 无效，{id:?}")
                 } else {
@@ -165,30 +165,7 @@ impl Language {
                 };
             }
             Error::NoChanges => "请至少指定一项修改",
-            Error::Template(issue) => {
-                use kit_core::TemplateIssue::*;
-                return match issue {
-                    DirectoryId(id) => format!("模板目录 ID 无效，{id:?}"),
-                    Link(path) => format!("模板路径含链接，{path}"),
-                    Kind(kind) => format!("无效的模板 ID，{kind:?}"),
-                    Unknown(kind) => format!("未知任务类型 {kind:?}，请运行 wk task templates"),
-                    Mismatch(kind) => format!("模板类型须与目录 {kind:?} 相同"),
-                    Planned(kind) => format!("模板 {kind:?} 的初始状态须为计划中"),
-                    EntryLimit => "模板超过 512 项".into(),
-                    Entry(path) => format!("不支持的模板条目 {path:?}"),
-                    Size => "文件超过 64 KiB".into(),
-                    Encoding => "文件须使用 UTF-8 编码".into(),
-                    Total => "模板总大小超过 4 MiB".into(),
-                    Directory(path) => format!("无效模板目录 {path:?}"),
-                    ExpectedDirectory(path) => format!("任务目录位置不能写入普通文件，{path}"),
-                    CheckoutFile(path) => format!("工作副本位置不能写入普通文件，{path}"),
-                    Alias(path) => format!("模板输出名称存在别名冲突，{path}"),
-                    Collision(path) => format!("文件和目录同名，{path}"),
-                    CheckoutDirectory(path) => {
-                        format!("工作副本目录 {path} 未声明，请检查任务副本字段")
-                    }
-                };
-            }
+            Error::InvalidKind => "任务分类 ID 无效",
             Error::Multiline(field) => return format!("{field} 必须为单行"),
             Error::Occupied(path) => return format!("目标已存在，{path}"),
             Error::CopiesInUse(id) => return format!("请先解除 {id} 的任务副本要求再移动"),

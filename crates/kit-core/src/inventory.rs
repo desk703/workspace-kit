@@ -227,7 +227,6 @@ impl Workspace {
         &self,
         task: &Task,
         parents: &mut HashMap<TaskId, Option<TaskId>>,
-        template: bool,
     ) -> std::result::Result<(), ReferenceIssue> {
         for name in &task.repositories {
             if !self.config.repositories.contains_key(name) {
@@ -246,10 +245,7 @@ impl Workspace {
                 });
             }
         }
-        let mut seen = HashSet::new();
-        if !template {
-            seen.insert(task.id.clone());
-        }
+        let mut seen = HashSet::from([task.id.clone()]);
         let mut next = task.parent_id.clone();
         while let Some(id) = next {
             if !seen.insert(id.clone()) {
@@ -303,7 +299,7 @@ impl Workspace {
             Err(e) if e.missing() || matches!(e, Error::Excluded) => (),
             Err(error) => return Err(Issue::Access { path: other, error }),
         }
-        match self.check_references(&task, parents, false) {
+        match self.check_references(&task, parents) {
             Ok(()) => Ok(Some(task)),
             Err(ReferenceIssue::Protected | ReferenceIssue::ProtectedDomain) => Ok(None),
             Err(reason) => Err(Issue::Reference { path, reason }),

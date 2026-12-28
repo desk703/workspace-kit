@@ -192,25 +192,28 @@ fn check_skips_protected_aliases_and_sanitizes_denied_references() {
 }
 
 #[test]
-fn template_validation_checks_custom_outputs_without_visiting_unused_builtins() {
-    let s = Sandbox::new();
-    s.local(json!({"exclude":[".gitignore"]}));
-    expect(&s, &[]);
-    s.put(
-        "templates/task/article/TASK.md",
-        "# Draft\n- Status: planned\n",
-    );
-    s.put("templates/task/article/directories.txt", "local/cache");
-    expect(&s, &[("template.invalid", "templates/task/article")]);
-    s.put(
-        "templates/task/article/directories.txt",
-        "directories.txt/subdir",
-    );
-    expect(&s, &[]);
-    s.put("templates/task/article/note", "x".repeat(65537));
-    expect(&s, &[("template.invalid", "templates/task/article")]);
-    s.put("templates/task/article/note", [0xff]);
-    expect(&s, &[("template.invalid", "templates/task/article")]);
+fn legacy_directories_are_ordinary_data_during_check_and_unregistration() {
+    for slot in ["reference", "malformed", "link", "file"] {
+        let s = Sandbox::new();
+        s.shared(json!({"repositories":{"app":"toy/repo"}}));
+        match slot {
+            "reference" => s.card("templates/task/custom", "- Repos: app"),
+            "malformed" => s.put("templates/task/custom/TASK.md", [0xff]),
+            "link" => symlink("task", s.root().join("templates")).unwrap(),
+            _ => s.put("templates", "ordinary file"),
+        }
+        expect(&s, &[]);
+        let mut ws = s.open();
+        let before = s.snapshot();
+        ws.remove_repository("app").unwrap();
+        let data = |files: Vec<(PathBuf, u32, Vec<u8>)>| {
+            files
+                .into_iter()
+                .filter(|(p, _, _)| p.starts_with(s.root().join("templates")))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(data(before), data(s.snapshot()));
+    }
 }
 
 #[test]

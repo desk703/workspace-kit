@@ -42,6 +42,7 @@ fn create_view_list_handoff_edit_archive_restore_edit() {
         "domain":"publishing","relatedDomains":["research"],"repositories":["app","kit"],"taskCopies":["kit"],"path":"task/item/TASK.md"})
     );
     let cwd = root.join("task/item/docs");
+    fs::create_dir(&cwd).unwrap();
     let view = query(&cwd, &[]);
     assert_eq!(view["result"]["task"], t["result"]);
     let show = query(&cwd, &["task", "show"]);
@@ -169,38 +170,26 @@ fn create_view_list_handoff_edit_archive_restore_edit() {
 }
 
 #[test]
-fn templates_and_messages_follow_language_without_translating_custom_text() {
+fn classification_and_messages_follow_language_without_granting_scope() {
     let f = Fixture::new();
-    let root = f.copy("team");
-    let list = query(&root, &["task", "templates"]);
-    let items = list["result"].as_array().unwrap();
-    assert!(
-        items
-            .iter()
-            .all(|t| t.get("card").is_none() && t.get("instructions").is_none())
-    );
-    assert!(
-        items
-            .iter()
-            .any(|t| t["kind"] == "article" && t["source"] == "templates/task/article")
-    );
-    for (lang, title, desc, guide) in [
-        ("en", "## Goal", "General work", "# Task"),
-        ("zh", "## 目标", "通用工作", "# 任务入口"),
-    ] {
-        let general = query(&root, &["task", "templates", "general", "--lang", lang]);
-        let t = &general["result"];
-        assert_eq!(t["description"], desc);
-        assert!(t["card"].as_str().unwrap().contains(title));
-        assert!(t["instructions"].as_str().unwrap().starts_with(guide));
-        let article = query(&root, &["--lang", lang, "task", "templates", "article"]);
+    let root = f.copy("minimal");
+    for (lang, title, guide) in [("en", "## Goal", "# Task"), ("zh", "## 目标", "# 任务入口")]
+    {
+        let result = query(&root, &["task", "new", lang, "--lang", lang]);
+        assert_eq!(result["result"]["kind"], "general");
+        let dir = root.join("task").join(lang);
         assert!(
-            article["result"]["card"]
-                .as_str()
+            fs::read_to_string(dir.join("TASK.md"))
                 .unwrap()
-                .contains("## 目标")
+                .contains(title)
         );
-        assert!(run(&root, &["task", "templates", "--lang", lang], false, 0).contains(desc));
+        assert!(
+            fs::read_to_string(dir.join("AGENTS.md"))
+                .unwrap()
+                .starts_with(guide)
+        );
+        let handoff = query(&dir, &["task", "show", "--handoff"]);
+        assert!(handoff["result"].get("authorization").is_none());
     }
     let created = run(
         &root,
@@ -210,7 +199,13 @@ fn templates_and_messages_follow_language_without_translating_custom_text() {
     );
     assert!(created.contains("[计划中] example · example (article)"));
     assert!(
-        run(&root, &["task", "templates", "bad", "--lang=zh"], true, 1).contains("未知任务类型")
+        run(
+            &root,
+            &["task", "new", "bad", "--kind=../x", "--lang=zh"],
+            true,
+            1
+        )
+        .contains("任务分类")
     );
     assert!(
         run(&root, &["task", "update", "example", "--lang=zh"], true, 1).contains("指定一项修改")

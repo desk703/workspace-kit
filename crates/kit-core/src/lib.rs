@@ -26,8 +26,8 @@ mod lifecycle;
 mod mappings;
 mod registration;
 pub use registration::RegistrationIssue;
+mod language;
 mod summary;
-mod templates;
 mod validation;
 mod view;
 
@@ -35,13 +35,13 @@ use std::path::{Path, PathBuf};
 
 pub use card::{Change, Revision, Status, Task, TaskId};
 use config::Config;
-pub use error::{ConfigIssue, Error, TemplateIssue};
+pub use error::{ConfigIssue, Error};
 use files::{Directory, ExclusiveFile as Lock};
 pub use inventory::{Filter, Inventory, Issue, ReferenceIssue, TaskArea};
+pub use language::Language;
 pub use lifecycle::TaskEditor;
 pub use mappings::{GitStatus, LinkState, LinkedWorkspace, Repository, RepositoryWarning};
 pub use summary::{Summary, Warning};
-pub use templates::{Template, TemplateLanguage};
 pub use validation::{CheckIssue, Finding, Validation};
 pub use view::{Capability, CapabilityKind, Search, View};
 
@@ -319,7 +319,7 @@ impl Workspace {
             return Err(Error::TooLarge);
         }
         let task = Task::parse(id, &new_body)?;
-        self.validate_references(&task, false)?;
+        self.validate_references(&task)?;
         Ok(Detail {
             task,
             revision,
@@ -327,8 +327,8 @@ impl Workspace {
         })
     }
 
-    fn validate_references(&self, task: &Task, template: bool) -> Result<()> {
-        self.check_references(task, &mut Default::default(), template)
+    fn validate_references(&self, task: &Task) -> Result<()> {
+        self.check_references(task, &mut Default::default())
             .map_err(|problem| match problem {
                 ReferenceIssue::Protected => Error::Excluded,
                 other => Error::Reference(Box::new(other)),
@@ -401,7 +401,7 @@ impl Workspace {
                 staging.write(&output, mode)?;
                 self.checked_config()?;
                 parent.same_directory(&self.update_dir(id)?)?;
-                self.validate_references(&detail.task, false)?;
+                self.validate_references(&detail.task)?;
                 workspace_lock.check()?;
                 let (current, current_mode) = parent
                     .read("TASK.md", CARD_LIMIT)

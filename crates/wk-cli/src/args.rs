@@ -145,7 +145,6 @@ impl Options {
                     ("workspace", Some("list")) => Command::Links,
                     ("task", Some("list")) => Command::List,
                     ("task", Some("show")) => Command::Show,
-                    ("task", Some("templates")) => Command::Templates,
                     ("task", Some("new")) => Command::New,
                     ("task", Some("update")) => Command::Update,
                     ("task", Some("archive")) => Command::Archive,
@@ -175,7 +174,6 @@ impl Options {
                 | Command::RepoStatus
                 | Command::CheckRun
                 | Command::Show
-                | Command::Templates
                 | Command::Guide
                 | Command::New
                 | Command::Update

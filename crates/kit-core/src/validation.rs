@@ -1,7 +1,7 @@
 //! Default offline validation. Keep causes typed until a client renders them.
 use crate::{
     Directory, Error, Issue, LinkState, ReferenceIssue, RepositoryWarning, Result, TaskId,
-    TemplateLanguage, Workspace,
+    Workspace,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -41,10 +41,6 @@ pub enum CheckIssue {
     Description,
     /// The skill name differs from its directory ID.
     SkillName,
-    /// A task template directory could not be enumerated cleanly.
-    TemplateDirectory(Issue),
-    /// A template failed to load or validate.
-    Template(Error),
     /// A task area contains an invalid entry.
     TaskDirectory(Issue),
     /// An ID occurs in both task areas.
@@ -93,7 +89,6 @@ impl CheckIssue {
             UnknownDomain => "capability.unknown-domain",
             Description => "discovery.description",
             SkillName => "skill.name",
-            TemplateDirectory(_) | Template(_) => "template.invalid",
             TaskDirectory(_) | Duplicate(_) | TaskStructure(_) | Checkout(_) => "task.structure",
             Card(_) => "task.card",
             Reference(_) => "task.reference",
@@ -133,7 +128,7 @@ impl Validation {
 }
 
 impl Workspace {
-    /// Inspect visible local structure, guidance, capabilities, task templates,
+    /// Inspect visible local structure, guidance, capabilities,
     /// cards, materials and direct links. Never invoke Git or registered commands.
     /// Invalid settings or a stale root return an error without a partial report.
     pub fn check(&self) -> Result<Validation> {
@@ -150,14 +145,8 @@ impl Workspace {
         if let Err(error) = self.directory_entry("context") {
             report.add("context", CheckIssue::Structure(error));
         }
-        self.optional_directories(
-            &mut report,
-            "",
-            &["templates", "repos", "local"],
-            CheckIssue::Structure,
-        );
+        self.optional_directories(&mut report, "", &["repos", "local"], CheckIssue::Structure);
         self.check_catalog(&mut report);
-        self.check_templates(&mut report);
         self.check_tasks(&mut report, git)?;
         self.check_links(&mut report)?;
         if git {
@@ -232,22 +221,6 @@ impl Workspace {
         }
     }
 
-    fn check_templates(&self, report: &mut Validation) {
-        let scan = self.scan("templates/task");
-        for issue in scan.issues {
-            report.add("templates/task", CheckIssue::TemplateDirectory(issue));
-        }
-        // Built-ins have no entries to inspect. Only validate custom sources.
-        for kind in scan.names {
-            if let Err(error) = self.template(&kind, TemplateLanguage::English) {
-                report.add(
-                    format!("templates/task/{kind}"),
-                    CheckIssue::Template(error),
-                );
-            }
-        }
-    }
-
     fn check_tasks(&self, report: &mut Validation, git: bool) -> Result<()> {
         let mut seen = HashSet::new();
         let mut parents = HashMap::new();
@@ -272,7 +245,7 @@ impl Workspace {
                     Err(error) => report.add(path, CheckIssue::Card(error)),
                     Ok((task, body)) => {
                         self.check_materials(report, &base, &body);
-                        if let Err(problem) = self.check_references(&task, &mut parents, false) {
+                        if let Err(problem) = self.check_references(&task, &mut parents) {
                             report.add(path, CheckIssue::Reference(problem));
                         } else if area == "task" && git && !task.repositories.is_empty() {
                             self.check_repositories(report, Some(&task))?;

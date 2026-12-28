@@ -587,19 +587,15 @@ fn actual_names_are_rechecked_on_pinned_handles_and_protected_cards_stay_private
 }
 
 #[test]
-fn protected_real_parents_domains_and_templates_stop_creation_and_reference_checks() {
+fn protected_real_parents_and_domains_stop_creation_and_reference_checks() {
     let s = Sandbox::new();
     s.card("task/PARENT", "");
     s.card("archive/parent", "");
     s.guide("domains/AREA", "Private");
-    s.put(
-        "templates/task/DEV/TASK.md",
-        "# Private\n- Status: planned\n",
-    );
-    s.shared(json!({"exclude":["PAREN?","DEV","ARE?"]}));
+    s.shared(json!({"exclude":["PAREN?","ARE?"]}));
     let ws = s.open();
     let editor = ws.task_editor();
-    let lang = TemplateLanguage::English;
+    let lang = Language::English;
     let folded = s.root().join("TASK").exists();
     let before = s.snapshot();
     let child = TaskId::new("child").unwrap();
@@ -608,12 +604,6 @@ fn protected_real_parents_domains_and_templates_stop_creation_and_reference_chec
         ..Change::default()
     };
     if folded {
-        assert!(matches!(ws.template("dev", lang), Err(Error::Excluded)));
-        assert!(ws.templates(lang).unwrap().iter().all(|t| t.kind != "dev"));
-        assert!(matches!(
-            editor.create(&child, "dev", lang, &Change::default()),
-            Err(Error::Excluded)
-        ));
         for change in [
             &parent,
             &Change {
@@ -626,7 +616,6 @@ fn protected_real_parents_domains_and_templates_stop_creation_and_reference_chec
             assert!(editor.create(&child, "general", lang, change).is_err());
         }
     } else {
-        assert!(!ws.template("dev", lang).unwrap().card.contains("Private"));
         assert!(editor.preview(&id(), &parent, None).is_ok());
     }
     assert_eq!(before, s.snapshot());

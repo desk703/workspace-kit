@@ -2,10 +2,17 @@
 //! invoke Git, execute checks, or follow a mapped repository to write task data.
 use crate::files::FileType;
 use crate::{
-    CARD_LIMIT, Change, Detail, Directory, Error, Result, Revision, TASK_LOCK, Task, TaskArea,
-    TaskId, TemplateLanguage, Workspace, card, files::Staging, templates::OutputNames,
+    CARD_LIMIT, Change, Detail, Directory, Error, Language, Result, Revision, TASK_LOCK, Task,
+    TaskArea, TaskId, Workspace, card, files::Staging,
 };
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
+
+fn instructions(language: Language) -> &'static str {
+    language.text(
+            "# Task\n\nRun wk from this task. Read TASK.md for goal, authorization, current work and next step. Follow workspace guidance. Use wk find for domains, skills and tools and read only relevant sources. Get explicit permission before creating tasks or children, running external tools or expanding scope. Keep questions, discussions and reviews read-only. When authorized to proceed, record decisions, evidence and next step on this card.\n\ndocs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.\n",
+            "# 任务入口\n\n先在这里运行 wk，读取 TASK.md 中的目标、授权、本轮工作与下一步。遵循工作区约定，用 wk find 查找领域、技能和工具，按需读取相关资料。新增任务（含子任务）、运行外部工具或超出范围前须有人的明确授权。仅查询、讨论或审阅时不要修改任务卡。获准推进工作时再把决定、证据和下一步写回原卡。\n\ndocs/ 审阅文档，repos/ 独立工作副本，test/ 专项验证，output/ 交付成果，local/ 本机输入与证据。按需创建。\n",
+        )
+}
 
 /// Explicit entry point for v2 task operations including registered repositories.
 pub struct TaskEditor<'a>(&'a Workspace);
@@ -135,13 +142,7 @@ impl TaskEditor<'_> {
 
     /// Create a planned task. Status and next step are update-only fields.
     /// Both active and archived IDs must be visible and free.
-    pub fn create(
-        &self,
-        id: &TaskId,
-        kind: &str,
-        lang: TemplateLanguage,
-        edits: &Change,
-    ) -> Result<Task> {
+    pub fn create(&self, id: &TaskId, kind: &str, lang: Language, edits: &Change) -> Result<Task> {
         if edits.status.is_some() || edits.next.is_some() {
             return Err(Error::InvalidChange);
         }
@@ -149,47 +150,33 @@ impl TaskEditor<'_> {
         ws.with_write_lock(|lock| {
             ws.ensure_vacant("task", id)?;
             ws.ensure_vacant("archive", id)?;
-            let t = ws.template(kind, lang)?;
-            let fill = |s: &str| s.replace("<task-id>", id.as_str());
-            let body = card::render_template(&fill(&t.card), kind, edits)?;
+            let body = card::initial(id, kind, lang, edits)?;
             if body.len() > CARD_LIMIT {
                 return Err(Error::TooLarge);
             }
             let task = Task::parse(id, &body)?;
-            ws.validate_references(&task, false)?;
-            let plan = t.outputs(ws, &task)?;
+            ws.validate_references(&task)?;
+            for path in ["TASK.md", "AGENTS.md"] {
+                ws.config.allow(path)?;
+            }
             let stage = format!(".wk-{:016x}", RandomState::new().hash_one(id));
             ws.config.allow(&stage)?;
             ws.with_area("task", |parent| {
                 parent.with_new_dir(&stage, 0o700, |dir| {
-                    // The task area can be a mount with different name rules.
-                    // Probe our own staging entry before creating any children.
-                    let names = OutputNames::for_entry(parent, &stage)?;
-                    let plan = if names == plan.names {
-                        plan
-                    } else {
-                        t.plan_outputs(ws, &task, names)?
-                    };
                     Staging::with(dir, |pending| {
-                        for path in &plan.directories {
-                            pending.mkdir(path)?;
-                        }
-                        if let Some(ignore) = &plan.ignore {
-                            pending.write(ignore, "*\n")?;
-                        }
                         pending.write("TASK.md", &body)?;
-                        pending.write("AGENTS.md", &t.instructions)?;
-                        for (name, content) in &t.material {
-                            pending.write(name, &fill(content))?;
+                        pending.write("AGENTS.md", instructions(lang))?;
+                        // Check both literal exclusions and the names on the target volume.
+                        for name in ["TASK.md", "AGENTS.md"] {
+                            dir.allow_entry(name, &ws.config)?;
                         }
-                        pending.check()?;
-                        plan.verify(dir, &task)?;
                         ws.checked_config()?;
                         parent.same_directory(&ws.directory("task")?)?;
                         dir.same_directory(&parent.child(&stage)?)?;
                         ws.ensure_vacant("archive", id)?;
-                        ws.validate_references(&task, false)?;
+                        ws.validate_references(&task)?;
                         lock.check()?;
+                        pending.check()?;
                         parent.rename_new(&stage, parent, id.as_str())
                     })
                 })

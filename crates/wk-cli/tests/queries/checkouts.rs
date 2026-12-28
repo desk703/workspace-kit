@@ -135,6 +135,7 @@ fn required_checkout_from_docs_never_falls_back_or_moves_a_worktree() {
     let f = Fixture::new();
     let (w, main) = studio(&f);
     let here = w.join("task/demo/docs");
+    fs::create_dir(&here).unwrap();
     let copy = w.join("task/demo/repos/app");
     query(&w, &["task", "new", "child", "--parent", "demo"]);
     query(

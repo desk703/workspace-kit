@@ -433,6 +433,7 @@ impl<'a> Staging<'a> {
         Ok((dir, name))
     }
 
+    #[cfg(test)]
     /// The volume can identify distinct Unicode spellings as one directory.
     /// Only reuse a directory we already created. Never adopt a preexisting
     /// object or record a second cleanup operation for the same inode.

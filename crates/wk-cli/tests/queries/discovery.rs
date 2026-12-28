@@ -209,21 +209,19 @@ fn builtin_shapes_version_and_registry_are_discoverable() {
     for arg in ["prime", "inspect", "subtask", "skill", "workflow", "init"] {
         run(w, &[arg], false, 2);
     }
-    assert_eq!(
-        query(w, &["task", "templates"])["result"]
-            .as_array()
-            .unwrap()
-            .len(),
-        4
-    );
+    run(w, &["task", "templates"], true, 2);
+    run(w, &["task", "templates", "dev"], false, 2);
     let v: Value = serde_json::from_str(&run(w, &["version"], true, 0)).unwrap();
     assert_eq!(v["schemaVersion"], 2);
     assert_eq!(v["result"], expected_version());
-    for (kind, dirs) in [
-        ("general", &[][..]),
-        ("dev", &["docs", "local", "repos", "test"]),
-        ("debug", &["docs", "local", "test"]),
-        ("research", &["docs", "local", "output"]),
+    for kind in [
+        "general",
+        "dev",
+        "debug",
+        "research",
+        "article",
+        "prd",
+        "custom_v2",
     ] {
         query(w, &["task", "new", kind, "--kind", kind]);
         let mut actual = fs::read_dir(w.join("task").join(kind))
@@ -231,11 +229,9 @@ fn builtin_shapes_version_and_registry_are_discoverable() {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect::<Vec<_>>();
         actual.sort();
-        assert_eq!(actual, [&["AGENTS.md", "TASK.md"], dirs].concat());
+        assert_eq!(actual, ["AGENTS.md", "TASK.md"]);
+        assert_eq!(ids(&query(w, &["task", "list", "--kind", kind])), [kind]);
     }
-    let t = &query(w, &["task", "templates", "debug"])["result"];
-    assert_eq!(t["directories"].as_array().unwrap().len(), 3);
-    assert!(!t["card"].as_str().unwrap().is_empty());
     query(w, &["repo", "add", "editor", "org/editor"]);
     query(w, &["task", "new", "work", "--repos", "editor"]);
     assert_eq!(

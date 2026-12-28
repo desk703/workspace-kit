@@ -15,12 +15,7 @@ fn no_protected_opens_across_discovery_validation_and_moves() {
     let editor = ws.task_editor();
     let old = TaskId::new("old").unwrap();
     editor
-        .create(
-            &old,
-            "general",
-            TemplateLanguage::English,
-            &Change::default(),
-        )
+        .create(&old, "general", Language::English, &Change::default())
         .unwrap();
     editor.archive(&old).unwrap();
     s.put(
@@ -34,6 +29,7 @@ fn no_protected_opens_across_discovery_validation_and_moves() {
         "task/tmp-x/TASK.md",
         "domains/restricted/AGENTS.md",
         "templates/task/private/TASK.md",
+        "templates/task/brief/TASK.md",
         "templates/task/brief/restricted/input",
         "private/app/.git",
         "task/draft/private/notes",
@@ -60,7 +56,14 @@ fn no_protected_opens_across_discovery_validation_and_moves() {
         ws.read(&TaskId::new("tmp-x").unwrap()),
         Err(Error::Excluded)
     ));
-    assert!(ws.template("brief", TemplateLanguage::English).is_err());
+    editor
+        .create(
+            &TaskId::new("another").unwrap(),
+            "brief",
+            Language::English,
+            &Change::default(),
+        )
+        .unwrap();
     assert!(!ws.check_git().unwrap().ok());
     assert!(matches!(editor.archive(&id()), Err(Error::Excluded)));
     assert!(matches!(editor.restore(&old), Err(Error::Excluded)));
