@@ -3,10 +3,6 @@ use crate::{
     Directory, Error, Issue, LinkState, ReferenceIssue, RepositoryWarning, Result, TaskId,
     Workspace,
 };
-use std::collections::{HashMap, HashSet};
-
-mod materials;
-
 /// A completed inspection. An unsuccessful report is still a usable result.
 #[derive(Debug, Default)]
 pub struct Validation {
@@ -141,11 +137,9 @@ impl Workspace {
     fn inspect(&self, git: bool) -> Result<Validation> {
         self.checked_config()?;
         let mut report = Validation::default();
-        self.check_guide(&mut report, "AGENTS.md", CheckIssue::Structure);
-        if let Err(error) = self.directory_entry("context") {
-            report.add("context", CheckIssue::Structure(error));
-        }
-        self.optional_directories(&mut report, "", &["repos", "local"], CheckIssue::Structure);
+        self.check_workspace(&mut report);
+        self.check_context(&mut report);
+        self.check_registry(&mut report);
         self.check_catalog(&mut report);
         self.check_tasks(&mut report, git)?;
         self.check_links(&mut report)?;
@@ -159,14 +153,14 @@ impl Workspace {
 
     // A real directory is enough here. Do not open local data or require
     // permission to list a directory whose contents are outside the check.
-    fn directory_entry(&self, path: &str) -> Result<()> {
+    pub(crate) fn directory_entry(&self, path: &str) -> Result<()> {
         self.inspect_entry(path, |parent, name| match parent.kind(name)? {
             crate::files::FileType::Directory => Ok(()),
             _ => Err(Error::NotDirectory),
         })
     }
 
-    fn optional_directories(
+    pub(crate) fn optional_directories(
         &self,
         report: &mut Validation,
         prefix: &str,
@@ -184,7 +178,12 @@ impl Workspace {
         }
     }
 
-    fn check_guide(&self, report: &mut Validation, path: &str, issue: fn(Error) -> CheckIssue) {
+    pub(crate) fn check_guide(
+        &self,
+        report: &mut Validation,
+        path: &str,
+        issue: fn(Error) -> CheckIssue,
+    ) {
         match self.inspect_entry(path, Directory::blank_guide) {
             Ok(true) => report.add(path, CheckIssue::EmptyGuide),
             Ok(false) => (),
@@ -219,91 +218,5 @@ impl Workspace {
                 report.add(item.path, CheckIssue::SkillName);
             }
         }
-    }
-
-    fn check_tasks(&self, report: &mut Validation, git: bool) -> Result<()> {
-        let mut seen = HashSet::new();
-        let mut parents = HashMap::new();
-        for area in ["task", "archive"] {
-            let scan = self.scan(area);
-            for issue in scan.issues {
-                report.add(area, CheckIssue::TaskDirectory(issue));
-            }
-            for name in scan.names {
-                let id = TaskId::new(&name)?;
-                let base = format!("{area}/{name}");
-                if !seen.insert(id.clone()) {
-                    report.add(&base, CheckIssue::Duplicate(id.clone()));
-                }
-                self.check_guide(
-                    report,
-                    &format!("{base}/AGENTS.md"),
-                    CheckIssue::TaskStructure,
-                );
-                let path = format!("{base}/TASK.md");
-                match self.card(area, &id) {
-                    Err(error) => report.add(path, CheckIssue::Card(error)),
-                    Ok((task, body)) => {
-                        self.check_materials(report, &base, &body);
-                        if let Err(problem) = self.check_references(&task, &mut parents) {
-                            report.add(path, CheckIssue::Reference(problem));
-                        } else if area == "task" && git && !task.repositories.is_empty() {
-                            self.check_repositories(report, Some(&task))?;
-                        } else if area == "task"
-                            && let Some(warning) = self.layout_warning(&task, false)
-                        {
-                            report.add(format!("{base}/repos"), CheckIssue::Checkout(warning));
-                        }
-                    }
-                }
-                self.optional_directories(
-                    report,
-                    &format!("{base}/"),
-                    &["docs", "repos", "test", "local", "output"],
-                    CheckIssue::TaskStructure,
-                );
-            }
-        }
-        Ok(())
-    }
-
-    fn check_links(&self, report: &mut Validation) -> Result<()> {
-        for key in self.config.local.repositories.keys() {
-            if !self.config.repositories.contains_key(key) {
-                report.add(
-                    "workspace-kit.local.json",
-                    CheckIssue::UnregisteredRepository(key.clone()),
-                );
-            }
-        }
-        for key in self.config.local.links.keys() {
-            if !self.config.links.contains_key(key) {
-                report.add(
-                    "workspace-kit.local.json",
-                    CheckIssue::UnregisteredLink(key.clone()),
-                );
-            }
-        }
-        for link in self.linked()? {
-            if link.state != LinkState::Verified {
-                report.add(link.name, CheckIssue::Link(link.state));
-            }
-        }
-        Ok(())
-    }
-
-    fn check_materials(&self, report: &mut Validation, base: &str, body: &str) {
-        let mut seen = HashSet::new();
-        materials::visit(body, |name| {
-            if !seen.insert(name) {
-                return;
-            }
-            let path = format!("{base}/{name}");
-            if let Err(e) = self.guide(&path)
-                && !matches!(e, Error::Excluded)
-            {
-                report.add(path, CheckIssue::Material);
-            }
-        });
     }
 }

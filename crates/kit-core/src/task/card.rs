@@ -1,4 +1,4 @@
-use crate::{Error, Result, valid_id};
+use crate::{Error, Result, brief, valid_id};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -163,21 +163,6 @@ pub struct Task {
     /// Repository keys for which the task declares a local copy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub task_copies: Vec<String>,
-}
-
-pub(crate) fn brief(value: &str, limit: usize) -> String {
-    let mut short: String = value
-        .trim()
-        .chars()
-        .take(limit + 1)
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    if short.chars().count() > limit {
-        short.pop();
-        short.pop();
-        short.push('…');
-    }
-    short
 }
 
 fn names(s: &str) -> Vec<String> {

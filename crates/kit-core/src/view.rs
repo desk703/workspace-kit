@@ -1,5 +1,5 @@
 use crate::{
-    Detail, Error, Issue, Repository, Result, Summary, Warning, Workspace, card::brief, lowercase,
+    Detail, Error, Issue, Repository, Result, Summary, Warning, Workspace, brief, lowercase,
     valid_id,
 };
 use serde::Serialize;

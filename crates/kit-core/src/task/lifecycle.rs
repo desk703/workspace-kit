@@ -1,9 +1,10 @@
-//! Operations on one task in the selected workspace. Never enter other workspaces,
-//! invoke Git, execute checks, or follow a mapped repository to write task data.
+use super::{CARD_LIMIT, TASK_LOCK, card};
+// Operations on one task in the selected workspace. Never enter other workspaces,
+// invoke Git, execute checks, or follow a mapped repository to write task data.
 use crate::files::FileType;
 use crate::{
-    CARD_LIMIT, Change, Detail, Directory, Error, Language, Result, Revision, TASK_LOCK, Task,
-    TaskArea, TaskId, Workspace, card, files::Staging,
+    Change, Detail, Directory, Error, Language, Result, Revision, Task, TaskArea, TaskId,
+    Workspace, files::Staging,
 };
 use std::{collections::hash_map::RandomState, hash::BuildHasher};
 

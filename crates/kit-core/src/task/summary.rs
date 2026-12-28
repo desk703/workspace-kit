@@ -1,4 +1,5 @@
-use crate::card::{Blocks, Line, brief, heading};
+use super::card::{Blocks, Line, heading};
+use crate::brief;
 
 /// Signals that a startup preview or handoff needs a closer look.
 #[derive(Debug, Clone, PartialEq, Eq)]

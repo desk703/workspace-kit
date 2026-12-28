@@ -1,10 +1,10 @@
 //! Changes to the shared marker. Never create, move or delete checkout directories.
 use crate::{
-    Config, Error, Filter, Lock, Result, TaskArea, Workspace,
-    config::{Link, SHARED, Shared},
+    Config, Error, Lock, Result, Workspace,
+    config::{SHARED, Shared},
     valid_id,
 };
-use std::{collections::BTreeMap, fmt, path::Path};
+use std::{collections::BTreeMap, fmt};
 
 /// A rejected change or lookup in the workspace registry.
 #[derive(Debug)]
@@ -75,7 +75,7 @@ impl From<RegistrationIssue> for Error {
 }
 
 impl Workspace {
-    fn edit_shared(
+    pub(crate) fn edit_shared(
         &mut self,
         key: &str,
         edit: impl Fn(&Self, &mut Shared) -> Result<()>,
@@ -115,94 +115,6 @@ impl Workspace {
         Ok(())
     }
 
-    /// Register a direct peer by shared ID. Relative paths start at this workspace.
-    pub fn link_workspace(&mut self, key: &str, target: &Path) -> Result<()> {
-        self.edit_shared(key, |ws, shared| {
-            if ws.config.local.links.contains_key(key) {
-                return Err(RegistrationIssue::LocalLink.into());
-            }
-            if shared.links.contains_key(key) {
-                return Err(RegistrationIssue::Duplicate(key.into()).into());
-            }
-            let target = target
-                .to_str()
-                .filter(|s| !s.trim().is_empty())
-                .ok_or(Error::UnsafePath)?;
-            let target = ws.target(target)?;
-            let peer = ws.mapped_directory(&target, SHARED)?;
-            let id = Config::linked_id(&peer)?;
-            let path = relative(&ws.root, &target)?;
-            shared.links.insert(key.into(), Link { id, path });
-            Ok(())
-        })
-    }
-    /// Remove only the declaration. A local override must be cleared first.
-    pub fn unlink_workspace(&mut self, key: &str) -> Result<()> {
-        self.edit_shared(key, |ws, shared| {
-            if ws.config.local.links.contains_key(key) {
-                return Err(RegistrationIssue::LocalLink.into());
-            }
-            shared
-                .links
-                .remove(key)
-                .ok_or_else(|| RegistrationIssue::MissingLink(key.into()))?;
-            Ok(())
-        })
-    }
-    /// Register an owner/repository identity without opening the checkout.
-    pub fn add_repository(&mut self, key: &str, id: &str) -> Result<()> {
-        self.edit_shared(key, |_, shared| {
-            if shared.repositories.insert(key.into(), id.into()).is_some() {
-                return Err(RegistrationIssue::Duplicate(key.into()).into());
-            }
-            Ok(())
-        })
-    }
-
-    /// Remove a declaration only after a complete inventory of all references.
-    pub fn remove_repository(&mut self, key: &str) -> Result<()> {
-        self.edit_shared(key, |ws, shared| {
-            shared
-                .repositories
-                .remove(key)
-                .ok_or_else(|| Error::UnknownRepository(key.into()))?;
-            ws.require_unused(key)
-        })
-    }
-
-    fn require_unused(&self, key: &str) -> Result<()> {
-        let used = |path: String| {
-            Error::from(RegistrationIssue::InUse {
-                name: key.into(),
-                path,
-            })
-        };
-        if self.config.local.repositories.contains_key(key) {
-            return Err(used("workspace-kit.local.json".into()));
-        }
-        for area in [TaskArea::Active, TaskArea::Archive] {
-            let inventory = self.inventory(&Filter {
-                area,
-                ..Filter::default()
-            })?;
-            if inventory.incomplete() {
-                return Err(RegistrationIssue::Incomplete("task").into());
-            }
-            for task in inventory.tasks {
-                if task.repositories.iter().any(|name| name == key) {
-                    return Err(used(task.path));
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Borrow the shared map of repository keys to `owner/repository` IDs after revalidating the workspace.
-    pub fn registrations(&self) -> Result<&BTreeMap<String, String>> {
-        self.checked_config()?;
-        Ok(&self.config.repositories)
-    }
-
     /// Descriptions only. No command arguments are exposed by discovery.
     pub fn checks(&self) -> Result<BTreeMap<&str, &str>> {
         self.checked_config()?;
@@ -222,21 +134,4 @@ impl Workspace {
             .map(|c| c.command.as_slice())
             .ok_or_else(|| RegistrationIssue::UnknownCheck(name.into()).into())
     }
-}
-
-fn relative(root: &Path, target: &Path) -> Result<String> {
-    let (up, base) = root
-        .ancestors()
-        .enumerate()
-        .find(|(_, dir)| target.starts_with(dir))
-        .ok_or(Error::UnsafePath)?;
-    let mut pieces = vec![".."; up];
-    for component in target
-        .strip_prefix(base)
-        .map_err(|_| Error::UnsafePath)?
-        .iter()
-    {
-        pieces.push(component.to_str().ok_or(Error::UnsafePath)?);
-    }
-    Ok(pieces.join("/"))
 }
