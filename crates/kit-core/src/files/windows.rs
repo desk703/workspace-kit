@@ -72,7 +72,6 @@ fn kind(meta: &fs::Metadata) -> FileType {
 pub(super) struct Entry {
     key: (u64, u64),
     kind: FileType,
-    size: u64,
     links: u64,
 }
 impl Entry {
@@ -84,21 +83,14 @@ impl Entry {
         Ok(Self {
             key: (info.volume_serial_number(), info.file_index()),
             kind: kind(&f.metadata()?),
-            size: info.file_size(),
             links: info.number_of_links(),
         })
     }
     pub(super) fn same(&self, other: &Self) -> bool {
         self.key == other.key && self.kind == other.kind
     }
-    pub(super) fn is_dir(&self) -> bool {
-        self.kind == FileType::Directory
-    }
     pub(super) fn single(&self) -> bool {
         self.links == 1
-    }
-    pub(super) fn size(&self) -> u64 {
-        self.size
     }
 }
 
@@ -215,12 +207,6 @@ impl Directory {
             return Err(Error::Conflict);
         }
         Ok(())
-    }
-    pub(super) fn duplicate(&self) -> Result<Self> {
-        Ok(Self {
-            path: self.path.clone(),
-            handle: self.handle.try_clone()?,
-        })
     }
     pub(super) fn here(&self) -> Result<Entry> {
         Entry::file(&self.handle)

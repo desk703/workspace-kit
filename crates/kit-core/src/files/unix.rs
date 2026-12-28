@@ -236,14 +236,8 @@ impl Entry {
     pub(super) fn same(&self, other: &Self) -> bool {
         same(&self.0, &other.0)
     }
-    pub(super) fn is_dir(&self) -> bool {
-        FileType::from_raw_mode(self.0.st_mode) == FileType::Directory
-    }
     pub(super) fn single(&self) -> bool {
         self.0.st_nlink == 1
-    }
-    pub(super) fn size(&self) -> i64 {
-        self.0.st_size
     }
 }
 pub(super) fn permissions(meta: &std::fs::Metadata) -> u32 {
@@ -260,9 +254,6 @@ pub(super) fn matches(file: &File, bytes: &mut [u8]) -> bool {
     file.read_exact_at(bytes, 0).is_ok()
 }
 impl Directory {
-    pub(super) fn duplicate(&self) -> Result<Self> {
-        Ok(Self(self.0.try_clone()?))
-    }
     pub(super) fn here(&self) -> Result<Entry> {
         Entry::file(&self.0)
     }

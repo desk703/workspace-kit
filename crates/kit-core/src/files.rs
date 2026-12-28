@@ -376,11 +376,10 @@ impl Directory {
         result
     }
 }
-/// Only remove files and directories that this transaction created. Reverse
-/// order keeps parent handles reachable and leaves any unexpected entries alone.
+/// Flat, exclusive task outputs. Never adopt or remove an unexpected entry.
 pub(crate) struct Staging<'a> {
     root: &'a Directory,
-    created: Vec<(String, Entry)>,
+    created: Vec<(&'static str, Entry, &'a str)>,
 }
 
 impl<'a> Staging<'a> {
@@ -394,10 +393,9 @@ impl<'a> Staging<'a> {
         };
         let result = op(&mut pending);
         if result.is_err() {
-            for (path, original) in pending.created.iter().rev() {
-                let (dir, name) = pending.parent(path).map_err(|_| Error::StagingCleanup)?;
-                if !dir.entry(name).is_ok_and(|st| st.same(original))
-                    || dir.remove(name, original.is_dir()).is_err()
+            for (name, original, _) in pending.created.iter().rev() {
+                if !root.entry(name).is_ok_and(|st| st.same(original))
+                    || root.remove(name, false).is_err()
                 {
                     return Err(Error::StagingCleanup);
                 }
@@ -406,76 +404,28 @@ impl<'a> Staging<'a> {
         result
     }
 
-    // A private staging directory starts empty. Count all entries as well as
-    // checking identity so that an unexpected child cannot be published.
     pub(crate) fn check(&self) -> Result<()> {
-        let mut count = self.root.entries()?.len();
-        for (path, original) in &self.created {
-            let (dir, name) = self.parent(path)?;
-            let current = dir.entry(name)?;
-            if !original.same(&current) {
-                return Err(Error::Conflict);
-            }
-            if original.is_dir() {
-                count += dir.child(name)?.entries()?.len();
-            } else if !current.single() || current.size() != original.size() {
-                return Err(Error::Conflict);
-            }
-        }
-        if count != self.created.len() {
+        if self.root.entries()?.len() != self.created.len() {
             return Err(Error::Conflict);
         }
-        Ok(())
-    }
-
-    fn parent<'p>(&self, path: &'p str) -> Result<(Directory, &'p str)> {
-        let (dir, name) = match path.rsplit_once('/') {
-            Some((prefix, name)) => (self.root.child(prefix)?, name),
-            None => (self.root.duplicate()?, path),
-        };
-        component(name)?;
-        Ok((dir, name))
-    }
-
-    #[cfg(test)]
-    /// The volume can identify distinct Unicode spellings as one directory.
-    /// Only reuse a directory we already created. Never adopt a preexisting
-    /// object or record a second cleanup operation for the same inode.
-    pub(crate) fn mkdir(&mut self, path: &str) -> Result<()> {
-        let (dir, name) = self.parent(path)?;
-        let created = match dir.create_dir(name, 0o755) {
-            Ok(()) => true,
-            Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
-            Err(e) => return Err(e),
-        };
-        let info = dir.entry(name)?;
-        if !info.is_dir() {
-            return Err(Error::Conflict);
-        }
-        if !created {
-            return if self
-                .created
-                .iter()
-                .any(|(_, original)| original.is_dir() && original.same(&info))
+        for (name, original, expected) in &self.created {
+            let current = self.root.entry(name)?;
+            if !original.same(&current)
+                || !current.single()
+                || self.root.read(name, expected.len())?.0 != *expected
             {
-                Ok(())
-            } else {
-                Err(Error::Conflict)
-            };
+                return Err(Error::Conflict);
+            }
         }
-        self.created.push((path.to_owned(), info));
         Ok(())
     }
 
-    pub(crate) fn write(&mut self, path: &str, text: &str) -> Result<()> {
-        let (dir, name) = self.parent(path)?;
-        let mut file = dir.create_file(name, 0o644)?;
-        self.created.push((path.to_string(), Entry::file(&file)?));
+    pub(crate) fn write(&mut self, name: &'static str, text: &'a str) -> Result<()> {
+        component(name)?;
+        let mut file = self.root.create_file(name, 0o644)?;
+        self.created.push((name, Entry::file(&file)?, text));
         file.write_all(text.as_bytes())?;
         file.sync_all()?;
-        if let Some((_, info)) = self.created.last_mut() {
-            *info = Entry::file(&file)?;
-        }
         Ok(())
     }
 }

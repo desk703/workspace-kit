@@ -118,10 +118,56 @@ fn extended_workspaces_support_preview_commit_move_and_reopening() {
 }
 
 #[test]
+fn legacy_cards_keep_their_kind_handoff_and_revision_across_restore() {
+    let s = Sandbox::new();
+    s.put("archive/child/TASK.md", CARD);
+    s.put("archive/child/AGENTS.md", "Review only");
+    s.put("archive/child/docs/source", "old material");
+    s.put("templates/task/article/TASK.md", [0xff]);
+    let ws = s.open();
+    let before = s.snapshot();
+    for (area, expected) in [(TaskArea::Active, id()), (TaskArea::Archive, child())] {
+        let list = ws
+            .inventory(&Filter {
+                area,
+                kind: Some("article".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(!list.incomplete());
+        assert_eq!(list.tasks.len(), 1);
+        assert_eq!(list.tasks[0].id, expected);
+        let old = ws.read_task(&expected, area).unwrap();
+        assert_eq!(old.summary().unwrap().authorization, "Review only.");
+        assert_eq!(old.revision, Revision::of(CARD));
+    }
+    assert_eq!(before, s.snapshot());
+    ws.task_editor().restore(&child()).unwrap();
+    let restored = ws.read(&child()).unwrap();
+    assert_eq!(restored.revision, Revision::of(CARD));
+    assert_eq!(restored.body.as_deref(), Some(CARD));
+    assert_eq!(
+        fs::read(s.root().join("task/child/AGENTS.md")).unwrap(),
+        b"Review only"
+    );
+    assert_eq!(
+        fs::read(s.root().join("task/child/docs/source")).unwrap(),
+        b"old material"
+    );
+}
+
+#[test]
 fn classification_cannot_select_material_or_inject_card_fields() {
     for lang in [English, Chinese] {
         let mut expected = None;
-        for kind in ["general", "dev", "article", "prd", "audit_v2"] {
+        for kind in [
+            "general",
+            "dev",
+            "article",
+            "prd",
+            "audit_v2",
+            &"a".repeat(80),
+        ] {
             let s = Sandbox::new();
             s.put(
                 "templates/task/article/TASK.md",
@@ -511,7 +557,7 @@ fn private_staging_rejects_untracked_entries_and_does_not_delete_them() {
     let root = Directory::root(&s.root()).unwrap();
     let result = root.with_new_dir("stage", 0o700, |dir| {
         files::Staging::with(dir, |pending| {
-            pending.mkdir("docs")?;
+            pending.write("AGENTS.md", "guide")?;
             pending.write("TASK.md", "expected")?;
             s.put("stage/foreign", "keep");
             assert!(matches!(pending.check(), Err(Error::Conflict)));
@@ -521,7 +567,7 @@ fn private_staging_rejects_untracked_entries_and_does_not_delete_them() {
     assert!(matches!(result, Err(Error::StagingCleanup)));
     assert_eq!(fs::read(s.root().join("stage/foreign")).unwrap(), b"keep");
     assert!(!s.root().join("stage/TASK.md").exists());
-    assert!(!s.root().join("stage/docs").exists());
+    assert!(!s.root().join("stage/AGENTS.md").exists());
 }
 
 #[test]
@@ -647,19 +693,38 @@ fn staged_card_cannot_be_published_with_foreign_markers_or_checkouts() {
 }
 
 #[test]
-fn equivalent_staging_directories_rollback_once_and_foreign_entries_are_never_adopted() {
+fn staging_rejects_collisions_and_never_adopts_foreign_files() {
     let s = Sandbox::new();
-    let stage = s.root().join("stage");
-    fs::create_dir_all(stage.join("foreign")).unwrap();
-    let dir = Directory::root(&stage).unwrap();
+    s.put("stage/foreign", "keep");
+    let dir = Directory::root(&s.root().join("stage")).unwrap();
     let before = s.snapshot();
     let result = files::Staging::with(&dir, |pending| {
-        pending.mkdir("caf\u{e9}")?;
-        pending.mkdir("cafe\u{301}")?;
-        pending.write("caf\u{e9}/material", "test")?;
-        pending.write("cafe\u{301}/extra", "test")?;
-        assert!(matches!(pending.mkdir("foreign"), Err(Error::Conflict)));
+        assert!(pending.write("foreign", "overwrite").is_err());
+        assert!(pending.write("../escape", "test").is_err());
+        pending.write("caf\u{e9}", "one")?;
+        // Some volumes identify the two Unicode spellings as the same file.
+        if dir.vacant("cafe\u{301}")? {
+            pending.write("cafe\u{301}", "two")?;
+        } else {
+            assert!(pending.write("cafe\u{301}", "two").is_err());
+        }
         Err::<(), _>(Error::Conflict)
+    });
+    assert!(matches!(result, Err(Error::Conflict)));
+    assert_eq!(before, s.snapshot());
+}
+
+#[test]
+fn staged_card_rejects_same_size_edits_before_publication() {
+    let s = Sandbox::new();
+    let root = Directory::root(&s.root()).unwrap();
+    let before = s.snapshot();
+    let result = root.with_new_dir("stage", 0o700, |dir| {
+        files::Staging::with(dir, |pending| {
+            pending.write("TASK.md", "planned")?;
+            s.put("stage/TASK.md", "changed");
+            pending.check()
+        })
     });
     assert!(matches!(result, Err(Error::Conflict)));
     assert_eq!(before, s.snapshot());
