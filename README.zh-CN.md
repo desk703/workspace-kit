@@ -117,7 +117,7 @@ Agent A → 记录目标和授权 → 推进工作并更新任务卡 → Agent B
 | --- | --- |
 | `wk` | 我在哪里？当前任务的目标和权限是什么？ |
 | `wk find` | 有哪些领域、Skill 和 Tool 可以使用？ |
-| [`wk guide`](docs/guide.zh-CN.md) | 创建或调整工作区对象时，有哪些建议和示例可以参考？ |
+| [`wk guide`](docs/usage.zh-CN.md#内置指引) | 创建或调整工作区对象时，有哪些建议和示例可以参考？ |
 | `wk task` | 如何创建、推进和接续任务？ |
 | `wk repo` | 相关源码和任务专用工作副本在哪里？ |
 | `wk workspace` | 如何建立工作区、关联其他工作区？ |
@@ -137,4 +137,4 @@ wk check --json → 查看问题代码、路径和建议 → Agent 按授权修�
 
 从源码构建可运行 `cargo build --release --locked -p wk-cli`。Rust 应用也可以直接调用 [kit-core](crates/kit-core)，向它传入工作区的绝对路径。
 
-[最小工作区](examples/minimal) · [使用指南](docs/usage.zh-CN.md) · [工作区规范](docs/workspace.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md)
+[最小工作区](examples/minimal) · [使用指南](docs/usage.zh-CN.md) · [工作区规范](docs/workspace.zh-CN.md) · [JSON v2](docs/client.zh-CN.md) · [开发与发布](docs/development.zh-CN.md) · [设计决策](docs/design.zh-CN.md)

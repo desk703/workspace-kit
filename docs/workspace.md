@@ -2,7 +2,7 @@
 
 [中文](workspace.zh-CN.md) · [Home](../README.md) · [Usage](usage.md) · [JSON v2](client.md)
 
-> The [Chinese specification](workspace.zh-CN.md) is the single source of truth for `wk check`. This translation follows its checks, diagnostics and repairs. See the home page for design principles.
+> The [Chinese specification](workspace.zh-CN.md) is the single source of truth for `wk check`. This translation follows its checks, diagnostics and repairs. See the [decision record](design.md) for design trade-offs.
 
 ## Checks and repairs
 
@@ -28,13 +28,7 @@ Use the filenames below. Required guides must be regular files. Directories, sym
 | Navigation such as `context/AGENTS.md` | Optional | No description required. No recursive validation of arbitrary guides |
 | `templates/task/<kind>/AGENTS.md` | Optional | Validate as a template file and append verbatim to task guidance. No description required |
 
-Root and task guides should tell agents where to start and when to confirm permission. This root guide is an example. No particular heading, section order, keyword or language is required.
-
-```markdown
-Run wk first. Use wk find to locate relevant sources, skills and tools.
-Run wk check --json on handoff or structural changes. Repair as authorized and recheck.
-Verify permission before creating tasks, expanding scope or running tools.
-```
+Root and task guides should explain where to start and when to confirm permission. See the [root guide example](usage.md#writing-the-root-agentsmd). `wk check` requires no particular heading, section order, keyword or language.
 
 ### Valid descriptions
 
@@ -135,4 +129,4 @@ Only an explicit `wk check run NAME` runs the configured argument list in the ve
 
 Tools own their local data layout. Git ignore rules provide no access control. Confirm before deletion, tracking changes or handling sensitive data. Once authorized, repeat `wk check --git --json`.
 
-**Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and [Rust regression tests](development.md). If an existing rule is clear, fix the deviation and add regression coverage.
+**Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and Rust regression cases. If an existing rule is clear, fix the deviation and add coverage. Follow the [approval policy](development.md#how-to-verify) before running regression.

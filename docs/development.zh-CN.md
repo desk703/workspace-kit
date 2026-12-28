@@ -5,25 +5,34 @@
 在源码根使用 Rust 1.89 或更高版本，准备 Cargo、rustfmt、Clippy 和 Git。无需预装 wk。Windows 上的链接测试需要创建符号链接的权限。
 
 ```sh
-cargo test --workspace --locked
 cargo build --release --locked -p wk-cli
 ```
 
 ## 从哪里改
 
+涉及对象、命令或发现行为，先查[设计决策](design.zh-CN.md)。在使用指南记录可运行的操作，在[规范](workspace.zh-CN.md)维护检查条件，在 [JSON v2](client.zh-CN.md) 维护程序接口。检查条件变化先改双语规范，再同步实现、示例和回归用例。
+
 - [kit-core](../crates/kit-core/src/lib.rs) 提供工作区、任务、仓库和结构化错误。Rust 调用方可直接依赖这个库。见[调用方测试](../crates/wk-cli/tests/consumer.rs)，它对照库返回值、实际文件与命令的 JSON v2。
 - [wk-cli](../crates/wk-cli/src/main.rs) 解析命令、选择语言、格式化输出与退出码。默认英语，`--lang` 优先于 `WK_LANG`，可以放在命令前或命令选项中。仅 `auto` 依次读取 LC_ALL、LC_MESSAGES、LANG。三者皆空时，macOS 限时一秒读取当前用户的首选语言，Windows 读取用户界面语言，无法识别时使用英语。
-- [wk-release](../crates/wk-release/src/lib.rs) 让升级与打包共用版本、文件名和压缩包规则。[xtask](../crates/xtask) 负责报告、候选比对和打包。日常回归直接运行 Cargo 测试。
+- [wk-release](../crates/wk-release/src/lib.rs) 让升级与打包共用版本、文件名和压缩包规则。[xtask](../crates/xtask) 负责报告、候选比对和打包。
 
 ## 维护内置指引
 
-按[指引编写标准](guide.zh-CN.md)同步维护双语主题、示例和验证方式。进入工作区前即可运行 `wk guide`。CLI 直接嵌入 Markdown，启动页只列命令。变更推荐做法无需新增检查。改动共用启动指引时，除程序回归外还须运行全套[独立验收](../tests/agent-cases.md)。
+CLI 在编译时嵌入[双语 Markdown](../crates/wk-cli/guides)，启动页只列命令。以下约定适用于内置主题。工作区可以自行组织材料，建议不产生额外诊断。
+
+1. 首行用一级标题概括用途，供目录显示。开头说明和相邻对象的分工。
+2. “检查规则”只摘要相关规范，区分错误、警告和未检查的事项。
+3. “建议”写明最小做法、适用条件和常见误区。区分外部工具的准备、使用及各自授权。
+4. “示例”沿用编辑工作室，写明相对路径和前提。在一个 `markdown` 围栏内放一份可复制的虚构文件，不含凭据。
+5. “验证”给出只读检查、预期结果、人工判断项及操作示例的授权前提。
+
+新增主题时同步[内置目录](../crates/wk-cli/src/guide.rs)、[使用指南的主题链接](usage.zh-CN.md#内置指引)和[回归用例](../crates/wk-cli/tests/queries/guide.rs)。用例应覆盖两种语言的章节、命令、文本与 JSON、离线使用和错误。涉及启动或交接代码的变更，按[验证授权规则](#怎样验证)评估受影响的场景。
 
 ## 读取与写入
 
 `Workspace::open` 接受指定根的绝对路径。`Workspace::discover` 从指定的绝对路径向上找标记，遇损坏的配置或 Git 边界停止。两者都先合并 `.` 和 `..`，再解析剩余链接。CLI 将相对的 `--root` 解析到当前目录，只有在逻辑路径和物理目录身份一致且不含 `..` 时才采用 Unix 的 PWD。
 
-调用方同时保存物理根、工作区 ID、任务 ID 和原卡修订。每次操作复核目录和配置。发现路径被移动或替换，或新增更近的工作区或 Git 边界时，应重新发现。相同 ID、相同内容的两份副本仍是独立的写入目标。
+[调用方](client.zh-CN.md#rust-调用方)应同时保存物理根、工作区 ID、任务 ID 和原卡修订。每次操作都复核目录和配置。即使 ID 和内容相同，两份副本仍是独立的写入目标。
 
 - `Workspace::init` 选择已有目录，不向上搜索。保留本机材料、指引和忽略文件，检查本机设置，最后发布共享标记。初始化者共用 `.wk-write.lock`。失败时只清理本次创建且身份未变的对象，保留已被成功初始化采用的材料。
 - `wk` 在任务内只读当前卡。`wk find` 搜索可见入口，每份指引最多读开头 4096 字节。启动页只读入选的至多六份简介。`task list` 可组合筛选，计数在筛选前计算。`task show --handoff` 的授权摘要需回原卡核实。
@@ -37,20 +46,27 @@ cargo build --release --locked -p wk-cli
 
 ## 怎样验证
 
+纯文档改动只核对差异、链接、示例表述和中英文一致性。无需申请或执行回归，也不启动独立 Agent 验收或 A/B 评测。
+
+只有改动影响 Agent 行为的代码时，才评估是否需要回归，例如启动、发现、加载指引、授权判断或任务交接。先说明风险、拟运行的命令或用例和范围。**用户对本次回归手动明确授权后，才可在批准范围内执行。** 开发、提交和更新 MR 的请求不包含回归授权。未获授权就跳过，不阻塞交付。
+
+下列命令供按需选择。程序回归、独立验收和 A/B 评测各自需要明确授权。通过其他命令间接触发回归也适用相同规则。
+
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 cargo xtask verify --regression
 ```
 
 `wk check run verify` 从本仓根调用 `cargo xtask verify`，运行格式检查、Clippy 和 `cargo test`。`--regression` 先构建本机优化版供命令用例调用。用 `cargo xtask verify --candidate /path/to/wk --compare /path/to/reference` 比对可信程序。对照版只运行公开 CLI 测试，库与内部测试代表当前源码。支持 ThreadSanitizer 的主机可用安装了 rust-src 的 nightly 工具链运行 `cargo +nightly xtask verify --race`。
 
-检查退出码与每次覆盖的 `tests/.runs/latest.json`。核对测试输入摘要、指定候选的 SHA-256、失败、跳过、观察项及差异。用例覆盖七个示例、双进程竞写、Git 工作树、克隆隔离和组织间交接。所有写入仅用虚构临时副本，升级用离线模拟。规则变更先对齐中英文规范，保留输入、依据和两版结果。
+检查退出码与每次覆盖的 `tests/.runs/latest.json`。核对测试输入摘要、指定候选的 SHA-256、失败、跳过、观察项及差异。用例覆盖七个示例、双进程竞写、Git 工作树、克隆隔离和组织间交接。所有写入仅用虚构临时副本，升级用离线模拟。规则变更先对齐中英文规范。获准比对时保留输入、依据和两版结果。
 
-每次开发后主 Agent 按[独立验收用例](../tests/agent-cases.md)另做盲测，核对实际读取和结论。缺少独立会话或关键证据应列为未验证。
+获准进行[独立验收](../tests/agent-cases.md)时，每个选定场景使用不继承开发对话的新会话，只提供运行条件和用户请求。主 Agent 核对实际读取、文件差异和结论，分别记录用例编号、结果和未验证项。
 
 ## 打包与发布
 
-`sh scripts/build.sh` 或 `cargo xtask package` 先验证候选，再生成 `dist/dev/` 中的六个包及 `SHA256SUMS`。每个包只有 `wk` 或 `wk.exe`。本机全量打包需备齐 macOS、Linux、Windows 的 amd64 和 arm64 Rust 目标、链接器与 SDK。非 Windows 主机用 GNU 和 gnullvm 交叉构建 Windows 包。交叉编译后仍需在目标系统验证。
+打包会触发程序回归，执行前须满足[回归授权条件](#怎样验证)。`sh scripts/build.sh` 或 `cargo xtask package` 先验证候选，再生成 `dist/dev/` 中的六个包及 `SHA256SUMS`。每个包只有 `wk` 或 `wk.exe`。本机全量打包需备齐 macOS、Linux、Windows 的 amd64 和 arm64 Rust 目标、链接器与 SDK。非 Windows 主机用 GNU 和 gnullvm 交叉构建 Windows 包。交叉编译后仍需在目标系统验证。
 
 发布必须另获授权。核对 main 的目标提交后，只推送新建的稳定版本标签 `vX.Y.Z`。[发行流程](../.github/workflows/release.yml) 检查标签和提交归属，分平台运行 `cargo xtask package`，汇总时复核包名、内容、架构和校验清单。六个包和清单上传到同名草稿后才发布。失败先检查草稿，禁止覆盖已有发行版。

@@ -117,7 +117,7 @@ Commands follow the questions an agent needs to answer as work progresses.
 | --- | --- |
 | `wk` | Where am I? What is the current goal and scope? |
 | `wk find` | Which domains, skills and tools are available? |
-| [`wk guide`](docs/guide.md) | What practices and examples can help me create or change a workspace object? |
+| [`wk guide`](docs/usage.md#built-in-guides) | What practices and examples can help me create or change a workspace object? |
 | `wk task` | How do I create, advance and resume a task? |
 | `wk repo` | Where are the source repositories and task-specific checkouts? |
 | `wk workspace` | How do I initialize a workspace and link to others? |
@@ -137,4 +137,4 @@ For example, if someone misspells `order-review` as `oder-review`, wk can flag t
 
 Build from source with `cargo build --release --locked -p wk-cli`. Rust applications can also pass an absolute workspace path directly to [kit-core](crates/kit-core).
 
-[Minimal workspace](examples/minimal) · [User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md)
+[Minimal workspace](examples/minimal) · [User guide](docs/usage.md) · [Workspace conventions](docs/workspace.md) · [JSON v2](docs/client.md) · [Development and releases](docs/development.md) · [Design decisions](docs/design.md)
