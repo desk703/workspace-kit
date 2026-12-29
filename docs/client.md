@@ -16,7 +16,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo"]
+    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo", "wk todo"]
   }
 }
 ```
@@ -24,8 +24,10 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | Command | result |
 | --- | --- |
 | wk, workspace init | scope, location, rules, entries, commands. Optional task, goal, authorization, current, revision, repositories and warnings |
-| workspace / context / domain / skill / tool / task / repo | id, title and body. The body contains one complete Markdown page including its heading |
+| workspace / context / domain / skill / tool / task / repo / todo | id, title and body. The body contains one complete Markdown page including its heading |
 | find | Array of capabilities with kind (domain, skill or tool), id, path and optional domain and description. Domain entries and shared capabilities omit domain |
+| workspace list --tree | Root of the workspace tree described below |
+| todo list/show/new/sync/publish/promote/update/remove | Records, lists, changes or removal as described below |
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
 | task new/archive/restore | Task object |
 | task list | Array of task objects |
@@ -37,7 +39,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | check list | Name → description map without command arguments |
 | check | ok and findings. Each finding has code, level, path, message and suggestion |
 
-A task has id, path, title, status and kind. Optional fields are parentId, owner, next, domain, relatedDomains, repositories, taskCopies and archived. Parent references are IDs. Resolve relative paths from root. revision identifies the exact card bytes. Use it with `--if-match`. A preview returns the current revision alongside proposed content.
+A task has id, path, title, status and kind. Optional fields are sourceTodo, parentId, owner, next, domain, relatedDomains, repositories, taskCopies and archived. Parent references are IDs. Resolve relative paths from root. revision identifies the exact card bytes. Use it with `--if-match`. A preview returns the current revision alongside proposed content.
 
 Treat missing optional fields as unknown or absent. Display strings, specifications and diagnostics can vary by language. Never execute a returned string automatically. Read the original card before acting on summaries. Root discovery lists up to 12 domain entry points, then points to domains/. It does not enumerate cards.
 
@@ -45,7 +47,7 @@ Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally
 
 ### Type specifications
 
-Startup includes seven standalone type commands in `result.commands`. For example, `wk task --lang en --json` returns only schemaVersion, version and result. The result has id (task), title and body. A valid `--root` causes no workspace access. Standalone Guide and template queries and their JSON have been removed. Unsupported commands exit 2. Never execute examples automatically.
+Startup includes eight standalone type commands in `result.commands`. For example, `wk task --lang en --json` returns only schemaVersion, version and result. The result has id (task), title and body. A valid `--root` causes no workspace access. Standalone Guide and template queries and their JSON have been removed. Unsupported commands exit 2. Never execute examples automatically.
 
 ## Rust clients
 
@@ -101,3 +103,10 @@ Build the argument vector in order, with global flags, the command, its position
 - Empty `authorization` in startup or handoff means unconfirmed. Duplicate, fenced or overlong sections (over 1600 characters) are withheld with a warning. Indented examples, mixed or multiline comments and blockquotes can also make authorization unreliable. Read `task.path`. Treat `related` links as hints. Use `task.parentId` for the parent relationship.
 - A partial `task list` adds `incomplete: true`, `warnings`, `validCount` and `invalidCount` to the envelope. Counts cover visible entries before filtering. Excluded items count toward neither total. Missing entry files, bad states, duplicate active/archive IDs and invalid parent chains can make the result partial.
 - Startup and `repo list` return unverified or unavailable. Unsafe selection leaves path empty and fails `repo path`. Status can return clean, modified or unavailable. Check state even when a path is present.
+
+## Tree and Todo results
+
+- The result of `workspace list --tree` is the root node. Nodes have id, state, repositories (key to owner/repo), children, repeated, truncated and incomplete. Child nodes have a link key. Name and description are optional. Repeated nodes stop expanding. Depth limits set truncated. Mismatches, inaccessible peers and the tree-wide 256-edge budget propagate incomplete to ancestors.
+- `todo new/show/publish/update/promote` return id, workspaceId (destination), optional sourceWorkspaceId, optional repos, status, title, background, expect, progress, result (outcome) and published. Distinguish the current workspace in the envelope from the destination on the record. Status is open, in_progress, done or dismissed. Promotion also returns the local taskId for this operation.
+- `todo list` returns an array. `todo sync` returns changed (added or updated records, including newly archived ones) and removed (an array of removed IDs). `todo remove ID` returns removed (one ID). Publication previews return store, branch, path and body.
+- A task may cite its source ID in sourceTodo. Rust callers should account for `Task::source_todo` and `Error::Todo`.

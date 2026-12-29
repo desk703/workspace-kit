@@ -28,6 +28,7 @@ mod repo;
 mod scan;
 mod skill;
 mod task;
+pub mod todo;
 mod tool;
 mod validation;
 mod view;
@@ -52,7 +53,7 @@ pub use task::{
 pub use validation::{CheckIssue, Finding, Validation};
 pub use view::View;
 use workspace::WK_LOCK;
-pub use workspace::{LinkState, LinkedWorkspace, Workspace, WorkspaceId};
+pub use workspace::{LinkState, LinkedWorkspace, Workspace, WorkspaceId, WorkspaceTree};
 
 type Result<T> = std::result::Result<T, Error>;
 

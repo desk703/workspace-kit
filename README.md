@@ -43,6 +43,7 @@ Compare the answer with `task/export/TASK.md`. The new session should know the c
 | Knowledge | Domain | How do we decide a specialist question, and on what evidence? | Tasks involving that domain |
 | Capabilities | Skill | What steps, decisions and acceptance criteria guide the work? | A recurring workflow |
 | Capabilities | Tool | What operation can run independently and repeatedly? | Multiple workflows or domains |
+| Work | Todo | What needs attention, who can take it and how will the result come back? | Local draft or shared inbox |
 | Work | Task | What are we delivering, what is authorized and where did we stop? | One assignment and its handoffs |
 | Environment | Local | Where do personal path mappings, caches and runtime data belong? | This checkout |
 
@@ -120,6 +121,7 @@ Commands follow the questions an agent needs to answer as work progresses.
 | `wk` | Where am I? What is the current goal and scope? |
 | `wk find` | Which domains, skills and tools are available? |
 | [`wk <type>`](docs/usage.md#type-specifications) | What practices and examples can help me create or change a workspace object? |
+| [`wk todo`](docs/usage.md#cross-workspace-todos) | How can another agent turn a Todo into a local task and report the result? |
 | `wk task` | How do I create, advance and resume a task? |
 | `wk repo` | Where are the source repositories and task-specific checkouts? |
 | `wk workspace` | How do I initialize a workspace and link to others? |

@@ -2,6 +2,7 @@
   "schemaVersion": 2,
   "id": "orchard-app",
   "name": "应用组",
+  "description": "客户端工程 · Client engineering",
   "repositories": {
     "client": "orchard/client"
   }

@@ -1,7 +1,7 @@
 //! Check the shipped text and JSON, including the examples an agent would copy.
 use super::*;
 
-const TYPES: [(&str, &str); 7] = [
+const TYPES: [(&str, &str); 8] = [
     ("workspace", "AGENTS.md"),
     ("context", "context/voice.md"),
     ("domain", "domains/research/AGENTS.md"),
@@ -9,6 +9,7 @@ const TYPES: [(&str, &str); 7] = [
     ("tool", "tools/common-ratio/AGENTS.md"),
     ("task", "task/review/TASK.md"),
     ("repo", "task/review/TASK.md"),
+    ("todo", "studio/todo/td-review.md"),
 ];
 
 fn spec(root: &Path, args: &[&str]) -> Value {
@@ -150,7 +151,10 @@ fn every_embedded_example_passes_the_workspace_checks() {
             assert!(intro.contains(file));
             let (snippet, _) = rest.split_once("\n```").unwrap();
             assert!(!snippet.trim().is_empty());
-            if id == "repo" {
+            if id == "todo" {
+                // The example is a shared Git blob, outside the workspace layout.
+                kit_core::todo::Todo::parse(snippet, "studio", "td-review").unwrap();
+            } else if id == "repo" {
                 query(&root, &["repo", "add", "api", "example/api"]);
                 let body = contents(&root, file).replacen("\n## ", &format!("\n{snippet}\n## "), 1);
                 put(&root, file, body);
@@ -183,6 +187,14 @@ fn bilingual_help_limits_syntax_to_the_selected_command_even_with_invalid_settin
         "find",
         "workspace init",
         "workspace list",
+        "todo new",
+        "todo list",
+        "todo show",
+        "todo publish",
+        "todo update",
+        "todo promote",
+        "todo remove",
+        "todo sync",
         "workspace link",
         "workspace unlink",
         "task new",

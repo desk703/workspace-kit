@@ -59,6 +59,8 @@ impl fmt::Display for ConfigIssue {
 /// Distinguish conditions the caller may resolve from invalid or unsupported data.
 #[derive(Debug)]
 pub enum Error {
+    /// Todo data, transition or synchronization failure.
+    Todo(crate::todo::TodoError),
     /// Discovery reached a boundary without finding a usable workspace.
     Outside,
     /// A registry operation failed. Inspect the enclosed reason before retrying.
@@ -146,6 +148,7 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Todo(issue) => issue.message(false),
             Self::Outside => "outside a workspace. Use wk workspace init to start one",
             Self::Registration(issue)=>return issue.fmt(f),
             Self::InvalidConfig => "expected schemaVersion 2, id and name",

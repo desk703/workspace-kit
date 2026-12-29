@@ -1,6 +1,6 @@
 # 技术架构
 
-[English](architecture.md) · [设计决策 D1–D6](design.zh-CN.md) · [检查规范](workspace.zh-CN.md) · [客户端契约](client.zh-CN.md) · [开发指南](development.zh-CN.md)
+[English](architecture.md) · [设计决策 D1–D7](design.zh-CN.md) · [检查规范](workspace.zh-CN.md) · [客户端契约](client.zh-CN.md) · [开发指南](development.zh-CN.md)
 
 Workspace Kit 在选定工作区内操作文件。Rust 客户端可以直接调用 [kit-core](../crates/kit-core/src/lib.rs)，得到有类型的数据、诊断与错误。[wk-cli](../crates/wk-cli/src/) 解析参数、选择语言、调度操作、渲染文本或 JSON v2 并设置退出码。`wk-release` 维护共享发布规则，`xtask` 提供维护工具。定义工作区类型不依赖这两个 crate。
 
@@ -8,11 +8,12 @@ Workspace Kit 在选定工作区内操作文件。Rust 客户端可以直接调�
 
 ```text
 crates/kit-core/src/
-  workspace/      mod.rs, init.rs, links.rs, workspace.*.txt
+  workspace/      mod.rs, init.rs, links.rs, tree.rs, workspace.*.txt
   context/        mod.rs
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
+  todo/           mod.rs, record.rs, cache.rs, sync.rs
   task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
@@ -20,7 +21,7 @@ crates/kit-core/src/
   files.rs        files/{unix,windows}.rs         error.rs         language.rs
 ```
 
-七个目录各自维护 `spec.md` 和 `spec.zh-CN.md`，作为[编写规范](usage.zh-CN.md#类型规范)。[spec.rs](../crates/wk-cli/src/spec.rs) 编译时嵌入原文，文本和 JSON 共用。即便指定根目录，裸类型命令也在定位工作区之前返回。帮助说明语法，[工作区规范](workspace.zh-CN.md)定义检查依据，客户端契约定义传输格式。根目录和任务的 AGENTS 文件说明何时查阅原文。
+八个目录各自维护 `spec.md` 和 `spec.zh-CN.md`，作为[编写规范](usage.zh-CN.md#类型规范)。[spec.rs](../crates/wk-cli/src/spec.rs) 编译时嵌入原文，文本和 JSON 共用。即便指定根目录，裸类型命令也在定位工作区之前返回。帮助说明语法，[工作区规范](workspace.zh-CN.md)定义检查依据，客户端契约定义传输格式。根目录和任务的 AGENTS 文件说明何时查阅原文。
 
 | 归属 | 职责和依赖 |
 | --- | --- |
@@ -29,10 +30,11 @@ crates/kit-core/src/
 | Domain | 枚举目录 ID 与 AGENTS 入口，提供目录查询和最长完整前缀匹配。 |
 | Skill | 识别标准 Agent Skills 包，解析 YAML，推断可选领域关联。宿主加载原包。 |
 | Tool | 独立维护公共和领域命名规则，与 Domain 复用精简的 AGENTS 简介读取逻辑。 |
+| Todo | 保存本机草稿和共享缓存，校验共享 Markdown，按状态筛选，复用现有任务编辑器转卡。CLI 为 `TodoStore` 提供 Git 实现。 |
 | Task | 解析、编辑卡片，提取交接摘要，筛选清单，校验引用，建卡与移动任务，检查材料引用。归档使用同一卡片格式。 |
 | Repo | 登记外部资源，定位映射，选择要求的副本。缺少任务指定副本时停止。克隆、工作树与历史操作交给 Git。 |
 
-前六类是协作实体，Repo 标识外部依赖。Local 在工作区和任务两级隔离本机数据。Capability 表示其中三类的发现结果。文档、标准包与任务保留各自的生命周期。
+前七类是协作实体，Repo 标识外部依赖。Local 在工作区和任务两级隔离本机数据。Capability 表示其中三类的发现结果。文档、标准包与任务保留各自的生命周期。
 
 ## 从目录到查询结果
 
@@ -64,3 +66,11 @@ crates/kit-core/src/
 新增规则先对齐双语检查规范，再由对应类型实现，查询和写入复用其解析或定位方法。映射诊断和双语建议，更新双语类型规范、示例与用例，覆盖缺失、损坏、有效及受保护的输入。查询保留可用部分，写入无法确认前置条件时拒绝。验证授权另按[开发指南](development.zh-CN.md)处理。
 
 现有文件无法表达独立身份、引用或协作边界时再评估新实体。重复操作确需协调校验或原子写入时再增加管理命令。线性扫描直接反映当前文件，只有测到瓶颈并定义好失效、排除和隐私规则后才考虑索引。类型数量少时保留显式调度。
+
+## 工作区关系与待办交接
+
+[关系树](../crates/kit-core/src/workspace/tree.rs)仅在显式查询时沿身份核验通过的有向关联展开。每个节点使用自己的共享标记和本机映射。默认三跳，最多八跳，最多展开 256 条边。达到限制时标注截断。职责和仓库登记供调用方选择。
+
+[交接操作](../crates/kit-core/src/todo/sync.rs)接受显式的 [Git 存储](../crates/wk-cli/src/todo/git.rs)。每次共享操作使用临时目录和独立索引，只暂存指定待办。源工作区和目标工作区都能按 ID 发现记录。同步只替换有变化的已发布记录和移除已删除的缓存，保留未发布草稿。
+
+转卡复用工作区写锁和本机建卡流程。原卡的来源 ID 用于追溯。接手、完成和删除由用户协调。若建卡成功但发布失败，CLI 提醒检查已有卡并单独更新待办。

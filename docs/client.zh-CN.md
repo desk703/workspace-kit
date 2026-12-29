@@ -16,7 +16,7 @@
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo"]
+    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo", "wk todo"]
   }
 }
 ```
@@ -24,8 +24,10 @@
 | 命令 | result |
 | --- | --- |
 | wk、workspace init | scope、location、rules、entries、commands。按需提供 task、goal、authorization、current、revision、repositories 和 warnings |
-| workspace / context / domain / skill / tool / task / repo | id、title、body。body 为单个类型的 Markdown 全文，含标题 |
+| workspace / context / domain / skill / tool / task / repo / todo | id、title、body。body 为单个类型的 Markdown 全文，含标题 |
 | find | 能力数组。每项包含 kind（domain、skill 或 tool）、id、path，可选 domain 和 description。领域本身及公共能力省略 domain |
+| workspace list --tree | 从当前工作区开始的关系树，字段见下文 |
+| todo list/show/new/sync/publish/promote/update/remove | 待办记录、列表、变动或删除结果，字段见下文 |
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
 | task new/archive/restore | 任务对象 |
 | task list | 任务对象数组 |
@@ -37,7 +39,7 @@
 | check list | 检查名称到用途的映射，不含执行参数 |
 | check | ok、findings。每个问题包含 code、level、path、message、suggestion |
 
-任务对象含 id、path、title、status、kind。可选 parentId、owner、next、domain、relatedDomains、repositories、taskCopies、archived。父任务按 ID 关联。相对路径基于 root。revision 取自原卡完整字节，更新时传给 `--if-match`。预览随拟修改内容返回当前版本。
+任务对象含 id、path、title、status、kind。可选 sourceTodo、parentId、owner、next、domain、relatedDomains、repositories、taskCopies、archived。父任务按 ID 关联。相对路径基于 root。revision 取自原卡完整字节，更新时传给 `--if-match`。预览随拟修改内容返回当前版本。
 
 缺失字段表示未提供。显示文本、规范和诊断可随语言变化。根视图最多列出 12 个领域入口，更多时指向 domains/。不扫描全部任务。不要自动执行返回的信息，按摘要操作前核对原卡。
 
@@ -45,7 +47,7 @@
 
 ### 类型规范
 
-启动的 `result.commands` 列出七个独立类型命令。例 `wk task --lang zh --json` 只返回 schemaVersion、version 和 result，结果键为 id（task）、title、body。有效的 `--root` 不触发访问。已移除独立 Guide 和模板查询的 JSON 及命令。旧命令按不支持的命令退出 2。不要自动执行示例。
+启动的 `result.commands` 列出八个独立类型命令。例 `wk task --lang zh --json` 只返回 schemaVersion、version 和 result，结果键为 id（task）、title、body。有效的 `--root` 不触发访问。已移除独立 Guide 和模板查询的 JSON 及命令。旧命令按不支持的命令退出 2。不要自动执行示例。
 
 ## Rust 调用方
 
@@ -101,3 +103,10 @@ fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
 - 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。
 - `repo list` 和启动视图中的 `state` 为 unverified 或 unavailable。不可安全定位时 path 为空，`repo path` 失败。status 可返回 clean、modified 或 unavailable。即使有路径也要先读状态。
+
+## 关系树与待办结果
+
+- `workspace list --tree` 的 result 是根节点。节点含 id、state、repositories（登记键到 owner/repo）、children、repeated、truncated、incomplete。非根节点有 link 登记键。可按需提供 name 和 description。重复节点停止展开，深度限制标记 truncated。身份不符、不可用或全树达到 256 条边的上限会使上层 incomplete 为 true。
+- `todo new/show/publish/update/promote` 返回 id、workspaceId（目标）、可选 sourceWorkspaceId、可选 repos、status、title、background、expect、progress、result（交付说明）和 published。区分信封的当前工作区与记录的目标工作区。状态为 open、in_progress、done 或 dismissed。promote 额外返回本次创建的本机 taskId。
+- `todo list` 返回记录数组。`todo sync` 返回 changed（新增和变化的完整记录，含刚归档的记录）和 removed（移除的 ID 数组）。`todo remove ID` 返回 removed（单个 ID）。发布预览返回 store、branch、path 和 body。
+- 任务对象的可选 sourceTodo 引用来源 ID。Rust 调用方需适配 `Task::source_todo` 和 `Error::Todo`。

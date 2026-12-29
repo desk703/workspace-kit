@@ -3,3 +3,5 @@
 Run wk from this task. Read TASK.md for goal, authorization, current work and next step. Follow workspace guidance. Use wk find for domains, skills and tools and read only relevant sources. Get explicit permission before creating tasks or children, running external tools or expanding scope. Keep questions, discussions and reviews read-only. When authorized to proceed, record decisions, evidence and next step on this card.
 
 docs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.
+
+When a task cites a Todo, review the request and local permissions. Task updates and archiving affect only the local task. With approval, use wk todo update ID --status done --result TEXT and confirm delivery.

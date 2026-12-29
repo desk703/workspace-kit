@@ -1,10 +1,12 @@
 //! Pinned workspace identity, discovery and access to shared settings.
 mod init;
 mod links;
+mod tree;
 use crate::{CheckIssue, Config, Directory, Error, Lock, Result, Validation, files};
 pub(crate) use init::local_patterns;
 pub use links::{LinkState, LinkedWorkspace};
 use std::path::{Path, PathBuf};
+pub use tree::WorkspaceTree;
 
 /// Stable workspace ID. The local root also matters when two clones share this ID.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -46,6 +46,9 @@ impl Output<'_> {
             t.kind,
             t.path
         )];
+        if let Some(source) = &t.source_todo {
+            lines.push(format!("{} {}", l("Source Todo", "来源待办"), source));
+        }
         if let Some(parent) = &t.parent_id {
             lines.push(format!("{} {}", l("Parent", "父任务"), parent.as_str()));
         }

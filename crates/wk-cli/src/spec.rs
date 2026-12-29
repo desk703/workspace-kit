@@ -1,4 +1,4 @@
-//! The seven offline type commands. Text and JSON use the very same Markdown.
+//! The eight offline type commands. Text and JSON use the very same Markdown.
 use crate::{Language, VERSION};
 use serde_json::json;
 
@@ -27,6 +27,7 @@ pub(super) const TYPES: &[Specification] = &[
     spec!("tool"),
     spec!("task"),
     spec!("repo"),
+    spec!("todo"),
 ];
 
 pub(super) fn commands() -> impl Iterator<Item = String> {

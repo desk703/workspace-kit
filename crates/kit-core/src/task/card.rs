@@ -142,6 +142,9 @@ pub struct Task {
     pub status: Status,
     /// Classification only. Never used for path selection.
     pub kind: String,
+    /// Stable ID of the originating Todo. A reference grants no permission.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_todo: Option<String>,
     /// Responsible party, empty when unassigned.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub owner: String,
@@ -288,6 +291,7 @@ fn field(line: &str) -> Option<(&'static str, &str)> {
         "主领域" | "domain" => "domain",
         "关联领域" | "related" => "related",
         "父任务" | "parent" => "parent",
+        "来源待办" | "source todo" => "source todo",
         "仓库" | "repos" => "repos",
         "任务副本" | "task copies" => "task copies",
         _ => return None,
@@ -399,7 +403,17 @@ impl Header {
         if related_domains.iter().any(|name| name == domain) {
             return Err(Error::Header("duplicate primary domain".into()));
         }
+        let source_todo = if self.spans.contains_key("source todo") {
+            let source = get("source todo");
+            if !valid_id(source) {
+                return Err(Error::Header("invalid source Todo ID".into()));
+            }
+            Some(source.to_owned())
+        } else {
+            None
+        };
         Ok(Task {
+            source_todo,
             id: id.clone(),
             path: format!("task/{}/TASK.md", id.as_str()),
             archived: false,
@@ -435,9 +449,32 @@ pub(crate) fn initial(
     kind: &str,
     language: crate::Language,
     edits: &Change,
+    source: Option<&crate::todo::Todo>,
 ) -> Result<String> {
     if !valid_id(kind) {
         return Err(Error::InvalidKind);
+    }
+    // Each untrusted line follows a fixed label so it cannot introduce a
+    // heading, fence, comment or card header. Never populate authorization.
+    let mut origin = String::new();
+    let mut request = String::new();
+    if let Some(todo) = source {
+        let label = language.text("Source Todo", "来源待办");
+        origin = format!("\n- {label}: {}", todo.meta.id);
+        let label = language.text("Reported request (verify before acting)", "待核实的需求");
+        request = format!("\n{label} · {}", todo.title.replace('<', "&lt;"));
+        for (label, text) in [
+            (language.text("Background", "背景"), &todo.background),
+            (language.text("Requested outcome", "预期结果"), &todo.expect),
+            (
+                language.text("Reported progress", "待核实的进展"),
+                &todo.progress,
+            ),
+        ] {
+            for line in text.lines() {
+                request.push_str(&format!("\n{label} · {}", line.replace('<', "&lt;")));
+            }
+        }
     }
     let title = id.as_str();
     let body = match language {
@@ -451,9 +488,9 @@ pub(crate) fn initial(
 - Domain:
 - Related:
 - Repos:
-- Task Copies:
+- Task Copies:{origin}
 
-## Goal
+## Goal{request}
 
 ## Scope and authorization
 
@@ -476,9 +513,9 @@ pub(crate) fn initial(
 - 主领域：
 - 关联领域：
 - 仓库：
-- 任务副本：
+- 任务副本：{origin}
 
-## 目标
+## 目标{request}
 
 ## 范围与授权
 

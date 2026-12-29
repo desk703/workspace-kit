@@ -149,6 +149,14 @@ impl Options {
                     ("workspace", Some("unlink")) => Command::Unlink,
                     ("workspace", Some("init")) => Command::Init,
                     ("workspace", Some("list")) => Command::Links,
+                    ("todo", Some("new")) => Command::TodoNew,
+                    ("todo", Some("list")) => Command::TodoList,
+                    ("todo", Some("show")) => Command::TodoShow,
+                    ("todo", Some("publish")) => Command::TodoPublish,
+                    ("todo", Some("update")) => Command::TodoUpdate,
+                    ("todo", Some("promote")) => Command::TodoPromote,
+                    ("todo", Some("remove")) => Command::TodoRemove,
+                    ("todo", Some("sync")) => Command::TodoSync,
                     ("task", Some("list")) => Command::List,
                     ("task", Some("show")) => Command::Show,
                     ("task", Some("new")) => Command::New,
@@ -178,6 +186,11 @@ impl Options {
                 | Command::Update
                 | Command::Archive
                 | Command::Restore
+                | Command::TodoShow
+                | Command::TodoUpdate
+                | Command::TodoPublish
+                | Command::TodoRemove
+                | Command::TodoPromote
         ) {
             self.id = positional(args);
             if matches!(self.command, Command::Link | Command::RepoAdd) {
@@ -253,7 +266,35 @@ impl Options {
                 }
                 "--major" if self.command == Command::Upgrade => self.major = boolean()?,
                 "--git" if self.command == Command::Check => self.git = boolean()?,
-                "--task" if self.command.checkout() => {
+                "--tree" if self.command == Command::Links => self.tree = boolean()?,
+                "--max-depth" if self.command == Command::Links => {
+                    self.max_depth = Some(
+                        value()?
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| *n <= 8)
+                            .ok_or("--max-depth 0..8")?,
+                    )
+                }
+                "--target" if self.command == Command::TodoNew => {
+                    if replace_constraint(&mut self.todo.target, value()?) {
+                        return Err(l
+                            .text("conflicting --target values", "--target 的值冲突")
+                            .into());
+                    }
+                }
+                "--title" if self.command == Command::TodoNew => self.todo.title = Some(value()?),
+                "--expect" if self.command == Command::TodoNew => self.todo.expect = value()?,
+                "--background" if self.command == Command::TodoNew => {
+                    self.todo.background = value()?
+                }
+                "--progress" if self.command == Command::TodoUpdate => {
+                    self.todo.progress = Some(value()?)
+                }
+                "--result" if self.command == Command::TodoUpdate => {
+                    self.todo.result = Some(value()?)
+                }
+                "--task" if self.command.checkout() || self.command == Command::TodoPromote => {
                     let v = value()?;
                     if v.is_empty() {
                         return Err(l.text("--task cannot be empty", "--task 不能为空").into());
@@ -286,7 +327,12 @@ impl Options {
                 }
                 "--name" if self.command == Command::Init => self.name = Some(value()?),
                 "--handoff" if self.command == Command::Show => self.handoff = boolean()?,
-                "--archived" if matches!(self.command, Command::Show | Command::List) => {
+                "--archived"
+                    if matches!(
+                        self.command,
+                        Command::Show | Command::List | Command::TodoList
+                    ) =>
+                {
                     self.filter.area = if boolean()? {
                         TaskArea::Archive
                     } else {
@@ -302,7 +348,10 @@ impl Options {
                 "--query" if self.command == Command::List => self.filter.query = Some(value()?),
                 "--domain" if self.command == Command::List => self.filter.domain = Some(value()?),
                 "--status" if self.command == Command::List => self.status = Some(value()?),
-                "--dry-run" if self.command == Command::Update => {
+                "--status" if matches!(self.command, Command::TodoList | Command::TodoUpdate) => {
+                    self.status = Some(value()?)
+                }
+                "--dry-run" if matches!(self.command, Command::Update | Command::TodoPublish) => {
                     enable_guard(&mut self.dry_run, boolean()?, "--dry-run", l)?
                 }
                 "--status" if self.command == Command::Update => self.status = Some(value()?),
@@ -310,7 +359,9 @@ impl Options {
                 "--parent" if metadata => self.edits.parent = Some(value()?),
                 "--domain" if metadata => self.edits.domain = Some(value()?),
                 "--related" if metadata => self.edits.related = Some(value()?),
-                "--repos" if metadata => self.edits.repositories = Some(value()?),
+                "--repos" if metadata || self.command == Command::TodoNew => {
+                    self.edits.repositories = Some(value()?)
+                }
                 "--task-copies" if metadata => self.edits.task_copies = Some(value()?),
                 "--next" if self.command == Command::Update => self.edits.next = Some(value()?),
                 "--if-match" if self.command == Command::Update => {
@@ -370,6 +421,18 @@ impl Options {
                         .into());
                 }
             };
+        }
+        if self.max_depth.is_some() && !self.tree {
+            return Err(self
+                .lang
+                .text(
+                    "--max-depth requires --tree",
+                    "--max-depth 需要与 --tree 一起使用",
+                )
+                .into());
+        }
+        if self.command.todo() {
+            return self.validate_todo();
         }
         if self.command == Command::Upgrade
             && (self.root.is_some()

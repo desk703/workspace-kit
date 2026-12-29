@@ -67,7 +67,7 @@ description: 核对问卷统计口径及引用来源。
 
 [最小工作区](../examples/minimal)除根指引外还需要 `workspace-kit.json` 和真实目录 `context/`。README 可选。`context/` 缺失，或已存在的 `repos/` 类型错误，报 `error / structure.invalid`。根 `local/` 存在时同样要求真实目录，不遍历内部数据。
 
-- **加载前提。** 最小标记为 `{"schemaVersion":2,"id":"studio","name":"Studio"}`。共享配置和可选 `workspace-kit.local.json` 须为不超过 64 KiB 的普通 JSON 文件，拒绝未知字段和尾随数据。共享配置可登记 `repositories`、`links`、`checks`、`exclude`。本机配置仅允许 `repositories`、`links`、`exclude`。
+- **加载前提。** 最小标记为 `{"schemaVersion":2,"id":"studio","name":"Studio"}`。共享配置和可选 `workspace-kit.local.json` 须为不超过 64 KiB 的普通 JSON 文件，拒绝未知字段和尾随数据。共享配置可用 `description` 声明工作区职责，并登记 `repositories`、`links`、`checks`、`exclude`。本机配置仅允许 `repositories`、`links`、`exclude`。
 - **ID。** 除上述 Skill 外，工作区、对象、任务分类和登记键使用 `^[a-z0-9][a-z0-9_-]{0,79}$`，实际用作文件名时还须在本机有效。名称非空。仓库标识用 `owner/repo`。关联工作区使用不同于自身的 ID 和相对根目录的路径。外部检查需要非空说明和命令，须另行审阅并显式运行。
 - **范围。** 合并共享和本机 `exclude`，逐层按单个名称区分大小写匹配。`*` 匹配任意数量的字符，`?` 匹配一个字符，`[a-z]` 表示范围，`[^a-z]` 表示不在此范围内。模式不含路径分隔符。枚举跳过隐藏和排除项，直接访问受保护路径会被拒绝。被跳过的对象未经验证。若排除项使工作副本无法唯一确定，定位源码时仍须停止。
 
@@ -111,7 +111,7 @@ description: 核对问卷统计口径及引用来源。
 - 方括号必须成对，后接括号中的字面相对路径。`文字 ](docs/example.md)`、转义的 `\[示例](docs/example.md)` 和全角界符不构成链接。路径可含中文。跳过未完整闭合的链接、跨行链接和含查询参数或越界分量的路径。未闭合的行内代码略过本行余下部分，未闭合的围栏或注释略过后文直到闭合。
 - 路径可以含 `[1]`、`(1)` 等文件名字符。前一链接残缺时，后面的完整链接仍须核对，无需用空格分隔。例如 `[未完](docs/草，见[定稿](docs/定稿.md)` 只核对 `docs/定稿.md`。
 
-必填字段为 Status/当前状态、Kind/类型。可选 Next/下一步、Owner/负责人、Parent/父任务、Domain/主领域、Related/关联领域、Repos/仓库、Task Copies/任务副本。状态接受 planned/计划中、active/进行中、blocked/受阻、review/待评审、done/已完成。
+必填字段为 Status/当前状态、Kind/类型。可选 Next/下一步、Owner/负责人、Parent/父任务、Domain/主领域、Related/关联领域、Repos/仓库、Task Copies/任务副本、Source Todo/来源待办。状态接受 planned/计划中、active/进行中、blocked/受阻、review/待评审、done/已完成。
 
 **交接边界。** 建议使用「目标」「范围与授权」「本轮工作」三个二级标题。缺段不导致结构检查失败。授权缺失或含糊时回看原卡，仍不清楚就先确认。新建任务和子任务须明确授权，归档卡只读。更新活动卡建议用 `--if-match` 防止覆盖他人修改。
 
@@ -137,3 +137,9 @@ description: 核对问卷统计口径及引用来源。
 本机数据布局由工具决定。Git 忽略不提供访问控制。删除、更改跟踪或处理敏感数据前先确认。授权后用 `wk check --git --json` 复查。
 
 **维护顺序。** 先对齐检查条件、正反例和诊断级别，再改实现、示例和 Rust 回归用例。已有规则明确时直接修复偏差并补用例。执行回归须遵守[开发指南的授权规则](development.zh-CN.md#怎样验证)。
+
+## Todo 与工作区关系
+
+- 共享标记中的可选 `description` 为单行职责说明。非空时不得仅含空白或包含控制字符。无效配置在加载时拒绝。例子见[应用组](../examples/organization/app-workspace/workspace-kit.json)。`wk workspace list --tree` 仅展开核验通过的有向关联，标记重复、截断、身份不符和不可用的节点。直接关联的检查规则不变。
+- 任务卡头的可选 `Source Todo` / `来源待办` 必须是合法 ID，格式错误报 `task.card`。此字段只供追溯。相同来源可以对应多张任务卡，原待办已删除也不影响任务。
+- 默认检查不读取 `local/todo/` 或共享仓库。待办命令校验 ID、状态、目标、可选的来源工作区与仓库登记键。共享文件位于 `<workspaceId>/todo/<id>.md`，普通 UTF-8 文件，最多 64 KiB，路径与文件头一致。done 和 dismissed 按状态归档，仍保留原路径。

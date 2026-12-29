@@ -67,7 +67,7 @@ Keep one intact [standard package](https://agentskills.io/specification) in `ski
 
 A [minimal workspace](../examples/minimal) needs a root guide, `workspace-kit.json` and a real `context/` directory. README is optional. Missing context or a wrong directory type at context or repos produces `error / structure.invalid`. If present, root `local/` must also be a real directory. Its contents are not inspected.
 
-- **Loading.** A minimal marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Shared configuration and optional `workspace-kit.local.json` must be regular JSON files of at most 64 KiB each. Unknown fields and trailing data are rejected. Shared configuration may declare `repositories`, `links`, `checks` and `exclude`. Local configuration allows only `repositories`, `links` and `exclude`.
+- **Loading.** A minimal marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Shared configuration and optional `workspace-kit.local.json` must be regular JSON files of at most 64 KiB each. Unknown fields and trailing data are rejected. Shared configuration may describe responsibilities in `description` and declare `repositories`, `links`, `checks` and `exclude`. Local configuration allows only `repositories`, `links` and `exclude`.
 - **IDs.** Except for Skills as detailed above, workspace and object IDs, task classifications and registration keys match `^[a-z0-9][a-z0-9_-]{0,79}$` and must be locally valid filenames when used on disk. The workspace name must be nonempty. Repository identities use `owner/repo`. Linked workspaces require a different ID and a path relative to the root. External checks need a description and command. Review and run them explicitly.
 - **Scope.** Combine shared and local `exclude` patterns. Match individual names case-sensitively at every depth. Use `*` for zero or more characters, `?` for one character, `[a-z]` for a range and `[^a-z]` for its complement. Patterns cannot include path separators. Skip hidden and excluded entries during enumeration. Deny direct access to protected paths. Skipped objects have not been validated. Stop checkout resolution if exclusions prevent an unambiguous selection.
 
@@ -111,7 +111,7 @@ This minimal card passes header checks. See the [full example](../examples/team-
 - Require paired square brackets followed by a literal relative path in parentheses. `Text ](docs/example.md)`, an escaped `\[example](docs/example.md)` and full-width delimiters do not form links. Paths may contain Unicode text. Skip incomplete or multiline links and paths with queries or traversal components. Unclosed inline code hides the rest of its line. Unclosed fences and comments hide subsequent text until closed.
 - Filenames may contain `[1]` or `(1)`. Check a complete link after an incomplete one even without separating spaces. For example, `[unfinished](docs/draft,[final](docs/final.md)` checks only `docs/final.md`.
 
-Required fields are Status/当前状态 and Kind/类型. Optional fields are Next/下一步, Owner/负责人, Parent/父任务, Domain/主领域, Related/关联领域, Repos/仓库 and Task Copies/任务副本. Valid states are planned/计划中, active/进行中, blocked/受阻, review/待评审 and done/已完成.
+Required fields are Status/当前状态 and Kind/类型. Optional fields are Next/下一步, Owner/负责人, Parent/父任务, Domain/主领域, Related/关联领域, Repos/仓库, Task Copies/任务副本 and Source Todo/来源待办. Valid states are planned/计划中, active/进行中, blocked/受阻, review/待评审 and done/已完成.
 
 **Handoff.** Prefer level-two headings Goal, Scope and authorization, and Current work. Omitting a section does not fail structural checks. Read the original card if permission is missing or ambiguous. Ask if still unclear. Creating tasks or children requires explicit approval. Archived cards are read-only. Prefer `--if-match` to prevent lost updates to active cards.
 
@@ -137,3 +137,9 @@ Only an explicit `wk check run NAME` runs the configured argument list in the ve
 Tools own their local data layout. Git ignore rules provide no access control. Confirm before deletion, tracking changes or handling sensitive data. Once authorized, repeat `wk check --git --json`.
 
 **Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and Rust regression cases. If an existing rule is clear, fix the deviation and add coverage. Follow the [approval policy](development.md#how-to-verify) before running regression.
+
+## Todos and workspace links
+
+- The shared marker accepts an optional single-line `description` of responsibilities. A nonempty value must contain visible text and no control characters. Loading rejects invalid settings. See the [app example](../examples/organization/app-workspace/workspace-kit.json). `wk workspace list --tree` follows only verified directed links and marks repeated, truncated, mismatched and unavailable nodes. Direct link checks stay unchanged.
+- The optional task header `Source Todo` / `来源待办` must contain a valid ID. Invalid values report `task.card`. Multiple cards can cite the same source. Removing a Todo leaves these references valid.
+- Default checks leave `local/todo/` and shared storage alone. Todo operations check IDs, status, destination, optional source workspace and repository keys. Shared records are regular UTF-8 files up to 64 KiB at `<workspaceId>/todo/<id>.md`. The path must match the header. Archived records (done and dismissed) retain their paths.

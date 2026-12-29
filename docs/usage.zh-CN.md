@@ -39,6 +39,7 @@ repos/<name>/                       默认工作副本
 task/<id>/repos/<name>/             任务指定的独立副本
 workspace-kit.local.json            本机路径映射和排除项
 local/                              当前工作区的本机数据
+local/todo/                         本机草稿和已发布待办的缓存
 task/<id>/local/                    仅本任务使用的本机材料
 ```
 
@@ -74,6 +75,7 @@ Skill 说明做法，Tool 提供独立操作，Task 记录本次交付与进度�
 | --- | --- | --- |
 | 我在哪里？ | `wk` | 按当前位置给出适用指引和任务摘要。任务内按主领域、关联领域、公共能力预览，最多六项 |
 | 有哪些领域、技能和工具？ | `wk find`、`wk find 问卷`、`wk find --kind tool --json` | 当前工作区内可见的 `domain`、`skill`、`tool`，按 ID 或简介匹配，范围可超出当前任务 |
+| 哪个工作区负责，如何交接？ | `wk workspace list --tree`、`wk todo` | 查看已声明的职责与关系，按[待办流程](#跨工作区待办)交接 |
 | 哪些任务涉及研究？ | `wk task list --domain research` | 主领域或关联领域。`--query` 查 ID 或标题，用 `--archived` 查归档区 |
 | 上次允许做到哪一步？ | `wk task show first-review` | 读取原卡。`--handoff` 返回交接摘要，嵌套的进展细节要回原卡核实 |
 | 有哪些仓库、工作区和外部检查？ | `wk repo list`、`wk workspace list`、`wk check list` | 分别查询登记、直接关联和检查说明 |
@@ -85,7 +87,7 @@ Skill 说明做法，Tool 提供独立操作，Task 记录本次交付与进度�
 
 不带子命令即可离线阅读，支持 `--lang zh` 和 `--json`，工作区外也可用，不扫描实例。下列链接是程序内嵌的权威编写说明。检查判据以[检查规范](workspace.zh-CN.md)为准。
 
-[`wk workspace`](../crates/kit-core/src/workspace/spec.zh-CN.md) · [`wk context`](../crates/kit-core/src/context/spec.zh-CN.md) · [`wk domain`](../crates/kit-core/src/domain/spec.zh-CN.md) · [`wk skill`](../crates/kit-core/src/skill/spec.zh-CN.md) · [`wk tool`](../crates/kit-core/src/tool/spec.zh-CN.md) · [`wk task`](../crates/kit-core/src/task/spec.zh-CN.md) · [`wk repo`](../crates/kit-core/src/repo/spec.zh-CN.md)
+[`wk workspace`](../crates/kit-core/src/workspace/spec.zh-CN.md) · [`wk context`](../crates/kit-core/src/context/spec.zh-CN.md) · [`wk domain`](../crates/kit-core/src/domain/spec.zh-CN.md) · [`wk skill`](../crates/kit-core/src/skill/spec.zh-CN.md) · [`wk tool`](../crates/kit-core/src/tool/spec.zh-CN.md) · [`wk task`](../crates/kit-core/src/task/spec.zh-CN.md) · [`wk repo`](../crates/kit-core/src/repo/spec.zh-CN.md) · [`wk todo`](../crates/kit-core/src/todo/spec.zh-CN.md)
 
 接入已有工具时，先用 `wk find --kind tool` 查重。阅读工具指引，获准后编写入口，再用 `wk check --json` 和 `wk find` 验证。登记用法、安装程序和实际执行分别核对授权。
 
@@ -135,3 +137,55 @@ wk task update verify --status active --next "核对原始材料" --dry-run
 - 用 `wk update --check [--json]` 查询。开发构建离线回答。指定工作区根、显式关闭 `--check` 或同时要求查询和跨主版本升级均为用法错误。仅查询支持 JSON。
 - 用户明确要求后才运行 `wk update`。程序校验官方压缩包的 SHA-256、内容和版本，仅替换当前程序。跨主版本须先查看发行说明并获同意，再加 `--major`。不允许降级。安装目录只读时手动安装。
 - 校验可检测下载损坏，无法识别压缩包与校验清单被同时替换的情况。
+
+## 跨工作区待办
+
+用 `wk todo` 离线读[待办规范](../crates/kit-core/src/todo/spec.zh-CN.md)。Todo 记录需求和可共享的结果。Task 保留详细授权、过程和证据。没有任务卡的机器也能更新 Todo。
+
+### 选择目标
+
+`wk workspace list` 只列直接关联。加 `--tree` 从当前工作区沿已验证的有向 `links` 展开职责与仓库登记，默认三跳，`--max-depth` 可指定 0 到 8。遇到重复副本、深度上限、身份不符或不可用节点时会标注。仓库是叶子节点。Agent 根据交付目标选择负责方。已知 ID 时可直接投递，无需检出对端。
+
+在 `workspace-kit.json` 中可加单行 `description` 说明职责，见[应用组](../examples/organization/app-workspace/workspace-kit.json)。旧版客户端拒绝未知字段。先升级参与协作的客户端，再填写说明。
+
+### 从本机草稿到共享结果
+
+两台机器将 `WK_TODO_STORE` 设为同一受信任的私有 Git 仓库，例如 `https://github.com/ORG/private-inbox.git`。本机测试也可用裸仓库的绝对路径。使用本机 Git 凭据管理，地址中不要包含凭据。首次发布可在空仓库创建 `wk-todos` 分支。读权限覆盖整个仓库和提交历史，不同信任范围应分库。
+
+以下命令在[果园工作室](../examples/organization/README.md)的临时副本中演示。请将 ID 换成 new 输出的待办 ID。每次发布、建卡、执行和共享结果都需相应授权。
+
+```sh
+# 提出方在 company-root
+wk workspace list --tree --json
+wk todo new --target orchard-app --title "调整客户端字号" --background "大字号时标题截断" --expect "完整显示标题" --repos client --json
+wk todo publish ID --dry-run
+wk todo publish ID
+
+# 接手方在 app-workspace，先核对正文和目标工作区指引
+wk todo sync
+wk todo list
+wk todo show ID
+wk todo promote ID --task title-size
+wk task show title-size
+
+# 共享进展。执行、验收并在本机任务卡记录证据后再反馈结果
+wk todo update ID --progress "已修复，等待验收"
+wk task update title-size --status done
+wk todo update ID --status done --result "验收通过，见 PR 12"
+
+# 提出方回到 company-root，或使用同一工作区的新副本
+wk todo sync
+wk todo list --archived
+wk todo show ID
+```
+
+- `new` 写入 `local/todo/`，省略目标时归当前工作区。跨工作区草稿会记录来源工作区 ID。仓库名使用目标的登记键。仅要求记录时停在本机。预览显示目标、路径和将共享的 Markdown，不调用 Git。
+- 共享文件位于 `<目标工作区 ID>/todo/<待办 ID>.md`。只发布获准公开的内容。转卡在目标工作区创建带来源 ID 的 planned 卡，授权段留空。转卡会将 Todo 标为 in_progress。在新环境可按需另建任务。任务 ID、原卡和本机路径不会自动写入共享端。
+- 草稿的转卡、更新和删除都在本机完成。已发布的 Todo 执行这些操作时立即写回 Git。Task 的更新和归档保持离线。用 `--progress` 或 `--result` 替换共享说明，空值可清空。完成回写无需读取其他机器的原卡。
+- `sync` 刷新当前工作区收到和发出的待办，报告新增、变化和已移除项，包括刚完成的记录。Git 操作失败时检查共享端和本机记录，刷新后再决定如何处理。若已建卡但共享写入失败，用 `wk todo update ID --status in_progress` 补写，避免重复建卡。
+
+### 归档和删除
+
+默认清单只列 open 和 in_progress。`wk todo list --archived` 查看 done 和 dismissed，也可用 `wk todo list --status done` 精确筛选。`wk todo update ID --status dismissed` 取消，改为 open 可重开。归档保留原路径，与任务的 `archive/` 无关。
+
+没有到期清理或定时操作。只有明确要求删除时才运行 `wk todo remove ID`。已发布的共享文件也会被删除，其他副本下次同步移除该缓存。Git 历史与任务卡保留。

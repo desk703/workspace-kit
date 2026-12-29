@@ -8,7 +8,12 @@ impl Options {
     /// current-task lookup. Never re-open the workspace to format a failure.
     pub(super) fn diagnostic(&self, error: &Error) -> String {
         let zh = self.lang.chinese();
-        let id = self.id.as_deref().filter(|s| !s.is_empty());
+        let id = if self.command == Command::TodoPromote {
+            self.task.as_deref()
+        } else {
+            self.id.as_deref()
+        }
+        .filter(|s| !s.is_empty());
         if self.command == Command::Check
             && zh
             && let Error::At { path, source } = error
@@ -72,6 +77,7 @@ impl Language {
             return error.to_string();
         }
         match error {
+            Error::Todo(issue) => issue.message(true),
             Error::Outside => "当前目录不属于工作区。可用 wk workspace init 初始化",
             Error::Registration(issue) => {
                 use kit_core::RegistrationIssue::*;
