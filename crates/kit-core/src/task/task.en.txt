@@ -4,4 +4,4 @@ Run wk from this task. Read TASK.md for goal, authorization, current work and ne
 
 docs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.
 
-When a task cites a Todo, review the request and local permissions. Task updates and archiving affect only the local task. With approval, use wk todo update ID --status done --result TEXT and confirm delivery.
+When a task cites a Todo, review the request and local permissions. Updating or archiving a task leaves the Todo unchanged. With approval, record the local outcome with wk todo update ID --status done --result TEXT.

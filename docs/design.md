@@ -15,7 +15,7 @@ An agent chooses a command by intent. To learn how to write a Skill, use `wk ski
 | Domain provides specialist decision criteria | `wk domain` | None | The domain guide organizes rules and evidence in ordinary files |
 | Skill describes a reusable workflow | `wk skill` | None | Maintain a standard package directly. The host controls loading and activation |
 | Tool explains a standalone operation | `wk tool` | None | Keep instructions with the tool. Use its native command with permission |
-| Todo captures a need | `wk todo` | `new`, `list`, `show`, `publish`, `sync`, `promote`, `update`, `remove` | Hand off work across environments while keeping tasks local |
+| Todo captures a need | `wk todo` | `new`, `list`, `show`, `promote`, `update`, `remove` | Record a request and progress in one local file. Create a task only with approval |
 | Task records delivery and handoff | `wk task` | `list`, `show`, `new`, `update`, `archive`, `restore` | Protect revisions, references and whole-directory moves |
 | Repo identifies external source code | `wk repo` | `list`, `add`, `remove`, `path`, `status` | Workspace and task settings determine the correct checkout for edits |
 
@@ -44,7 +44,7 @@ The following paths and queries work today. Unless specified, the last column su
 | Domain | `domains/<id>/AGENTS.md` | `wk find --kind domain` or a task’s primary and related domains | Directory ID, entry file, `description` and domain references from tasks |
 | Skill | `skills/<id>/SKILL.md` and package resources | `wk find --kind skill` or a domain guide | Standard YAML, name and description. Domain association is optional (D3) |
 | Tool | `tools/<id>/AGENTS.md` | `wk find --kind tool` or a reference from a Skill | Entry, description and domain prefix. Confirm dependencies, risks and permission to execute separately |
-| Todo | Stable ID and target workspace ID | `wk todo list`, `wk todo show ID` | Private records checked on use. Task source references checked offline |
+| Todo | `todo/<id>.md` | `wk todo list`, `wk todo show ID` | Check filename, header and body on read. Task cards only check the source ID format |
 | Task | `task/<id>/TASK.md` holds facts. Adjacent `AGENTS.md` gives handoff instructions | `wk` identifies the current task, `wk task list` selects candidates, `wk task show <id>` reads the card | IDs are unique across active and archived tasks. Check headers, parent chains, domains and repository references. Updates support revision guards |
 | Repo | A registered name maps to `owner/repo`. Checkouts use `repos/<name>/`, local mappings or `task/<id>/repos/<name>/` | `wk repo list` lists registrations. `wk repo path <name>` locates a copy | Check declarations and mappings. With permission to invoke Git, verify checkouts via `wk repo status` or `wk check --git` |
 
@@ -88,9 +88,9 @@ To avoid duplicate navigation and routing rules, remove `wk guide` and its topic
 
 For example, when registering `proofcount`, a missing `tools/proofcount/AGENTS.md` causes a `discovery.guide` error. A missing description causes a `discovery.description` warning and leaves the entry discoverable by ID. Even when both checks pass, permission to document the tool ends after writing and checking the instructions. Leave installation and execution for separate approval.
 
-## D7 · Separate discovery from delivery
+## D7 · Keep Todos local and let users decide how to share them
 
-Agents choose a workspace using the responsibilities and repository keys in `wk workspace list --tree`. A Todo records a request, progress and outcome. A task cites the Todo by source ID. Shared records remain readable and editable after the original environment is gone. People coordinate handoff. Git publishes and syncs selected Todo data. Only explicit sharing operations and edits to published records contact the store.
+Every Todo has one Markdown file in the selected workspace. Edits, promotion and removal stay there. `--target` records responsibility without delivering the file. A task cites the Todo by ID and has its own lifecycle. The user and agent separately decide what to share, with whom and how.
 
 ## When to reconsider
 

@@ -1,7 +1,6 @@
-//! One shareable Markdown record per Todo. Local task IDs, paths and cache
-//! bookkeeping never enter the shared format.
+//! One Markdown file per Todo in the workspace root’s todo directory.
 use super::{Result, TodoError};
-use crate::{Error, Language, valid_id};
+use crate::{Language, valid_id};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
@@ -81,7 +80,7 @@ impl Todo {
     }
 
     pub fn path(&self) -> String {
-        format!("{}/todo/{}.md", self.meta.workspace_id, self.meta.id)
+        format!("todo/{}.md", self.meta.id)
     }
 
     pub(super) fn validate(&self) -> Result<()> {
@@ -120,14 +119,19 @@ impl Todo {
             }
         }
         if content.len() > LIMIT {
-            return Err(Error::TooLarge);
+            return Err(TodoError::Size.into());
         }
         Ok(content)
     }
 
-    pub fn parse(text: &str, target: &str, id: &str) -> Result<Self> {
+    pub fn parse(text: &str, id: &str) -> Result<Self> {
+        Self::document(text, id).map(|(todo, _)| todo)
+    }
+
+    // Editing with a different interface language keeps the original headings.
+    pub(super) fn document(text: &str, id: &str) -> Result<(Self, Language)> {
         if text.len() > LIMIT {
-            return Err(Error::TooLarge);
+            return Err(TodoError::Size.into());
         }
         let text = text.replace("\r\n", "\n");
         let (yaml, body) = text
@@ -135,7 +139,7 @@ impl Todo {
             .and_then(|s| s.split_once("\n---\n"))
             .ok_or(TodoError::Invalid)?;
         let meta: Metadata = serde_yaml_ng::from_str(yaml).map_err(|_| TodoError::Invalid)?;
-        if meta.id != id || meta.workspace_id != target {
+        if meta.id != id {
             return Err(TodoError::Invalid.into());
         }
         let mut parts = body.split("\n## ");
@@ -146,12 +150,18 @@ impl Todo {
             .trim()
             .to_owned();
         let mut sections = [None; 4];
+        let mut language = None;
         for part in parts {
             let (name, value) = part.split_once('\n').unwrap_or((part, ""));
             let index = SECTIONS
                 .iter()
                 .position(|&(en, zh)| name == en || name == zh)
                 .ok_or(TodoError::Invalid)?;
+            language.get_or_insert(if name == SECTIONS[index].1 {
+                Language::Chinese
+            } else {
+                Language::English
+            });
             if sections[index].replace(value.trim()).is_some() {
                 return Err(TodoError::Invalid.into());
             }
@@ -167,6 +177,6 @@ impl Todo {
             result,
         };
         todo.validate()?;
-        Ok(todo)
+        Ok((todo, language.unwrap_or_default()))
     }
 }

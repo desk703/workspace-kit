@@ -1,9 +1,8 @@
-//! Todo commands. Only explicit sharing or editing an already published record opens Git.
-mod git;
+//! Local Todo commands.
 use crate::{Command, Command::*, Options, output::Output};
 use kit_core::{
     Error, Language, TaskArea, TaskId,
-    todo::{Action, TodoStatus, TodoView},
+    todo::{Action, Todo, TodoStatus},
 };
 use serde_json::json;
 use std::fmt::Write;
@@ -23,14 +22,7 @@ impl Command {
     pub(super) fn todo(self) -> bool {
         matches!(
             self,
-            TodoNew
-                | TodoList
-                | TodoShow
-                | TodoPublish
-                | TodoPromote
-                | TodoUpdate
-                | TodoRemove
-                | TodoSync
+            TodoNew | TodoList | TodoShow | TodoPromote | TodoUpdate | TodoRemove
         )
     }
 }
@@ -47,7 +39,6 @@ impl Options {
             })?);
         }
         let invalid = match self.command {
-            TodoSync => false,
             TodoNew => missing(&self.todo.title),
             TodoList => {
                 self.filter.area == TaskArea::Archive
@@ -74,22 +65,17 @@ impl Options {
         Ok(())
     }
 
-    fn rows(&self, items: &[TodoView]) -> String {
+    fn rows(items: &[Todo]) -> String {
         let mut text = String::new();
-        for v in items {
-            let m = &v.todo.meta;
-            let scope = if v.published {
-                self.lang.text("published", "已发布")
-            } else {
-                self.lang.text("local", "本机")
-            };
+        for todo in items {
+            let m = &todo.meta;
             writeln!(
                 text,
-                "[{} · {scope}] {} → {}  {}",
+                "[{}] {} · {}  {}",
                 json!(m.status).as_str().unwrap(),
                 m.id,
                 m.workspace_id,
-                v.todo.title
+                todo.title
             )
             .unwrap();
         }
@@ -100,11 +86,11 @@ impl Options {
         let id = self.id.as_deref().unwrap_or_default();
         let ws = out.ws;
         let opts = &self.todo;
-        let view = match self.command {
+        let todo = match self.command {
             TodoList => {
                 let mut items = ws.todos()?;
                 items.retain(|v| {
-                    let status = v.todo.meta.status;
+                    let status = v.meta.status;
                     match opts.status {
                         Some(selected) => status == selected,
                         None => status.archived() == (self.filter.area == TaskArea::Archive),
@@ -115,7 +101,7 @@ impl Options {
                 } else if items.is_empty() {
                     self.lang.text("No Todos\n", "暂无待办\n").into()
                 } else {
-                    self.rows(&items)
+                    Self::rows(&items)
                 });
             }
             TodoShow => ws.todo(id)?,
@@ -133,61 +119,23 @@ impl Options {
                     &opts.background,
                     &opts.expect,
                     repos,
+                    lang,
                 )?
             }
-            TodoSync => {
-                let store = git::GitStore::open(git::endpoint()?, lang)?;
-                let report = if store.has_branch() {
-                    ws.sync_todos(&store)?
-                } else {
-                    Default::default()
-                };
-                if self.json {
-                    return Ok(out.send(json!(report)));
-                }
-                let mut text = self.rows(&report.changed);
-                for id in report.removed {
-                    writeln!(text, "{} {id}", self.lang.text("Removed", "已移除")).unwrap();
-                }
-                if text.is_empty() {
-                    text.push_str(self.lang.text("No changes\n", "没有变化\n"));
-                }
-                return Ok(text);
+            TodoRemove => ws.change_todo(id, Action::Remove)?,
+            TodoUpdate => ws.change_todo(
+                id,
+                Action::Update {
+                    status: opts.status,
+                    progress: opts.progress.as_deref(),
+                    result: opts.result.as_deref(),
+                },
+            )?,
+            TodoPromote => {
+                let task = TaskId::new(self.task.as_deref().unwrap())?;
+                ws.change_todo(id, Action::Promote(&task, lang))?
             }
-            op => {
-                let current = ws.todo(id)?;
-                if self.dry_run {
-                    let body = current.todo.markdown(lang)?;
-                    let path = current.todo.path();
-                    let url = git::endpoint()?;
-                    return Ok(if self.json {
-                        out.send(json!({"store":url,"branch":"wk-todos","path":path,"body":body}))
-                    } else {
-                        format!("{url} · wk-todos · {path}\n{body}")
-                    });
-                }
-                let task;
-                let action = match op {
-                    TodoPublish => Action::Publish,
-                    TodoRemove => Action::Remove,
-                    TodoUpdate => Action::Update {
-                        status: opts.status,
-                        progress: opts.progress.as_deref(),
-                        result: opts.result.as_deref(),
-                    },
-                    TodoPromote => {
-                        task = TaskId::new(self.task.as_deref().unwrap())?;
-                        Action::Promote(&task, lang)
-                    }
-                    _ => unreachable!(),
-                };
-                if current.published || op == TodoPublish {
-                    let mut store = git::GitStore::open(git::endpoint()?, lang)?;
-                    ws.change_todo(id, action, Some(&mut store))?
-                } else {
-                    ws.change_todo(id, action, None)?
-                }
-            }
+            _ => unreachable!(),
         };
         if self.command == TodoRemove {
             return Ok(if self.json {
@@ -197,13 +145,13 @@ impl Options {
             });
         }
         if self.json {
-            let mut data = json!(view);
+            let mut data = json!(todo);
             if self.command == TodoPromote {
                 data["taskId"] = json!(self.task);
             }
             return Ok(out.send(data));
         }
-        let mut text = self.rows(std::slice::from_ref(&view));
+        let mut text = Self::rows(std::slice::from_ref(&todo));
         if self.command == TodoPromote {
             writeln!(
                 text,
@@ -213,7 +161,7 @@ impl Options {
             )
             .unwrap();
         }
-        text.push_str(&view.todo.markdown(lang)?);
+        text.push_str(&todo.markdown(lang)?);
         Ok(text)
     }
 }

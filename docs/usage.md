@@ -31,6 +31,7 @@ domains/<id>/AGENTS.md              Decision rules, evidence and sources
 skills/<id>/SKILL.md                Reusable method, optionally with scripts and resources
 tools/<id>/AGENTS.md                Operation, requirements and risks
 
+todo/<id>.md                        One local Markdown file per Todo
 task/<id>/AGENTS.md                 Instructions for taking over this task
 task/<id>/TASK.md                   Goal, authorization, status, evidence and next step
 archive/<id>/                       Archived task folder, restore before updating
@@ -39,7 +40,6 @@ repos/<name>/                       Default checkout
 task/<id>/repos/<name>/             Required task-specific checkout
 workspace-kit.local.json            Local path mappings and exclusions
 local/                              Machine data for this workspace
-local/todo/                         Private drafts and cached published Todos
 task/<id>/local/                    Private inputs and runtime files for this task
 ```
 
@@ -77,7 +77,7 @@ Put stable rules at the root, local steps in task instructions and facts on the 
 | --- | --- | --- |
 | Where am I? | `wk` | Guides and task summary for this location. Previews up to six entries, prioritizing primary domain, related domains and shared capabilities inside a task |
 | Which domains, skills and tools are available? | `wk find`, `wk find survey`, `wk find --kind tool --json` | Visible `domain`, `skill` and `tool` entries across this workspace. Matches IDs or descriptions, including outside the current task |
-| Who should take this work? | `wk workspace list --tree`, `wk todo` | Review responsibilities and links, then follow the [handoff walkthrough](#cross-workspace-todos) |
+| How do I record work and identify who is responsible? | `wk todo`, `wk workspace list --tree` | Record a [local Todo](#local-todos) and consult the tree for responsibilities |
 | Which tasks involve research? | `wk task list --domain research` | Primary and related domains. Filter IDs or titles with `--query`. Select the archive with `--archived` |
 | What was authorized? | `wk task show first-review` | Original card. Add `--handoff` for a summary. Check nested progress notes on the card itself |
 | What repositories, workspaces and checks are registered? | `wk repo list`, `wk workspace list`, `wk check list` | Repository registrations, direct workspace links and check descriptions respectively |
@@ -95,9 +95,43 @@ Before adding an existing tool, check `wk find --kind tool` for overlap. Read th
 
 ## Upgrading existing workspaces
 
-Two breaking changes affect older instructions and scripts. Replace the removed `wk guide` with the relevant type command. Local rules appear under `wk workspace` and `wk task`. The `wk task templates` command and template behavior have also been removed. An existing `templates/` is an ordinary directory. Kit leaves existing cards, instructions, attachments and directories intact. Organize them only with permission.
+Todos now live at `todo/<id>.md`. The old JSON files under `local/todo/` remain untouched. Kit does not read or migrate them. With user approval, copy selected details into the [Markdown format](../crates/kit-core/src/todo/spec.md), keeping original IDs for task references. Remove publication and synchronization steps and dependencies on the `published` field from older scripts and guides.
+
+Replace the removed `wk guide` with the relevant type command. Local rules appear under `wk workspace` and `wk task`. The `wk task templates` command and template behavior have also been removed. An existing `templates/` is an ordinary directory. Kit leaves existing cards, instructions, attachments and directories intact. Organize them only with permission.
 
 Extra guidance, attachments and directories are no longer generated. Keep team conventions in Context and specialist evidence in Domain. Use standard Skills for repeated workflows and Tools for independent operations. Choose workflows explicitly. With permission, write task-specific steps in its AGENTS.md. Keep each intact package in `skills/<name>/`. The host controls loading. Use the longest known whole prefix for optional domain association. Unknown prefixes remain discoverable. See [Agent Skills](workspace.md#agent-skills).
+
+## Local Todos
+
+Use `wk todo` for the [Todo conventions](../crates/kit-core/src/todo/spec.md). Each Todo lives in `todo/<id>.md` alongside the root `task/` directory. Record the request, progress and result there. Keep execution authority and evidence in the task card. Users and agents decide separately whether, with whom and how to share a file. Kit leaves ignore and tracking rules for `todo/` to the user.
+
+Use a temporary copy of the [app workspace](../examples/organization/app-workspace). Replace ID with the ID returned by the first command. For a capture-only request, stop after that command.
+
+```sh
+wk todo new --title "Adjust client type size" --background "Large type clips the title" --expect "Show the full title" --repos client
+wk todo list
+wk todo show ID
+
+# After explicit permission to create a task
+wk todo promote ID --task title-size
+wk task show title-size
+
+# Record actual progress and verified results
+wk todo update ID --progress "Fixed, awaiting acceptance"
+wk todo update ID --status done --result "The full title fits at large type sizes"
+wk todo list --archived
+```
+
+- `--target` records the responsible workspace ID, defaulting to this workspace. Choosing another ID adds the source ID to the header. All Todo operations stay in the selected workspace. Nothing is delivered to the target.
+- `promote` creates a planned task here with the source ID and blank authorization, then marks the Todo in_progress. Repository keys must be registered here. If task creation succeeds but the Todo edit fails, verify the card before using `wk todo update ID --status in_progress`.
+- `update` works without a task. Replace progress or result with `--progress` or `--result`. Empty values clear them. Updating or archiving a task leaves the Todo unchanged.
+- The default list shows open and in_progress. Archiving by status keeps done and dismissed files in place. Use `wk todo list --status done` for an exact filter. Set open to reopen. Only use `wk todo remove ID` on explicit request. This removes the local file and preserves task cards.
+
+### Inspect workspace responsibilities
+
+`wk workspace list` lists direct links. Add `--tree` to follow verified directed `links` from here and see responsibilities and repository keys. The default depth is three hops. Set `--max-depth` from 0 to 8. The tree marks repeats, truncation, mismatches and unavailable peers. Repository registrations are leaves.
+
+An optional single-line `description` in `workspace-kit.json` describes responsibilities. See the [app example](../examples/organization/app-workspace/workspace-kit.json). Older clients reject unknown fields. Upgrade participating clients before adding a description.
 
 ## Tasks
 
@@ -139,55 +173,3 @@ Register a repository with `wk repo add api example/api`. For an isolated checko
 - Query with `wk update --check [--json]`. A development build answers offline. A workspace root, an explicit false `--check`, or a combined check and major upgrade is a usage error. JSON is available only for the query.
 - Run `wk update` only on request. It checks the official archive's SHA-256, contents and version before replacing only the executable. Major upgrades require approval after reviewing release notes and the `--major` flag. Downgrades are blocked. Install manually in read-only locations.
 - A checksum detects corruption. An attacker replacing both the archive and the checksum could escape detection.
-
-## Cross-workspace Todos
-
-Use `wk todo` for the offline [Todo conventions](../crates/kit-core/src/todo/spec.md). The Todo holds a request and a shareable outcome. Keep detailed authorization, work and evidence in the local Task. A machine without that card can still report results.
-
-### Choose a destination
-
-`wk workspace list` lists direct links. Add `--tree` to follow verified directed `links` from here and see responsibilities and repository keys. The default depth is three hops. Set `--max-depth` from 0 to 8. The tree marks repeats, truncation, mismatches and unavailable peers. Repository registrations are leaves. The agent chooses the destination based on the intended outcome. A known ID works without a target checkout.
-
-An optional single-line `description` in `workspace-kit.json` describes responsibilities. See the [app example](../examples/organization/app-workspace/workspace-kit.json). Older clients reject unknown fields. Upgrade participating clients before adding a description.
-
-### From private draft to shared outcome
-
-On both machines set `WK_TODO_STORE` to the same trusted private Git repository, such as `https://github.com/ORG/private-inbox.git`. Local tests can also use an absolute bare repository path. Use the local Git credential manager and keep credentials out of the URL. First publication creates the `wk-todos` branch even in an empty repository. Readers can see all files and history. Use separate repositories across trust boundaries.
-
-Use private copies of the [orchard example](../examples/organization/README.md). Replace ID with the Todo ID from new. Obtain authorization for publication, task creation, execution and shared reports as appropriate.
-
-```sh
-# Sender in company-root
-wk workspace list --tree --json
-wk todo new --target orchard-app --title "Adjust client type size" --background "Large type clips the title" --expect "Show the full title" --repos client --json
-wk todo publish ID --dry-run
-wk todo publish ID
-
-# Recipient in app-workspace, after reviewing the text and local guidance
-wk todo sync
-wk todo list
-wk todo show ID
-wk todo promote ID --task title-size
-wk task show title-size
-
-# Share progress. Report the outcome after execution, verification and local notes
-wk todo update ID --progress "Fixed, awaiting acceptance"
-wk task update title-size --status done
-wk todo update ID --status done --result "Accepted in PR 12"
-
-# Sender in company-root or another checkout of that workspace
-wk todo sync
-wk todo list --archived
-wk todo show ID
-```
-
-- `new` writes to `local/todo/`. The destination defaults to the current workspace. Cross-workspace drafts include the source workspace ID. Use the destination's repository keys. Stop here for capture-only requests. Preview the destination, path and Markdown offline without invoking Git.
-- Shared records live at `<target workspace ID>/todo/<Todo ID>.md`. Share only approved content. Promotion creates a planned task in the target with the source ID and blank authorization and marks the Todo in_progress. Another environment can create its own task. Local task IDs, cards and paths stay private.
-- Promotion, updates and removal affect drafts locally and write published records directly to Git. Task updates and archiving stay offline. Replace the handoff note or outcome with `--progress` or `--result`. Empty values clear them. Reporting completion requires no access to the original card.
-- `sync` refreshes incoming and outgoing records, reporting additions, changes, completions and removals. After Git failure inspect both sides and refresh before deciding how to proceed. If the task was created and publication failed, use `wk todo update ID --status in_progress` to report it without creating another card.
-
-### Archiving and removal
-
-The default list shows open and in_progress. Use `wk todo list --archived` for done and dismissed or `wk todo list --status done` for an exact status. Cancel with `wk todo update ID --status dismissed` and set the status to open to reopen. Archived Todos keep their original paths, separate from the task `archive/` directory.
-
-There is no expiration or scheduled cleanup. Only run `wk todo remove ID` with explicit permission. It deletes the shared file if published. Other checkouts drop that cached record at the next sync. Git history and task cards remain.

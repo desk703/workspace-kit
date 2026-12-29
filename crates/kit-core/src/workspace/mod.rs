@@ -190,6 +190,6 @@ impl Workspace {
 
     pub(crate) fn check_workspace(&self, report: &mut Validation) {
         self.check_guide(report, "AGENTS.md", CheckIssue::Structure);
-        self.optional_directories(report, "", &["local"], CheckIssue::Structure);
+        self.optional_directories(report, "", &["local", "todo"], CheckIssue::Structure);
     }
 }

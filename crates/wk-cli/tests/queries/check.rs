@@ -17,6 +17,19 @@ pub(super) fn check(root: &Path, cwd: &Path, args: &[&str], code: i32) -> String
 }
 
 #[test]
+fn todo_directory_is_optional_but_must_be_a_real_directory() {
+    let f = Fixture::new();
+    let root = f.copy("minimal");
+    check(&root, &root, &["check"], 0);
+    put(&root, "todo", "unexpected file");
+    let raw = check(&root, &root, &["check", "--json"], 1);
+    let data: Value = serde_json::from_str(&raw).unwrap();
+    let issue = &data["result"]["findings"][0];
+    assert_eq!(issue["code"], "structure.invalid");
+    assert_eq!(issue["path"], "todo");
+}
+
+#[test]
 fn real_check_is_empty_after_init_archive_restore_and_conditional_edit() {
     let f = Fixture::new();
     let root = &f.0;

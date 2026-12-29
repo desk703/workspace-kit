@@ -27,7 +27,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | workspace / context / domain / skill / tool / task / repo / todo | id, title and body. The body contains one complete Markdown page including its heading |
 | find | Array of capabilities with kind (domain, skill or tool), id, path and optional domain and description. Domain entries and shared capabilities omit domain |
 | workspace list --tree | Root of the workspace tree described below |
-| todo list/show/new/sync/publish/promote/update/remove | Records, lists, changes or removal as described below |
+| todo list/show/new/promote/update/remove | Local records, lists or removal as described below |
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
 | task new/archive/restore | Task object |
 | task list | Array of task objects |
@@ -107,6 +107,6 @@ Build the argument vector in order, with global flags, the command, its position
 ## Tree and Todo results
 
 - The result of `workspace list --tree` is the root node. Nodes have id, state, repositories (key to owner/repo), children, repeated, truncated and incomplete. Child nodes have a link key. Name and description are optional. Repeated nodes stop expanding. Depth limits set truncated. Mismatches, inaccessible peers and the tree-wide 256-edge budget propagate incomplete to ancestors.
-- `todo new/show/publish/update/promote` return id, workspaceId (destination), optional sourceWorkspaceId, optional repos, status, title, background, expect, progress, result (outcome) and published. Distinguish the current workspace in the envelope from the destination on the record. Status is open, in_progress, done or dismissed. Promotion also returns the local taskId for this operation.
-- `todo list` returns an array. `todo sync` returns changed (added or updated records, including newly archived ones) and removed (an array of removed IDs). `todo remove ID` returns removed (one ID). Publication previews return store, branch, path and body.
-- A task may cite its source ID in sourceTodo. Rust callers should account for `Task::source_todo` and `Error::Todo`.
+- `todo new/show/update/promote` return id, workspaceId (responsible workspace), optional sourceWorkspaceId, optional repos, status, title, background, expect, progress and result (outcome). The top-level workspaceId identifies the workspace being accessed. Status is open, in_progress, done or dismissed. Promotion also returns the new local taskId.
+- `todo list` returns an array of records. `todo remove ID` returns removed (one ID).
+- A task may cite a Todo ID in sourceTodo. Rust callers use `Workspace::new_todo` (file language last), `todo`, `todos` and `change_todo(id, action)`. The record type is `todo::Todo`. See `Error::Todo` for failures.

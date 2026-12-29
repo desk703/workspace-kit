@@ -9,7 +9,7 @@ const TYPES: [(&str, &str); 8] = [
     ("tool", "tools/common-ratio/AGENTS.md"),
     ("task", "task/review/TASK.md"),
     ("repo", "task/review/TASK.md"),
-    ("todo", "studio/todo/td-review.md"),
+    ("todo", "todo/td-review.md"),
 ];
 
 fn spec(root: &Path, args: &[&str]) -> Value {
@@ -152,8 +152,9 @@ fn every_embedded_example_passes_the_workspace_checks() {
             let (snippet, _) = rest.split_once("\n```").unwrap();
             assert!(!snippet.trim().is_empty());
             if id == "todo" {
-                // The example is a shared Git blob, outside the workspace layout.
-                kit_core::todo::Todo::parse(snippet, "studio", "td-review").unwrap();
+                put(&root, file, snippet);
+                let todo = query(&root, &["todo", "show", "td-review"]);
+                assert_eq!(todo["result"]["workspaceId"], "studio");
             } else if id == "repo" {
                 query(&root, &["repo", "add", "api", "example/api"]);
                 let body = contents(&root, file).replacen("\n## ", &format!("\n{snippet}\n## "), 1);
@@ -190,11 +191,9 @@ fn bilingual_help_limits_syntax_to_the_selected_command_even_with_invalid_settin
         "todo new",
         "todo list",
         "todo show",
-        "todo publish",
         "todo update",
         "todo promote",
         "todo remove",
-        "todo sync",
         "workspace link",
         "workspace unlink",
         "task new",

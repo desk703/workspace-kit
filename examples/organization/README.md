@@ -16,4 +16,4 @@ wk --root examples/organization/content-workspace workspace list
 - 文案组通过 design 的身份找到 [第二版规格](design-workspace/task/layout/output/title.md)，按自己的授权判断。关联本身不会读取该交付物。
 - 在临时副本用 `workspace-kit.local.json` 的 `links` 改变本机位置，分别试验目标移动、替换和不可用。自动回归在临时目录构造异常卡、隐藏仓库、受保护资料与真实 Git 工作树，保持样例可正常做结构检查。
 
-应用组在 [workspace-kit.json](app-workspace/workspace-kit.json) 声明职责，关系树列出工作区及仓库登记。请在临时副本中练习[跨工作区待办](../../docs/usage.zh-CN.md#跨工作区待办)的发布、转卡和结果回写。
+应用组在 [workspace-kit.json](app-workspace/workspace-kit.json) 声明职责，关系树列出工作区及仓库登记。在应用组的临时副本中按[本地待办](../../docs/usage.zh-CN.md#本地待办)练习记录、转卡和更新结果。

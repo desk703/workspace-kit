@@ -15,7 +15,7 @@
 | Domain 提供专业判断依据 | `wk domain` | 无 | 领域入口组织规则和证据，按需读写文件即可 |
 | Skill 描述可复用流程 | `wk skill` | 无 | 直接维护标准技能包，加载和激活由宿主决定 |
 | Tool 说明可独立使用的操作 | `wk tool` | 无 | 使用说明随工具维护，执行沿用工具原生命令和授权 |
-| Todo 记录待处理事项 | `wk todo` | `new`、`list`、`show`、`publish`、`sync`、`promote`、`update`、`remove` | 在不同环境间交接，保留本机任务的独立性 |
+| Todo 记录待处理事项 | `wk todo` | `new`、`list`、`show`、`promote`、`update`、`remove` | 用单个本地文件记录需求和进展，获准后再建卡 |
 | Task 记录交付和交接 | `wk task` | `list`、`show`、`new`、`update`、`archive`、`restore` | 需要保护并发修订、引用和整目录移动 |
 | Repo 指向外部源码 | `wk repo` | `list`、`add`、`remove`、`path`、`status` | 需要结合工作区和任务选对副本，防止改错仓库 |
 
@@ -44,7 +44,7 @@
 | Domain | `domains/<id>/AGENTS.md` | `wk find --kind domain`，或沿任务主领域、关联领域进入 | 目录 ID、入口、`description` 和任务中的领域引用 |
 | Skill | `skills/<id>/SKILL.md` 及所附资源 | `wk find --kind skill`，或沿领域指引进入 | 标准 YAML、名称和简介，领域关联可选，见 D3 |
 | Tool | `tools/<id>/AGENTS.md` | `wk find --kind tool`，或沿 Skill 的引用进入 | 检查入口、简介和领域前缀。依赖、风险和执行权限另行确认 |
-| Todo | 稳定 ID 和目标工作区 ID | `wk todo list`、`wk todo show ID` | 使用时检查私有记录，离线检查任务来源引用 |
+| Todo | `todo/<id>.md` | `wk todo list`、`wk todo show ID` | 读取时核对文件名、文件头和正文，任务卡只检查来源 ID 格式 |
 | Task | `task/<id>/TASK.md` 记事实，同目录 `AGENTS.md` 写接手步骤 | `wk` 定位当前任务，`wk task list` 选卡，`wk task show <id>` 读原卡 | 活动和归档 ID 唯一，检查卡头、父链、领域和仓库引用。更新时可用修订保护 |
 | Repo | 登记名映射到 `owner/repo`，副本在 `repos/<name>/`、本机映射或 `task/<id>/repos/<name>/` | `wk repo list` 查登记，`wk repo path <name>` 定位 | 核对声明与映射。获准调用 Git 后用 `wk repo status` 或 `wk check --git` 核验检出 |
 
@@ -88,9 +88,9 @@
 
 例如，登记 `proofcount` 工具时，缺少 `tools/proofcount/AGENTS.md` 会报 `discovery.guide` 错误。缺少简介会报 `discovery.description` 警告，仍可按 ID 找到入口。即使两项都通过，用户只授权补充说明时，Agent 也应在写完并核对说明后停止，不安装或运行程序。
 
-## D7 · 区分发现与交付
+## D7 · 待办保存在本地，分享方式由用户决定
 
-Agent 根据 `wk workspace list --tree` 中的职责与仓库选择工作区。Todo 独立保存问题、进展和结果。Task 仅以来源 ID 追溯 Todo。即使原执行环境已销毁，仍可读取和更新共享记录。人协调接手。Git 仅用来发布和同步选定的待办数据。只有明确选择共享操作或修改已发布记录时才访问共享仓库。
+记录、更新、转卡和删除都在选定的工作区完成。每条待办有一份 Markdown 原文，与任务分开维护。`--target` 说明谁负责，不触发投递。任务卡用来源 ID 追溯需求。工作区之间如何传递文件、向谁分享哪些信息，由用户与 Agent 另行约定。
 
 ## 何时重新评估
 
