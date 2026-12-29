@@ -21,8 +21,6 @@ const USAGE: &[(Command, &str)] = &[
         "wk todo list [--archived] [--status open|in_progress|done|dismissed]",
     ),
     (TodoShow, "wk todo show ID"),
-    (TodoPublish, "wk todo publish ID [--dry-run]"),
-    (TodoSync, "wk todo sync"),
     (TodoPromote, "wk todo promote ID --task TASK_ID"),
     (
         TodoUpdate,
@@ -112,36 +110,28 @@ fn guidance(command: Command, lang: Language) -> &'static str {
         ),
         Spec(_) => "",
         TodoNew => l(
-            "Save a local draft. Default to this workspace. Cross-workspace drafts include the source workspace ID.",
-            "在本机保存草稿，默认归当前工作区。跨工作区草稿会记录来源工作区 ID。",
+            "Create todo/<id>.md in this workspace. --target records responsibility only.",
+            "在当前工作区创建 todo/<id>.md。--target 只记录负责的工作区。",
         ),
         TodoList => l(
-            "List local drafts and cached Todos offline. By default show open and in_progress.",
-            "离线列出草稿与缓存，默认显示 open 和 in_progress。",
+            "List local Todos. By default show open and in_progress.",
+            "列出本机待办，默认显示 open 和 in_progress。",
         ),
         TodoShow => l(
             "Read the full local record, including completed and dismissed Todos.",
-            "离线查看完整记录，包括已完成和已取消的待办。",
-        ),
-        TodoPublish => l(
-            "Publish one record to WK_TODO_STORE. Review the destination and text before sharing.",
-            "将一条待办发布到 WK_TODO_STORE。共享前核对目标和正文。",
+            "查看本机完整记录，包括已完成和已取消的待办。",
         ),
         TodoPromote => l(
-            "With approval, create a local planned task and mark the Todo in_progress. Published records are updated in Git.",
-            "获准后在目标工作区创建本机计划任务并标为处理中。已发布的待办会同步更新到 Git。",
+            "With approval, create a planned task in this workspace and mark the Todo in_progress.",
+            "获准后在当前工作区创建计划中的任务，并将待办标为处理中。",
         ),
         TodoUpdate => l(
-            "Change status, progress or result. Published edits go to Git immediately. No local task is required.",
-            "更新状态、进展或结果，至少提供一项。已发布的记录会立即回写 Git，无需本机任务。",
+            "Change local status, progress or result. No task is required.",
+            "更新本机待办的状态、进展或结果，至少提供一项，无需任务卡。",
         ),
         TodoRemove => l(
-            "With explicit approval, delete one Todo, including its shared file if published. Tasks are preserved.",
-            "明确获准后删除一条待办。已发布的同步删除共享文件。保留所有任务。",
-        ),
-        TodoSync => l(
-            "Refresh incoming and outgoing Todos. Report changes, including completions and removals. Preserve drafts.",
-            "从共享仓库刷新收到和发出的待办，报告变动，包括完成和删除。保留本机草稿。",
+            "With explicit approval, delete the local Todo file. Task cards are preserved.",
+            "明确获准后删除本机待办文件。保留所有任务卡。",
         ),
         Version => l(
             "Show the installed version offline.",
@@ -302,12 +292,12 @@ fn append_options(text: &mut String, command: Command, lang: Language) {
         TodoNew => {
             option("--target", "Responsible workspace ID", "负责的工作区 ID");
             option("--title", "Single-line title", "单行标题");
-            option("--background", "Shareable context", "可共享的背景");
+            option("--background", "Background", "背景");
             option("--expect", "Expected outcome", "预期结果");
             option(
                 "--repos",
-                "Comma-separated target repository keys",
-                "目标工作区的仓库登记键，逗号分隔",
+                "Comma-separated repository keys",
+                "仓库登记键，逗号分隔",
             );
         }
         TodoList => {
@@ -322,22 +312,13 @@ fn append_options(text: &mut String, command: Command, lang: Language) {
                 "按状态精确查询，可直接查已归档状态",
             );
         }
-        TodoPublish => option(
-            "--dry-run",
-            "Preview the destination and Markdown offline",
-            "离线预览目标和 Markdown",
-        ),
         TodoUpdate => {
             option(
                 "--status",
                 "Use open to reopen a Todo",
                 "用 open 重新开放待办",
             );
-            option(
-                "--progress",
-                "Replace the shareable handoff note",
-                "替换可共享的进展说明",
-            );
+            option("--progress", "Replace the progress note", "替换进展说明");
             option(
                 "--result",
                 "Replace the outcome or link",

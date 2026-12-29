@@ -39,7 +39,7 @@ cargo build --release --locked -p wk-cli
 - `workspace.task_editor()` 提供 `create`、`preview`、`update`、`archive`、`restore`。`Workspace::preview` 和 `update` 共用上述校验。`Change` 的可选字段区分省略与显式清空。预览不取锁，用原修订提交后重新读取。归档卡只读，恢复后才能修改。
 - 新建时核对活动和归档区、分类、引用和父链，在目标卷的私有暂存目录复核名称冲突。仅写任务卡和接手指引。整目录移动拒绝链接、未迁出的仓库、Git 管理目录、其他工作区和受保护条目。不会通过跨卷复制删除来完成移动。
 - 按实际名称和请求名称逐级核对排除规则。Linux 在有排除项时需要本进程的 `/proc/self/fd`。Windows 拒绝重解析点，移动使用禁止覆盖目标、禁止跨卷复制的 `MoveFileExW`。
-- `workspace link/unlink` 和 `repo add/remove` 只改共享配置。移除前检查本机映射、活动任务、归档任务中的引用。`repo path` 尊重任务指定副本。`repo status`、`check --git` 和[待办共享操作](usage.zh-CN.md#跨工作区待办)显式调用 Git。
+- `workspace link/unlink` 和 `repo add/remove` 只改共享配置。移除前检查本机映射、活动任务、归档任务中的引用。`repo path` 尊重任务指定副本。`repo status` 和 `check --git` 显式调用 Git。
 - `wk check` 按[检查规范](workspace.zh-CN.md)离线读取结构和声明，检查材料链接时不读附件正文。警告退出 0，发现错误时仍输出报告并退出 1。`check list` 只列说明，审阅后才可用 `check run NAME` 在工作区根执行指定程序并透传参数、输出和退出状态。
 
 写命令中 `--owner --dry-run` 缺少值。字面值写为 `--owner=--dry-run` 或 `--next=--lang=zh`。冲突的根、冲突的条件版本，以及启用后又取消预览或帮助，在访问工作区前退出 2。单独使用 `--dry-run=false` 会提交。锁冲突、清理失败、中断或写入后标准输出失败时，先核实原卡、两端目录和锁的归属，勿自动重试。

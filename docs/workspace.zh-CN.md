@@ -65,7 +65,7 @@ description: 核对问卷统计口径及引用来源。
 
 ## 工作区边界
 
-[最小工作区](../examples/minimal)除根指引外还需要 `workspace-kit.json` 和真实目录 `context/`。README 可选。`context/` 缺失，或已存在的 `repos/` 类型错误，报 `error / structure.invalid`。根 `local/` 存在时同样要求真实目录，不遍历内部数据。
+[最小工作区](../examples/minimal)除根指引外还需要 `workspace-kit.json` 和真实目录 `context/`。README 可选。`context/` 缺失，或已存在的 `repos/` 类型错误，报 `error / structure.invalid`。根 `todo/` 和 `local/` 存在时同样要求真实目录，不遍历内部数据。
 
 - **加载前提。** 最小标记为 `{"schemaVersion":2,"id":"studio","name":"Studio"}`。共享配置和可选 `workspace-kit.local.json` 须为不超过 64 KiB 的普通 JSON 文件，拒绝未知字段和尾随数据。共享配置可用 `description` 声明工作区职责，并登记 `repositories`、`links`、`checks`、`exclude`。本机配置仅允许 `repositories`、`links`、`exclude`。
 - **ID。** 除上述 Skill 外，工作区、对象、任务分类和登记键使用 `^[a-z0-9][a-z0-9_-]{0,79}$`，实际用作文件名时还须在本机有效。名称非空。仓库标识用 `owner/repo`。关联工作区使用不同于自身的 ID 和相对根目录的路径。外部检查需要非空说明和命令，须另行审阅并显式运行。
@@ -142,4 +142,4 @@ description: 核对问卷统计口径及引用来源。
 
 - 共享标记中的可选 `description` 为单行职责说明。非空时不得仅含空白或包含控制字符。无效配置在加载时拒绝。例子见[应用组](../examples/organization/app-workspace/workspace-kit.json)。`wk workspace list --tree` 仅展开核验通过的有向关联，标记重复、截断、身份不符和不可用的节点。直接关联的检查规则不变。
 - 任务卡头的可选 `Source Todo` / `来源待办` 必须是合法 ID，格式错误报 `task.card`。此字段只供追溯。相同来源可以对应多张任务卡，原待办已删除也不影响任务。
-- 默认检查不读取 `local/todo/` 或共享仓库。待办命令校验 ID、状态、目标、可选的来源工作区与仓库登记键。共享文件位于 `<workspaceId>/todo/<id>.md`，普通 UTF-8 文件，最多 64 KiB，路径与文件头一致。done 和 dismissed 按状态归档，仍保留原路径。
+- 待办在工作区根的 `todo/<id>.md`，与 `task/` 平级。每条待办是一个 UTF-8 普通文件，最多 64 KiB。默认检查仅核对可选目录的类型。待办命令读取时核对文件名与 YAML 文件头的 ID、状态、工作区 ID、可选来源和仓库键。工作区字段只供参考。done 和 dismissed 按状态归档，文件留在原路径。

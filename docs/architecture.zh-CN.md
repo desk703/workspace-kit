@@ -13,7 +13,7 @@ crates/kit-core/src/
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
-  todo/           mod.rs, record.rs, cache.rs, sync.rs
+  todo/           mod.rs, record.rs
   task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
@@ -30,7 +30,7 @@ crates/kit-core/src/
 | Domain | 枚举目录 ID 与 AGENTS 入口，提供目录查询和最长完整前缀匹配。 |
 | Skill | 识别标准 Agent Skills 包，解析 YAML，推断可选领域关联。宿主加载原包。 |
 | Tool | 独立维护公共和领域命名规则，与 Domain 复用精简的 AGENTS 简介读取逻辑。 |
-| Todo | 保存本机草稿和共享缓存，校验共享 Markdown，按状态筛选，复用现有任务编辑器转卡。CLI 为 `TodoStore` 提供 Git 实现。 |
+| Todo | 在 `todo/<id>.md` 读写 Markdown，按状态筛选，复用任务编辑器转卡。 |
 | Task | 解析、编辑卡片，提取交接摘要，筛选清单，校验引用，建卡与移动任务，检查材料引用。归档使用同一卡片格式。 |
 | Repo | 登记外部资源，定位映射，选择要求的副本。缺少任务指定副本时停止。克隆、工作树与历史操作交给 Git。 |
 
@@ -67,10 +67,10 @@ crates/kit-core/src/
 
 现有文件无法表达独立身份、引用或协作边界时再评估新实体。重复操作确需协调校验或原子写入时再增加管理命令。线性扫描直接反映当前文件，只有测到瓶颈并定义好失效、排除和隐私规则后才考虑索引。类型数量少时保留显式调度。
 
-## 工作区关系与待办交接
+## 工作区关系与本地待办
 
 [关系树](../crates/kit-core/src/workspace/tree.rs)仅在显式查询时沿身份核验通过的有向关联展开。每个节点使用自己的共享标记和本机映射。默认三跳，最多八跳，最多展开 256 条边。达到限制时标注截断。职责和仓库登记供调用方选择。
 
-[交接操作](../crates/kit-core/src/todo/sync.rs)接受显式的 [Git 存储](../crates/wk-cli/src/todo/git.rs)。每次共享操作使用临时目录和独立索引，只暂存指定待办。源工作区和目标工作区都能按 ID 发现记录。同步只替换有变化的已发布记录和移除已删除的缓存，保留未发布草稿。
+[待办操作](../crates/kit-core/src/todo/mod.rs)只访问选定工作区。首次创建时按需建立 `todo/`。文件名与 YAML 文件头的 ID 一致，正文用中英文标题区分背景、预期、进展与结果。写入使用工作区锁和同目录暂存文件。新建禁止覆盖，更新和删除前复核原文与文件权限。
 
-转卡复用工作区写锁和本机建卡流程。原卡的来源 ID 用于追溯。接手、完成和删除由用户协调。若建卡成功但发布失败，CLI 提醒检查已有卡并单独更新待办。
+转卡在同一写锁下创建本机任务，并将待办标成处理中。两份文件分别写入。如果建卡后待办未能更新，先核对已有卡，再单独更新待办。

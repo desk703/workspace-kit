@@ -27,7 +27,7 @@
 | workspace / context / domain / skill / tool / task / repo / todo | id、title、body。body 为单个类型的 Markdown 全文，含标题 |
 | find | 能力数组。每项包含 kind（domain、skill 或 tool）、id、path，可选 domain 和 description。领域本身及公共能力省略 domain |
 | workspace list --tree | 从当前工作区开始的关系树，字段见下文 |
-| todo list/show/new/sync/publish/promote/update/remove | 待办记录、列表、变动或删除结果，字段见下文 |
+| todo list/show/new/promote/update/remove | 待办记录、列表或删除结果，字段见下文 |
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
 | task new/archive/restore | 任务对象 |
 | task list | 任务对象数组 |
@@ -107,6 +107,6 @@ fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
 ## 关系树与待办结果
 
 - `workspace list --tree` 的 result 是根节点。节点含 id、state、repositories（登记键到 owner/repo）、children、repeated、truncated、incomplete。非根节点有 link 登记键。可按需提供 name 和 description。重复节点停止展开，深度限制标记 truncated。身份不符、不可用或全树达到 256 条边的上限会使上层 incomplete 为 true。
-- `todo new/show/publish/update/promote` 返回 id、workspaceId（目标）、可选 sourceWorkspaceId、可选 repos、status、title、background、expect、progress、result（交付说明）和 published。区分信封的当前工作区与记录的目标工作区。状态为 open、in_progress、done 或 dismissed。promote 额外返回本次创建的本机 taskId。
-- `todo list` 返回记录数组。`todo sync` 返回 changed（新增和变化的完整记录，含刚归档的记录）和 removed（移除的 ID 数组）。`todo remove ID` 返回 removed（单个 ID）。发布预览返回 store、branch、path 和 body。
-- 任务对象的可选 sourceTodo 引用来源 ID。Rust 调用方需适配 `Task::source_todo` 和 `Error::Todo`。
+- `todo new/show/update/promote` 返回 id、workspaceId（负责的工作区）、可选 sourceWorkspaceId、可选 repos、status、title、background、expect、progress、result（结果说明）。顶层 workspaceId 标识实际操作的工作区。状态为 open、in_progress、done 或 dismissed。promote 额外返回本次创建的本机 taskId。
+- `todo list` 返回记录数组。`todo remove ID` 返回 removed（单个 ID）。
+- 任务可用 sourceTodo 引用待办 ID。Rust 调用方使用 `Workspace::new_todo`（末参为文件语言）、`todo`、`todos` 和 `change_todo(id, action)`。记录类型为 `todo::Todo`，错误见 `Error::Todo`。

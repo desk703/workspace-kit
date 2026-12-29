@@ -152,11 +152,9 @@ impl Options {
                     ("todo", Some("new")) => Command::TodoNew,
                     ("todo", Some("list")) => Command::TodoList,
                     ("todo", Some("show")) => Command::TodoShow,
-                    ("todo", Some("publish")) => Command::TodoPublish,
                     ("todo", Some("update")) => Command::TodoUpdate,
                     ("todo", Some("promote")) => Command::TodoPromote,
                     ("todo", Some("remove")) => Command::TodoRemove,
-                    ("todo", Some("sync")) => Command::TodoSync,
                     ("task", Some("list")) => Command::List,
                     ("task", Some("show")) => Command::Show,
                     ("task", Some("new")) => Command::New,
@@ -188,7 +186,6 @@ impl Options {
                 | Command::Restore
                 | Command::TodoShow
                 | Command::TodoUpdate
-                | Command::TodoPublish
                 | Command::TodoRemove
                 | Command::TodoPromote
         ) {
@@ -351,7 +348,7 @@ impl Options {
                 "--status" if matches!(self.command, Command::TodoList | Command::TodoUpdate) => {
                     self.status = Some(value()?)
                 }
-                "--dry-run" if matches!(self.command, Command::Update | Command::TodoPublish) => {
+                "--dry-run" if self.command == Command::Update => {
                     enable_guard(&mut self.dry_run, boolean()?, "--dry-run", l)?
                 }
                 "--status" if self.command == Command::Update => self.status = Some(value()?),

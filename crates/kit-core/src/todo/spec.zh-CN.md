@@ -1,24 +1,23 @@
-# 记录与交接待办
+# 记录本地待办
 
-Todo 记录问题、目标工作区、预期和可共享的进展与结果。Task 在执行环境里记录授权和工作细节。待办文字不授予任何权限。
+每条待办用一个 Markdown 文件记录需求、预期、进展和结果。根目录下的 todo/ 与 task/ 平级。任务卡单独记录执行授权和证据。待办文字不授予权限。
 
 ## 检查规则
 
-标题用一行。目标、来源和仓库登记键遵循 Kit 的 ID 规则。文件头与路径一致。默认检查只验证任务卡的可选来源 ID 格式，不读取私有缓存或连接 Git。不同环境可以分别建卡。
+标题用一行。文件名与 YAML 文件头的 ID 一致。工作区、来源和仓库键遵循 Kit 的 ID 规则。文件是 UTF-8 普通文件，最多 64 KiB。默认检查只核对可选目录类型和任务卡的来源 ID 格式。待办命令读取时检查原文。
 
 ## 建议
 
-用 `wk workspace list --tree` 看职责，由 Agent 判断归属。只要求记录时停在本机草稿。跨工作区草稿含来源 ID。两端用 WK_TODO_STORE 指定同一个受信任的私有 HTTPS Git 仓库或本机裸仓库绝对路径。发布前审阅目标和正文。已发布的待办在转卡、更新和删除时立即写回 Git。只写可共享内容。
+只要求记录时，创建本地待办后即可停止。需要确认职责时可用 `wk workspace list --tree`。`--target` 只标注负责的工作区。所有操作都留在当前工作区。是否分享及如何传递另由用户决定。转为任务前核对原文和本机指引，取得明确建卡授权。
 
 ## 示例
 
-共享文件 studio/todo/td-review.md 的示例。实际 ID 由程序生成。
+工作区 studio 的 todo/td-review.md 示例如下。新建时由程序生成 ID。
 
 ```markdown
 ---
 id: td-review
 workspaceId: studio
-sourceWorkspaceId: research
 status: open
 ---
 # 核对问卷分母
@@ -36,22 +35,18 @@ status: open
 ## 结果
 ```
 
-用实际待办 ID 替换 ID。提出方执行前三步，获准共享后再发布。接手方在目标工作区从 sync 开始，核对原文和本地指引，获准后才转卡。执行和验收后再回写结果。
+把 ID 换成实际待办 ID。按授权选择操作，转卡后任务处于计划中，执行授权留空。
 
 ```sh
-wk workspace list --tree --json
-wk todo new --target studio --title "Survey review" --expect "Cite the source count"
-wk todo publish ID --dry-run
-wk todo publish ID
-wk todo sync
+wk todo new --title "核对问卷分母" --expect "引用原始计数"
 wk todo list
 wk todo show ID
 wk todo promote ID --task review
-wk todo update ID --progress "Checked the count"
-wk todo update ID --status done --result "Reviewed in PR 12"
+wk todo update ID --progress "已核对计数"
+wk todo update ID --status done --result "已确认分母为回收问卷数"
 wk todo list --archived
 ```
 
 ## 验证
 
-用 `wk check --json` 核对工作区。用 `wk todo show ID` 确认本机内容，提出方用 `wk todo sync` 核对共享结果。open 和 in_progress 默认展示。done 和 dismissed 留在原路径，改回 open 即可重开。只有明确要求删除时才用 `wk todo remove ID`，已发布的记录也会从共享分支移除。任务和归档卡均保留。
+用 `wk check --json` 核对工作区，用 `wk todo show ID` 核对本地原文。默认列出 open 和 in_progress。done 和 dismissed 保留原路径，改回 open 可重开。仅在明确要求删除时使用 `wk todo remove ID`，活动任务和归档任务均保留。

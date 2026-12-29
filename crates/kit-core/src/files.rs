@@ -199,6 +199,13 @@ impl<'a> ExclusiveFile<'a> {
         self.file.sync_all()?;
         Ok(())
     }
+    /// Move a complete new file into place without overwriting another writer.
+    pub(crate) fn install_new(&mut self, name: &str) -> Result<()> {
+        self.check()?;
+        self.directory.rename_new(self.name, self.directory, name)?;
+        self.armed = false;
+        Ok(())
+    }
     pub(crate) fn replace(&mut self, name: &str) -> Result<()> {
         component(name)?;
         self.check()?;

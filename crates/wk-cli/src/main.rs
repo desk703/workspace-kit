@@ -60,11 +60,9 @@ enum Command {
     TodoNew,
     TodoList,
     TodoShow,
-    TodoPublish,
     TodoUpdate,
     TodoPromote,
     TodoRemove,
-    TodoSync,
 }
 
 impl Command {
@@ -81,11 +79,9 @@ impl Command {
                 | Self::Archive
                 | Self::Restore
                 | Self::TodoNew
-                | Self::TodoPublish
                 | Self::TodoUpdate
                 | Self::TodoPromote
                 | Self::TodoRemove
-                | Self::TodoSync
         )
     }
 }
@@ -365,8 +361,8 @@ fn main() -> ExitCode {
                 )
             } else if writes && opts.command.todo() {
                 lang.text(
-                    "Check the local Todo and remote receipt before retrying. ",
-                    "重试前请核对本机待办和远端回执。",
+                    "Check the local Todo and any new task before retrying. ",
+                    "重试前请核对本机待办和新建的任务。",
                 )
             } else if initialized {
                 lang.text(

@@ -59,7 +59,7 @@ impl fmt::Display for ConfigIssue {
 /// Distinguish conditions the caller may resolve from invalid or unsupported data.
 #[derive(Debug)]
 pub enum Error {
-    /// Todo data, transition or synchronization failure.
+    /// Invalid Todo or failed local edit.
     Todo(crate::todo::TodoError),
     /// Discovery reached a boundary without finding a usable workspace.
     Outside,

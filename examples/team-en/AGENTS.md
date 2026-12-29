@@ -2,7 +2,7 @@
 
 Run wk first to confirm the workspace and current task. At handoff, read the original TASK.md for the goal, scope, authorization, progress and next step. Never assume a default task. Use wk task list only when looking for work.
 
-Read wk todo for the conventions and wk workspace list --tree for responsibilities and links. Keep capture-only requests local. Obtain approval before publishing. Review wk todo show ID and local instructions before an authorized promotion. Report shareable progress and results with wk todo update ID. Use wk todo remove ID only for explicit deletion requests.
+Read wk todo for local Todo conventions. Keep one file per item at todo/<id>.md in this workspace. Stop there for capture-only requests. Review wk todo show ID and obtain explicit approval before creating a task. Use wk todo update ID for progress and results, and wk todo remove ID only on explicit request. The user decides separately whether, with whom and how to share a Todo.
 
 Context holds shared agreements, Domain supplies evidence, Skill describes a workflow, Tool describes an operation, Task records delivery and authority, and Repo locates code. Use wk find for domains, skills and tools. Follow relevant references or read a known path directly. Discovery does not authorize execution.
 
