@@ -8,7 +8,7 @@ The workspace specification requires a loadable workspace-kit.json, a regular AG
 
 ## Recommendations
 
-Use `wk workspace route` for a bounded search of roles and verified links. Review paths and candidates. Declare topics and owns in workspace-routing.json with a matching workspaceId.
+Use `wk workspace list --tree` for responsibilities, repository keys and nested links. Limit depth with `--max-depth`. The optional description in the shared marker explains responsibilities. Choose the responsible workspace based on the requested outcome.
 
 Verify the physical root and workspace ID. With permission, use `wk workspace init --name Studio` in an existing directory. Keep existing instructions and ignore files. The minimal shared marker is `{"schemaVersion":2,"id":"studio","name":"Studio"}`. Use 1–80 lowercase ASCII letters, digits, underscores or hyphens for IDs, starting with a letter or digit. Optional fields are repositories, links, checks and exclude. Inspect direct links with `wk workspace list`. Use link or unlink with permission. Linking grants no authority.
 

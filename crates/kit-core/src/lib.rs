@@ -25,7 +25,6 @@ mod git;
 mod language;
 mod registration;
 mod repo;
-pub mod routing;
 mod scan;
 mod skill;
 mod task;
@@ -54,7 +53,7 @@ pub use task::{
 pub use validation::{CheckIssue, Finding, Validation};
 pub use view::View;
 use workspace::WK_LOCK;
-pub use workspace::{LinkState, LinkedWorkspace, Workspace, WorkspaceId};
+pub use workspace::{LinkState, LinkedWorkspace, Workspace, WorkspaceId, WorkspaceTree};
 
 type Result<T> = std::result::Result<T, Error>;
 

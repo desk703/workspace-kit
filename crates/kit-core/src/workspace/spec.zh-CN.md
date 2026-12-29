@@ -8,7 +8,7 @@
 
 ## 建议
 
-可用 `wk workspace route` 限深查询职责与已核验的关联，核对路径和候选。在 workspace-routing.json 声明 topics、owns，保持 workspaceId 一致。
+用 `wk workspace list --tree` 查看职责、仓库登记及多层关系，按需用 `--max-depth` 限深。在共享标记中可用 description 声明职责。根据工作目标选择负责方。
 
 核对物理根和工作区 ID。获准后在已有目录用 `wk workspace init --name Studio` 初始化，保留已有指引和忽略文件。最小共享标记为 `{"schemaVersion":2,"id":"studio","name":"Studio"}`。ID 用 1–80 个小写英文字母、数字、下划线或短横线，以字母或数字开头。可登记 repositories、links、checks、exclude。用 `wk workspace list` 查直接关联，获准后用 link 或 unlink 调整。关联不授予权限。
 

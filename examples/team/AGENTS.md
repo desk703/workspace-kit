@@ -2,7 +2,7 @@
 
 先运行 wk 定位，核对工作区和当前任务。接手时先读 TASK.md 原卡，确认目标、授权、进展和下一步。没有当前任务时不默认接手，仅在需要找工作时用 wk task list。
 
-需要记录待办时用 wk todo 查规范，wk workspace route 查归属，wk todo list 查本机清单。仅要求记录时保留本机草稿。发布前核对目标、内容和授权。认领不授予建卡或执行权。
+记录待办时先用 wk todo 查规范，wk workspace list --tree 看职责和关联。仅要求记录时保留本机草稿。获准共享后再发布。接手时用 wk todo show ID 核对需求和本机指引，获准后再转卡。用 wk todo update ID 回写可共享的进展和结果。仅在明确要求删除时使用 wk todo remove ID。
 
 Context 放共同约定，Domain 提供专业依据，Skill 说明流程，Tool 说明操作，Task 记录交付和授权，Repo 定位源码副本。用 wk find 查领域、技能和工具，沿指引按需读原文。已知路径可直读。发现资源不授予执行权限。
 

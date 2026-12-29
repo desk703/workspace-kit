@@ -10,12 +10,12 @@
 
 | 类型与职责 | 规范入口 | 保留的管理操作 | 为什么 |
 | --- | --- | --- | --- |
-| Workspace 界定协作范围 | `wk workspace` | `init`、`list`、`link`、`unlink`、`route` | 初始化和关联要核对工作区身份、路径与本机映射 |
+| Workspace 界定协作范围 | `wk workspace` | `init`、`list`、`link`、`unlink` | 初始化和关联要核对工作区身份、路径与本机映射 |
 | Context 保存跨领域约定 | `wk context` | 无 | 共享资料按路径阅读和维护，单篇文档无需登记 |
 | Domain 提供专业判断依据 | `wk domain` | 无 | 领域入口组织规则和证据，按需读写文件即可 |
 | Skill 描述可复用流程 | `wk skill` | 无 | 直接维护标准技能包，加载和激活由宿主决定 |
 | Tool 说明可独立使用的操作 | `wk tool` | 无 | 使用说明随工具维护，执行沿用工具原生命令和授权 |
-| Todo 记录待处理事项 | `wk todo` | `new`、`list`、`show`、`publish`、`claim`、`promote`、`release`、`dismiss`、`sync` | 跨副本协调认领和唯一任务绑定 |
+| Todo 记录待处理事项 | `wk todo` | `new`、`list`、`show`、`publish`、`sync`、`promote`、`update`、`remove` | 在不同环境间交接，保留本机任务的独立性 |
 | Task 记录交付和交接 | `wk task` | `list`、`show`、`new`、`update`、`archive`、`restore` | 需要保护并发修订、引用和整目录移动 |
 | Repo 指向外部源码 | `wk repo` | `list`、`add`、`remove`、`path`、`status` | 需要结合工作区和任务选对副本，防止改错仓库 |
 
@@ -39,7 +39,7 @@
 
 | 类型 | 标识与原文 | 如何找到实例 | 可核对的约束 |
 | --- | --- | --- | --- |
-| Workspace | 实际根路径和 `workspace-kit.json` 中的 ID，根 `AGENTS.md` | `wk` 定位当前工作区，`wk workspace list` 列直接关联 | 最小标记含 `schemaVersion`、`id`、`name`，核对根指引、关联身份与映射 |
+| Workspace | 实际根路径和 `workspace-kit.json` 中的 ID，根 `AGENTS.md` | `wk` 定位当前工作区，`wk workspace list` 列直接关联，`--tree` 展开多层关系 | 最小标记含 `schemaVersion`、`id`、`name`，核对根指引、关联身份与映射 |
 | Context | 当前工作区的 `context/`，文件按相对路径引用 | 从根指引、可选的 `context/AGENTS.md` 或正文引用进入 | 必须有真实目录，单篇资料不要求 ID 或简介 |
 | Domain | `domains/<id>/AGENTS.md` | `wk find --kind domain`，或沿任务主领域、关联领域进入 | 目录 ID、入口、`description` 和任务中的领域引用 |
 | Skill | `skills/<id>/SKILL.md` 及所附资源 | `wk find --kind skill`，或沿领域指引进入 | 标准 YAML、名称和简介，领域关联可选，见 D3 |
@@ -88,13 +88,13 @@
 
 例如，登记 `proofcount` 工具时，缺少 `tools/proofcount/AGENTS.md` 会报 `discovery.guide` 错误。缺少简介会报 `discovery.description` 警告，仍可按 ID 找到入口。即使两项都通过，用户只授权补充说明时，Agent 也应在写完并核对说明后停止，不安装或运行程序。
 
+## D7 · 区分发现与交付
+
+Agent 根据 `wk workspace list --tree` 中的职责与仓库选择工作区。Todo 独立保存问题、进展和结果。Task 仅以来源 ID 追溯 Todo。即使原执行环境已销毁，仍可读取和更新共享记录。人协调接手。Git 仅用来发布和同步选定的待办数据。只有明确选择共享操作或修改已发布记录时才访问共享仓库。
+
 ## 何时重新评估
 
-保留 D1–D6 编号。若授权范围、误操作记录或发现质量发生变化，在对应决策下记录新证据和替代方案。以下是评测计划，尚无四组对照结果。只有涉及 Agent 行为的代码改动且用户手动明确授权本次评测，才按[开发指南](development.zh-CN.md#怎样验证)执行。
+保留 D1–D7 编号。若授权范围、误操作记录或发现质量发生变化，在对应决策下记录新证据和替代方案。以下是评测计划，尚无四组对照结果。只有涉及 Agent 行为的代码改动且用户手动明确授权本次评测，才按[开发指南](development.zh-CN.md#怎样验证)执行。
 
 - **发现质量。** [PD-06](../tests/agent-cases.md) 在主领域增加 50 个排版技能。中文示例里“分母”能命中两项相关入口，“比例”却都匹配不到。固定候选和预期相关项，记录前 K 项召回率、精确率、首个相关项排名和输出长度。分别考察简介、别名和排序，也覆盖主要依赖同一领域多项能力的任务。
 - **上下文成本。** 现行与目标 CLI 分别配现行与精简根指引，共四组。固定请求、模型和参数，每轮只改变一项 CLI 行为。先比较完成率、证据正确性和越权行为，再在成功且合规的样本中比较输入 Token、调用次数、无关读取和错误恢复。区分宿主注入、命令预览和主动阅读，不能用字符数代替 Token。
-
-## D7 · 区分发现与交付
-
-一个工作区提出的待办可以由另一个工作区认领，使用私有任务完成。独立身份、并发认领和跨副本引用需要专用类型。路由是显式只读查询。发布只向明确配置的存储发送选定的事实。出现需要多方独立交付的实际场景时再评估每条待办绑定一个主任务的约定。

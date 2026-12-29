@@ -194,7 +194,6 @@ impl Workspace {
     pub(crate) fn check_tasks(&self, report: &mut Validation, git: bool) -> Result<()> {
         let mut seen = HashSet::new();
         let mut parents = HashMap::new();
-        let mut sources = HashSet::new();
         for area in ["task", "archive"] {
             let scan = self.scan(area);
             for issue in scan.issues {
@@ -215,11 +214,6 @@ impl Workspace {
                 match self.card(area, &id) {
                     Err(error) => report.add(path, CheckIssue::Card(error)),
                     Ok((task, body)) => {
-                        if let Some(source) = &task.source_todo
-                            && !sources.insert(source.clone())
-                        {
-                            report.add(&path, CheckIssue::DuplicateTodo);
-                        }
                         self.check_materials(report, &base, &body);
                         if let Err(problem) = self.check_references(&task, &mut parents) {
                             report.add(path, CheckIssue::Reference(problem));

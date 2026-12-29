@@ -80,6 +80,11 @@ impl Directory {
         }
         Ok(())
     }
+    pub(crate) fn remove_file(&self, name: &str) -> Result<()> {
+        self.check_file(name)?;
+        self.remove(name, false)
+    }
+
     pub(crate) fn read(&self, name: &str, limit: usize) -> Result<(String, u32)> {
         let f = self.open_file(name)?;
         let metadata = f.metadata()?;

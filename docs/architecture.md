@@ -1,6 +1,6 @@
 # Technical architecture
 
-[简体中文](architecture.zh-CN.md) · [Decisions D1–D6](design.md) · [Check rules](workspace.md) · [Client contract](client.md) · [Development](development.md)
+[简体中文](architecture.zh-CN.md) · [Decisions D1–D7](design.md) · [Check rules](workspace.md) · [Client contract](client.md) · [Development](development.md)
 
 Workspace Kit operates on files in one selected workspace. A Rust client can call [kit-core](../crates/kit-core/src/lib.rs) directly. The library returns typed data, diagnostics and errors. [wk-cli](../crates/wk-cli/src/) parses arguments, selects a language, dispatches operations, renders text or JSON v2 and sets exit codes. `wk-release` holds shared release rules. `xtask` is maintainer tooling. Neither is needed to define a workspace type.
 
@@ -8,13 +8,12 @@ Workspace Kit operates on files in one selected workspace. A Rust client can cal
 
 ```text
 crates/kit-core/src/
-  workspace/      mod.rs, init.rs, links.rs, workspace.*.txt
+  workspace/      mod.rs, init.rs, links.rs, tree.rs, workspace.*.txt
   context/        mod.rs
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
   todo/           mod.rs, record.rs, cache.rs, sync.rs
-  routing.rs
   task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
@@ -31,7 +30,7 @@ Each of the eight directories also owns `spec.md` and `spec.zh-CN.md`. These are
 | Domain | Enumerate directory IDs and AGENTS entries, provide directory lookup and longest whole-prefix matching. |
 | Skill | Recognize Agent Skills packages, parse YAML and infer an optional domain. The host loads the original package. |
 | Tool | Enforce its own shared or domain naming rule. Reuse the small AGENTS description reader with Domain. |
-| Todo | Track the target and claim, stage local intent, verify task bindings and reconcile shared records. The CLI provides a Git implementation of `TodoStore`. |
+| Todo | Keep local drafts and cached records, validate shared Markdown, filter by status and promote using the task editor. The CLI provides a Git implementation of `TodoStore`. |
 | Task | Parse and edit cards, summarize handoff, filter inventories, validate references, create and move tasks, check material links. Archive uses the same card format. |
 | Repo | Register external resources, locate mappings and select the required checkout. An unavailable task copy stops resolution. Git owns cloning, worktrees and history. |
 
@@ -68,6 +67,10 @@ For a new rule, agree on the bilingual check rules first. Implement it with the 
 
 Revisit the entity set only when independent identity, references or collaboration boundaries cannot be expressed with existing files. Add a management verb when a repeated operation needs coordinated validation or atomic writes. Linear scans keep data current without an index. Consider indexing only after measuring a bottleneck and defining invalidation, exclusion and privacy behavior. Keep type dispatch explicit while the set is small.
 
-## Todo storage and recovery
+## Workspace links and Todo handoff
 
-[Routing](../crates/kit-core/src/routing.rs) follows verified links only on request. A synchronized ID graph can supplement missing checkouts. The CLI supplies an isolated [Git snapshot](../crates/wk-cli/src/todo/git.rs) to [core handoff operations](../crates/kit-core/src/todo/sync.rs). Each push has the observed head as its parent. A divergent update requires a fresh read. The private cache records pending intent before push. A matching remote record confirms a lost receipt. Promotion uses the workspace lock and the existing card publisher. The source ID lets retries locate an already published card. Pending completion is derived from the active or archived card, including after restart.
+The [tree](../crates/kit-core/src/workspace/tree.rs) follows directed links with verified identities on explicit request. Each node uses its own shared settings and local mappings. The default depth is three hops with a maximum of eight and a budget of 256 edges. Truncated nodes are marked. Clients choose a destination using descriptions and repository registrations.
+
+[Handoff operations](../crates/kit-core/src/todo/sync.rs) take an explicit [Git store](../crates/wk-cli/src/todo/git.rs). Sharing uses a temporary directory and an isolated index, staging only the selected Todo. Both source and target workspaces can discover a record by workspace ID. Sync refreshes changed records and drops deleted entries from that store's cache while retaining private drafts.
+
+Promotion uses the existing workspace write lock and task creation path. The source ID on the card is for reference. People coordinate handoffs, completion and removal. If publishing fails after task creation, the CLI directs the caller to inspect the existing card and update the Todo separately.

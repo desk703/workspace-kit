@@ -57,15 +57,13 @@ enum Command {
     Update,
     Archive,
     Restore,
-    Route,
     TodoNew,
     TodoList,
     TodoShow,
     TodoPublish,
-    TodoClaim,
+    TodoUpdate,
     TodoPromote,
-    TodoRelease,
-    TodoDismiss,
+    TodoRemove,
     TodoSync,
 }
 
@@ -84,10 +82,9 @@ impl Command {
                 | Self::Restore
                 | Self::TodoNew
                 | Self::TodoPublish
-                | Self::TodoClaim
+                | Self::TodoUpdate
                 | Self::TodoPromote
-                | Self::TodoRelease
-                | Self::TodoDismiss
+                | Self::TodoRemove
                 | Self::TodoSync
         )
     }
@@ -108,6 +105,8 @@ struct Options {
     task: Option<String>,
     argument: Option<String>,
     git: bool,
+    tree: bool,
+    max_depth: Option<usize>,
     check_only: bool,
     major: bool,
     filter: Filter,
@@ -245,7 +244,9 @@ impl Options {
                     .map_err(|e| Error::Initialized(Box::new(e)));
             }
             Command::View => return out.start(ws.view()?),
-            Command::Route => return self.route(&out),
+            Command::Links if self.tree => {
+                return Ok(out.tree(&ws.tree(self.max_depth.unwrap_or(3))?));
+            }
             command if command.todo() => return self.todo(&out, language()),
             Command::Find => {
                 return Ok(

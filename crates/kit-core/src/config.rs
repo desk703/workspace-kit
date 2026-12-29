@@ -26,6 +26,8 @@ pub(crate) struct Shared {
     exclude: Vec<String>,
     schema_version: u8,
     name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    description: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub repositories: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -45,6 +47,7 @@ pub(crate) struct Local {
 pub(crate) struct Config {
     pub id: WorkspaceId,
     pub name: String,
+    pub description: String,
     pub repositories: BTreeMap<String, String>,
     pub links: BTreeMap<String, Link>,
     pub local: Local,
@@ -59,7 +62,7 @@ fn location(value: &str) -> bool {
     !value.trim().is_empty() && !value.contains(['\0', '\n', '\r'])
 }
 
-pub(crate) fn repository(value: &str) -> bool {
+fn repository(value: &str) -> bool {
     let Some((owner, name)) = value.split_once('/') else {
         return false;
     };
@@ -114,7 +117,7 @@ fn settings<T: serde::de::DeserializeOwned>(dir: &Directory, file: &str) -> Resu
             "links" | "checks" if file == SHARED => v
                 .as_object()
                 .is_some_and(|m| m.values().all(|x| x.is_object())),
-            "schemaVersion" | "id" | "name" if file == SHARED => true,
+            "schemaVersion" | "id" | "name" | "description" if file == SHARED => true,
             _ => return Err(problem(ConfigIssue::UnknownField(key.clone()))),
         };
         if !valid {
@@ -168,6 +171,14 @@ impl Shared {
     fn validate_identity(&self) -> Result<()> {
         if self.schema_version != 2 || !valid_id(&self.id) || !location(&self.name) {
             return Err(Error::InvalidConfig.at(SHARED));
+        }
+        if (!self.description.is_empty() && self.description.trim().is_empty())
+            || self.description.chars().any(char::is_control)
+        {
+            return Err(Error::Config(ConfigIssue::Syntax(
+                "description must be a single line".into(),
+            ))
+            .at(SHARED));
         }
         Ok(())
     }
@@ -261,6 +272,7 @@ impl Config {
         Ok(Self {
             id: WorkspaceId(shared.id),
             name: shared.name,
+            description: shared.description,
             repositories: shared.repositories,
             links: shared.links,
             checks: shared.checks,

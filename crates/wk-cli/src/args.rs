@@ -149,18 +149,13 @@ impl Options {
                     ("workspace", Some("unlink")) => Command::Unlink,
                     ("workspace", Some("init")) => Command::Init,
                     ("workspace", Some("list")) => Command::Links,
-                    ("workspace", Some("route")) => {
-                        self.filter.query = positional(args);
-                        Command::Route
-                    }
                     ("todo", Some("new")) => Command::TodoNew,
                     ("todo", Some("list")) => Command::TodoList,
                     ("todo", Some("show")) => Command::TodoShow,
                     ("todo", Some("publish")) => Command::TodoPublish,
-                    ("todo", Some("claim")) => Command::TodoClaim,
+                    ("todo", Some("update")) => Command::TodoUpdate,
                     ("todo", Some("promote")) => Command::TodoPromote,
-                    ("todo", Some("release")) => Command::TodoRelease,
-                    ("todo", Some("dismiss")) => Command::TodoDismiss,
+                    ("todo", Some("remove")) => Command::TodoRemove,
                     ("todo", Some("sync")) => Command::TodoSync,
                     ("task", Some("list")) => Command::List,
                     ("task", Some("show")) => Command::Show,
@@ -192,10 +187,9 @@ impl Options {
                 | Command::Archive
                 | Command::Restore
                 | Command::TodoShow
-                | Command::TodoClaim
+                | Command::TodoUpdate
                 | Command::TodoPublish
-                | Command::TodoRelease
-                | Command::TodoDismiss
+                | Command::TodoRemove
                 | Command::TodoPromote
         ) {
             self.id = positional(args);
@@ -272,9 +266,9 @@ impl Options {
                 }
                 "--major" if self.command == Command::Upgrade => self.major = boolean()?,
                 "--git" if self.command == Command::Check => self.git = boolean()?,
-                "--repo" if self.command == Command::Route => self.todo.repo = Some(value()?),
-                "--max-depth" if self.command == Command::Route => {
-                    self.todo.depth = Some(
+                "--tree" if self.command == Command::Links => self.tree = boolean()?,
+                "--max-depth" if self.command == Command::Links => {
+                    self.max_depth = Some(
                         value()?
                             .parse::<usize>()
                             .ok()
@@ -284,27 +278,21 @@ impl Options {
                 }
                 "--target" if self.command == Command::TodoNew => {
                     if replace_constraint(&mut self.todo.target, value()?) {
-                        return Err("conflicting --target".into());
+                        return Err(l
+                            .text("conflicting --target values", "--target 的值冲突")
+                            .into());
                     }
                 }
                 "--title" if self.command == Command::TodoNew => self.todo.title = Some(value()?),
                 "--expect" if self.command == Command::TodoNew => self.todo.expect = value()?,
-                "--reason" if self.command == Command::TodoDismiss => {
-                    self.todo.reason = Some(value()?)
+                "--background" if self.command == Command::TodoNew => {
+                    self.todo.background = value()?
                 }
-                "--result" if self.command == Command::TodoSync => {
+                "--progress" if self.command == Command::TodoUpdate => {
+                    self.todo.progress = Some(value()?)
+                }
+                "--result" if self.command == Command::TodoUpdate => {
                     self.todo.result = Some(value()?)
-                }
-                "--evidence" if self.command == Command::TodoSync => {
-                    self.todo.evidence = Some(value()?)
-                }
-                "--pull" if self.command == Command::TodoSync => {
-                    enable_guard(&mut self.todo.pull, boolean()?, name, l)?
-                }
-                "--push" if self.command == Command::TodoSync => {
-                    if replace_constraint(&mut self.id, value()?) {
-                        return Err("conflicting --push".into());
-                    }
                 }
                 "--task" if self.command.checkout() || self.command == Command::TodoPromote => {
                     let v = value()?;
@@ -339,7 +327,12 @@ impl Options {
                 }
                 "--name" if self.command == Command::Init => self.name = Some(value()?),
                 "--handoff" if self.command == Command::Show => self.handoff = boolean()?,
-                "--archived" if matches!(self.command, Command::Show | Command::List) => {
+                "--archived"
+                    if matches!(
+                        self.command,
+                        Command::Show | Command::List | Command::TodoList
+                    ) =>
+                {
                     self.filter.area = if boolean()? {
                         TaskArea::Archive
                     } else {
@@ -355,14 +348,14 @@ impl Options {
                 "--query" if self.command == Command::List => self.filter.query = Some(value()?),
                 "--domain" if self.command == Command::List => self.filter.domain = Some(value()?),
                 "--status" if self.command == Command::List => self.status = Some(value()?),
-                "--status" if self.command == Command::TodoList => self.status = Some(value()?),
+                "--status" if matches!(self.command, Command::TodoList | Command::TodoUpdate) => {
+                    self.status = Some(value()?)
+                }
                 "--dry-run" if matches!(self.command, Command::Update | Command::TodoPublish) => {
                     enable_guard(&mut self.dry_run, boolean()?, "--dry-run", l)?
                 }
                 "--status" if self.command == Command::Update => self.status = Some(value()?),
-                "--owner" if metadata || self.command == Command::TodoClaim => {
-                    self.edits.owner = Some(value()?)
-                }
+                "--owner" if metadata => self.edits.owner = Some(value()?),
                 "--parent" if metadata => self.edits.parent = Some(value()?),
                 "--domain" if metadata => self.edits.domain = Some(value()?),
                 "--related" if metadata => self.edits.related = Some(value()?),
@@ -371,7 +364,7 @@ impl Options {
                 }
                 "--task-copies" if metadata => self.edits.task_copies = Some(value()?),
                 "--next" if self.command == Command::Update => self.edits.next = Some(value()?),
-                "--if-match" if self.command == Command::Update || self.command.todo_guarded() => {
+                "--if-match" if self.command == Command::Update => {
                     if replace_constraint(&mut self.expected, value()?) {
                         return Err(l
                             .text(
@@ -428,6 +421,15 @@ impl Options {
                         .into());
                 }
             };
+        }
+        if self.max_depth.is_some() && !self.tree {
+            return Err(self
+                .lang
+                .text(
+                    "--max-depth requires --tree",
+                    "--max-depth 需要与 --tree 一起使用",
+                )
+                .into());
         }
         if self.command.todo() {
             return self.validate_todo();

@@ -4,4 +4,4 @@
 
 docs/ 审阅文档，repos/ 独立工作副本，test/ 专项验证，output/ 交付成果，local/ 本机输入与证据。按需创建。
 
-有来源待办时先核对绑定。需求文字不构成授权。任务完成后获准再用 wk todo sync --push ID 回写，并确认共享端结果。
+如有来源待办，先核对需求与本机授权。Task 更新和归档只处理本机任务。获准后用 wk todo update ID --status done --result TEXT 回写结果，核对共享端回执。

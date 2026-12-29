@@ -1,56 +1,44 @@
-//! Local-first Todo handoff. Store I/O is always supplied explicitly by a caller.
+//! Local drafts, shared Todos and one-way references from private tasks.
 mod cache;
 mod record;
 mod sync;
 
-use crate::{Error, Result, Revision, Status, Workspace};
+use crate::{Error, Result, Workspace};
 use cache::Cache;
-pub(crate) use cache::now as timestamp;
-pub(crate) use record::line;
 pub use record::{LIMIT, Metadata, Todo, TodoStatus};
 use serde::Serialize;
-pub use sync::{Action, TodoStore};
+pub use sync::{Action, SyncReport, TodoStore};
 
 #[derive(Debug)]
 pub enum TodoError {
     Invalid,
-    State,
+    Archived,
     Target,
-    RouteChanged,
-    Stale,
-    Binding,
+    Changed,
     Store,
     Transport,
     Push,
-    Pending,
+    TaskCreated,
 }
 
 impl TodoError {
     pub fn message(&self, zh: bool) -> &'static str {
         let (en, cn) = match self {
             Self::Invalid => (
-                "Invalid Todo or routing data. Check IDs, single-line fields, status and references.",
-                "待办或路由数据无效，请检查 ID、单行字段、状态和引用。",
+                "Invalid Todo. Check IDs, title, status and section headings.",
+                "待办无效，请检查 ID、标题、状态和段落标题。",
             ),
-            Self::State => (
-                "This transition requires the correct state and claiming clone.",
-                "请核对待办状态和认领它的本机副本。",
+            Self::Archived => (
+                "Reopen this Todo before creating a task.",
+                "请先重新开放这条待办，然后再建卡。",
             ),
             Self::Target => (
-                "Open the target workspace to handle this Todo.",
-                "请在目标工作区处理该待办。",
+                "Promote the Todo in its target workspace.",
+                "请在目标工作区将待办转为任务。",
             ),
-            Self::RouteChanged => (
-                "The shared routing catalog changed. Run wk todo sync --pull and review the destination.",
-                "共享路由目录已变更。请运行 wk todo sync --pull 后重新核对目标。",
-            ),
-            Self::Stale => (
-                "Todo conflict. Pull and review the current record before retrying.",
-                "待办冲突，请拉取并核对最新记录后再决定是否重试。",
-            ),
-            Self::Binding => (
-                "Cannot verify the unique task binding or completion. Check both task areas.",
-                "无法核实唯一任务绑定或完成状态，请检查活动和归档任务。",
+            Self::Changed => (
+                "The shared Todo differs or is missing. Run wk todo sync and review before retrying.",
+                "共享待办有变化或已移除。请用 wk todo sync 刷新后核对。",
             ),
             Self::Store => (
                 "Set WK_TODO_STORE to the same trusted HTTPS Git URL or absolute bare repository path.",
@@ -61,12 +49,12 @@ impl TodoError {
                 "无法读取或准备待办存储，请核对 Git、访问权限和 wk-todos 分支。",
             ),
             Self::Push => (
-                "Git rejected the update or the reply was lost. Run wk todo sync --pull before retrying.",
-                "Git 推送冲突或结果未知，请先运行 wk todo sync --pull 核实。",
+                "Could not confirm Git push. Run wk todo sync and review the shared record.",
+                "未能确认推送结果，请运行 wk todo sync 后核对共享记录。",
             ),
-            Self::Pending => (
-                "A different change is pending. Pull and reconcile it first.",
-                "尚有其他待同步的改动，请先拉取并核实。",
+            Self::TaskCreated => (
+                "Local task created. Verify the Todo status and use wk todo update if needed. Do not create a second task.",
+                "已在本机建卡。请核对待办状态，必要时用 wk todo update 补写，勿重复建卡。",
             ),
         };
         if zh { cn } else { en }
@@ -78,53 +66,49 @@ impl From<TodoError> for Error {
     }
 }
 
-/// A read-only snapshot. A pending completion is derived from its bound card.
 #[derive(Serialize, Debug)]
-#[serde(rename_all = "camelCase")]
 pub struct TodoView {
     #[serde(flatten)]
     pub todo: Todo,
-    pub revision: Revision,
-    pub sync_state: &'static str,
-    pub last_synced_at: Option<u64>,
-    pub held_here: bool,
-    /// Inspect an unacknowledged write before retrying it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub pending: Option<Todo>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub task_status: Option<Status>,
+    pub published: bool,
 }
+
 impl Workspace {
-    /// Save a private draft. Only explicitly supplied facts enter the payload.
+    /// Save a draft locally even when a shared store is configured.
     pub fn new_todo(
         &self,
         target: &str,
         title: &str,
+        background: &str,
         expect: &str,
         repos: Vec<String>,
     ) -> Result<TodoView> {
-        let draft = Cache::draft(Todo::new(target, title, expect, repos)?);
+        let record = Todo::new(self.id().as_str(), target, title, background, expect, repos)?;
+        let draft = Cache {
+            record,
+            store: None,
+        };
         self.with_write_lock(|lock| {
             match self.cached(&draft.record.meta.id) {
                 Err(e) if e.missing() => draft.save(self, lock)?,
                 Err(e) => return Err(e),
-                Ok(_) => return Err(TodoError::Stale.into()),
+                Ok(_) => return Err(TodoError::Invalid.into()),
             }
-            draft.view(self)
+            Ok(draft.view())
         })
     }
+
     pub fn todo(&self, id: &str) -> Result<TodoView> {
         self.checked_config()?;
-        self.cached(id)?.view(self)
+        Ok(self.cached(id)?.view())
     }
+
     pub fn todos(&self) -> Result<Vec<TodoView>> {
         self.checked_config()?;
-        self.caches()?
-            .iter()
-            .map(|entry| entry.view(self))
-            .collect()
+        Ok(self.caches()?.into_iter().map(Cache::view).collect())
     }
-    /// Stable local binding for a configured store. No credentials in cache files.
+
+    /// Keep only a local fingerprint of the user-selected endpoint.
     pub fn todo_store_id(endpoint: &str) -> String {
         use sha2::{Digest, Sha256};
         format!("{:x}", Sha256::digest(endpoint.as_bytes()))

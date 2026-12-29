@@ -2,7 +2,7 @@
 use crate::output::Output;
 use kit_core::{
     Capability, Inventory, Issue, LinkState, LinkedWorkspace, ReferenceIssue, Repository,
-    RepositoryWarning, Search, View,
+    RepositoryWarning, Search, View, WorkspaceTree,
 };
 use serde_json::{Value, json};
 
@@ -196,6 +196,55 @@ impl Output<'_> {
             warnings,
             None,
         )
+    }
+
+    pub(crate) fn tree(&self, root: &WorkspaceTree) -> String {
+        if self.json {
+            return self.send(json!(root));
+        }
+        let mut text = String::new();
+        self.render_tree(root, "", "", &mut text);
+        text
+    }
+
+    fn render_tree(&self, node: &WorkspaceTree, indent: &str, branch: &str, text: &mut String) {
+        use std::fmt::Write;
+        let l = |en, zh| self.lang.text(en, zh);
+        write!(text, "{indent}{branch}{}", node.id).unwrap();
+        for label in [&node.name, &node.description] {
+            if !label.is_empty() && label != &node.id {
+                write!(text, " · {label}").unwrap();
+            }
+        }
+        text.push_str(match node.state {
+            LinkState::Mismatch => l(" [ID mismatch]", " [身份不符]"),
+            LinkState::Unavailable => l(" [unavailable]", " [不可用]"),
+            LinkState::Verified if node.repeated => l(" [seen]", " [已展示]"),
+            LinkState::Verified if node.truncated => l(" [truncated]", " [已截断]"),
+            LinkState::Verified => "",
+        });
+        text.push('\n');
+        let next = match branch {
+            "├── " => "│   ",
+            "└── " => "    ",
+            _ => "",
+        };
+        let pad = format!("{indent}{next}");
+        let mut remaining = node.children.len() + node.repositories.len();
+        let mut edge = || {
+            remaining -= 1;
+            if remaining == 0 {
+                "└── "
+            } else {
+                "├── "
+            }
+        };
+        for child in &node.children {
+            self.render_tree(child, &pad, edge(), text);
+        }
+        for (key, repo) in &node.repositories {
+            writeln!(text, "{pad}{}[repo] {key} · {repo}", edge()).unwrap();
+        }
     }
 
     pub(crate) fn links(&self, links: Vec<LinkedWorkspace>) -> String {

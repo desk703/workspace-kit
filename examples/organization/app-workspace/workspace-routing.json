@@ -1,6 +1,0 @@
-{
-  "workspaceId": "orchard-app",
-  "description": "客户端工程 · Client engineering",
-  "topics": ["客户端", "client"],
-  "owns": ["orchard/client"]
-}

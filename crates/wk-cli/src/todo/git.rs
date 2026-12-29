@@ -1,12 +1,11 @@
-//! One disposable bare Git snapshot per explicit store operation. No checkout,
-//! worktree hooks, filters, staging of workspace files, force-push or merging.
+//! A short-lived Git checkout with an index only. Materialize just the one
+//! Markdown file to add. No workspace files or remote trees are checked out.
 use kit_core::{
-    Error, Workspace,
+    Error, Language, Workspace,
     todo::{LIMIT, Todo, TodoError as Failure, TodoStore},
 };
 use std::{
-    env,
-    io::Write,
+    env, fs,
     path::Path,
     process::{Command, Stdio},
 };
@@ -33,11 +32,12 @@ pub(super) struct GitStore {
     temp: TempDir,
     endpoint: String,
     identity: String,
-    parent: Option<String>,
+    initialized: bool,
+    lang: Language,
 }
 
 impl GitStore {
-    fn git(&self, args: &[&str], input: Option<&str>) -> Result<String> {
+    fn git(&self, args: &[&str]) -> Result<String> {
         let mut cmd = Command::new("git");
         for (key, _) in env::vars_os() {
             if key
@@ -71,77 +71,102 @@ impl GitStore {
                 "push.followTags=false",
             ])
             .args(args)
-            .stdin(if input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
+            .stdin(Stdio::null())
             .stderr(Stdio::null())
             .stdout(Stdio::piped());
-        let mut child = cmd.spawn()?;
-        let sent = if let Some(data) = input {
-            child.stdin.take().unwrap().write_all(data.as_bytes())
-        } else {
-            Ok(())
-        };
-        let result = child.wait_with_output()?;
-        if !result.status.success() || sent.is_err() {
+        let result = cmd.output()?;
+        if !result.status.success() {
             return Err(Failure::Transport.into());
         }
         String::from_utf8(result.stdout).map_err(|_| Failure::Invalid.into())
     }
-    pub fn open(url: String) -> Result<Self> {
+    pub fn open(url: String, lang: Language) -> Result<Self> {
         let mut store = Self {
             temp: tempfile::tempdir()?,
             identity: Workspace::todo_store_id(&url),
             endpoint: url,
-            parent: None,
+            initialized: false,
+            lang,
         };
-        store.git(&["init", "--bare", "--quiet", "--template="], None)?;
-        let refs = store.git(&["ls-remote", "--refs", &store.endpoint, BRANCH], None)?;
-        if !refs.is_empty() {
-            store.git(
-                &[
-                    "fetch",
-                    "--no-recurse-submodules",
-                    "--no-tags",
-                    "--depth=1",
-                    &store.endpoint,
-                    BRANCH,
-                ],
-                None,
-            )?;
-            let head = store.git(&["rev-parse", "FETCH_HEAD"], None)?;
-            store.parent = Some(head.trim().into());
+        let refs = store.git(&["ls-remote", "--refs", &store.endpoint, BRANCH])?;
+        if refs.is_empty() {
+            store.git(&["init", "--quiet", "--template=", "-b", "wk-todos"])?;
+        } else {
+            store.git(&[
+                "clone",
+                "--quiet",
+                "--template=",
+                "--no-local",
+                "--no-checkout",
+                "--no-tags",
+                "--single-branch",
+                "--depth=1",
+                "-b",
+                "wk-todos",
+                &store.endpoint,
+                ".",
+            ])?;
+            // Loading the index also works after the last Todo was removed.
+            store.git(&["read-tree", "HEAD"])?;
+            store.initialized = true;
         }
+        // Ignore attributes from the store when staging the generated file.
+        let info = store.temp.path().join(".git/info");
+        fs::create_dir_all(&info)?;
+        fs::write(
+            info.join("attributes"),
+            "* -filter -ident -text -working-tree-encoding\n",
+        )?;
         Ok(store)
     }
-    fn tree(&self, path: &str) -> Result<String> {
-        let Some(parent) = &self.parent else {
-            return Ok(String::new());
-        };
-        self.git(&["ls-tree", "-z", parent, "--", path], None)
+
+    // A missing branch does not establish that each cached record was removed.
+    pub fn has_branch(&self) -> bool {
+        self.initialized
     }
-    fn read(&self, path: &str) -> Result<Option<String>> {
-        let entry = self.tree(path)?;
-        if entry.is_empty() {
-            return Ok(None);
+
+    fn read(&self, path: Option<&str>) -> Result<Vec<Todo>> {
+        if !self.initialized {
+            return Ok(Vec::new());
         }
-        let (header, name) = entry
-            .trim_end_matches('\0')
-            .split_once('\t')
-            .ok_or(Failure::Invalid)?;
-        let oid = header
-            .strip_prefix("100644 blob ")
-            .ok_or(Failure::Invalid)?;
-        if name != path {
-            return Err(Failure::Invalid.into());
+        let mut args = vec!["ls-tree", "-rlz", "HEAD", "--"];
+        if let Some(path) = path {
+            args.push(path);
         }
-        let size = self.git(&["cat-file", "-s", oid], None)?;
-        if size.trim().parse::<usize>().map_err(|_| Failure::Invalid)? > LIMIT {
-            return Err(Failure::Invalid.into());
+        let entries = self.git(&args)?;
+        let mut result = Vec::new();
+        for entry in entries.split_terminator('\0') {
+            let (head, name) = entry.split_once('\t').ok_or(Failure::Invalid)?;
+            let Some((target, file)) = name.split_once("/todo/") else {
+                continue;
+            };
+            let Some(id) = file.strip_suffix(".md") else {
+                continue;
+            };
+            let mut fields = head.split_whitespace();
+            if fields.next() != Some("100644") || fields.next() != Some("blob") {
+                return Err(Failure::Invalid.into());
+            }
+            let oid = fields.next().ok_or(Failure::Invalid)?;
+            let size = fields
+                .next()
+                .and_then(|s| s.parse::<usize>().ok())
+                .ok_or(Failure::Invalid)?;
+            if size > LIMIT {
+                return Err(Failure::Invalid.into());
+            }
+            let data = self.git(&["cat-file", "blob", oid])?;
+            result.push(Todo::parse(&data, target, id)?);
         }
-        self.git(&["cat-file", "blob", oid], None).map(Some)
+        Ok(result)
+    }
+
+    fn send(&mut self, message: &str) -> Result<()> {
+        self.git(&["commit", "--quiet", "-m", message])?;
+        self.git(&["push", &self.endpoint, "HEAD:refs/heads/wk-todos"])
+            .map_err(|_| Failure::Push)?;
+        self.initialized = true;
+        Ok(())
     }
 }
 
@@ -149,67 +174,52 @@ impl TodoStore for GitStore {
     fn identity(&self) -> &str {
         &self.identity
     }
-    fn routes(&self) -> Result<Option<String>> {
-        self.read("routes.json")
-    }
-    fn ids(&self, workspace: &str) -> Result<Vec<String>> {
-        let prefix = format!("{workspace}/todo/");
-        self.tree(&prefix)?
-            .split_terminator('\0')
-            .map(|row| {
-                let (_, path) = row.split_once('\t').ok_or(Failure::Invalid)?;
-                let id = path
-                    .strip_prefix(&prefix)
-                    .and_then(|s| s.strip_suffix(".md"))
-                    .ok_or(Failure::Invalid)?;
-                Ok(id.to_owned())
-            })
-            .collect()
+
+    fn records(&self) -> Result<Vec<Todo>> {
+        self.read(None)
     }
     fn get(&self, workspace: &str, id: &str) -> Result<Option<Todo>> {
-        self.read(&format!("{workspace}/todo/{id}.md"))?
-            .map(|text| Todo::parse(&text, workspace, id))
-            .transpose()
+        let path = format!("{workspace}/todo/{id}.md");
+        let entries = self.read(Some(&path))?;
+        if entries.iter().any(|t| t.path() != path) {
+            return Err(Failure::Invalid.into());
+        }
+        Ok(entries.into_iter().next())
     }
+
     fn put(&mut self, todo: &Todo) -> Result<()> {
-        let data = todo.markdown()?;
+        let data = todo.markdown(self.lang)?;
         let path = todo.path();
-        if let Some(head) = &self.parent {
-            // update-index must never convert an existing non-directory ancestor.
+        if self.initialized {
+            // A path collision must never replace a tracked file or directory.
             for prefix in [
                 &todo.meta.workspace_id,
                 &format!("{}/todo", todo.meta.workspace_id),
             ] {
-                let entry = self.tree(prefix)?;
-                if !entry.is_empty() && !entry.starts_with("040000 tree ") {
+                let row = self.git(&["ls-tree", "HEAD", "--", prefix])?;
+                if !row.is_empty() && !row.starts_with("040000 tree ") {
                     return Err(Failure::Invalid.into());
                 }
             }
-            self.git(&["read-tree", head], None)?;
+            let row = self.git(&["ls-tree", "HEAD", "--", &path])?;
+            if !row.is_empty() && !row.starts_with("100644 blob ") {
+                return Err(Failure::Invalid.into());
+            }
         }
-        let blob = self.git(&["hash-object", "-w", "--stdin"], Some(&data))?;
-        self.git(
-            &[
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                "100644",
-                blob.trim(),
-                &path,
-            ],
-            None,
-        )?;
-        let tree = self.git(&["write-tree"], None)?;
-        let mut args = vec!["commit-tree", tree.trim(), "-m", "Update shared Todo"];
-        if let Some(head) = &self.parent {
-            args.extend(["-p", head])
+        let file = self.temp.path().join(&path);
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::write(file, data)?;
+        self.git(&["add", "--", &path])?;
+        if !self
+            .git(&["diff", "--cached", "--name-only", "--", &path])?
+            .is_empty()
+        {
+            self.send("Update shared Todo")?;
         }
-        let commit = self.git(&args, None)?;
-        // Sibling commits from racing clients cannot both fast-forward this ref.
-        let spec = format!("{}:{BRANCH}", commit.trim());
-        self.git(&["push", &self.endpoint, &spec], None)
-            .map_err(|_| Failure::Push)?;
-        self.parent = Some(commit.trim().into());
         Ok(())
+    }
+    fn remove(&mut self, todo: &Todo) -> Result<()> {
+        self.git(&["rm", "--cached", "--", &todo.path()])?;
+        self.send("Remove shared Todo")
     }
 }

@@ -121,7 +121,7 @@ Commands follow the questions an agent needs to answer as work progresses.
 | `wk` | Where am I? What is the current goal and scope? |
 | `wk find` | Which domains, skills and tools are available? |
 | [`wk <type>`](docs/usage.md#type-specifications) | What practices and examples can help me create or change a workspace object? |
-| [`wk todo`](docs/usage.md#cross-workspace-todos) | How can another agent claim a Todo and report completion? |
+| [`wk todo`](docs/usage.md#cross-workspace-todos) | How can another agent turn a Todo into a local task and report the result? |
 | `wk task` | How do I create, advance and resume a task? |
 | `wk repo` | Where are the source repositories and task-specific checkouts? |
 | `wk workspace` | How do I initialize a workspace and link to others? |

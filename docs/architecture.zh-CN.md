@@ -1,6 +1,6 @@
 # 技术架构
 
-[English](architecture.md) · [设计决策 D1–D6](design.zh-CN.md) · [检查规范](workspace.zh-CN.md) · [客户端契约](client.zh-CN.md) · [开发指南](development.zh-CN.md)
+[English](architecture.md) · [设计决策 D1–D7](design.zh-CN.md) · [检查规范](workspace.zh-CN.md) · [客户端契约](client.zh-CN.md) · [开发指南](development.zh-CN.md)
 
 Workspace Kit 在选定工作区内操作文件。Rust 客户端可以直接调用 [kit-core](../crates/kit-core/src/lib.rs)，得到有类型的数据、诊断与错误。[wk-cli](../crates/wk-cli/src/) 解析参数、选择语言、调度操作、渲染文本或 JSON v2 并设置退出码。`wk-release` 维护共享发布规则，`xtask` 提供维护工具。定义工作区类型不依赖这两个 crate。
 
@@ -8,13 +8,12 @@ Workspace Kit 在选定工作区内操作文件。Rust 客户端可以直接调�
 
 ```text
 crates/kit-core/src/
-  workspace/      mod.rs, init.rs, links.rs, workspace.*.txt
+  workspace/      mod.rs, init.rs, links.rs, tree.rs, workspace.*.txt
   context/        mod.rs
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
   todo/           mod.rs, record.rs, cache.rs, sync.rs
-  routing.rs
   task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
@@ -31,7 +30,7 @@ crates/kit-core/src/
 | Domain | 枚举目录 ID 与 AGENTS 入口，提供目录查询和最长完整前缀匹配。 |
 | Skill | 识别标准 Agent Skills 包，解析 YAML，推断可选领域关联。宿主加载原包。 |
 | Tool | 独立维护公共和领域命名规则，与 Domain 复用精简的 AGENTS 简介读取逻辑。 |
-| Todo | 保存目标和认领关系，记录本机待同步内容，核对任务绑定，协调共享记录。CLI 为 `TodoStore` 提供 Git 实现。 |
+| Todo | 保存本机草稿和共享缓存，校验共享 Markdown，按状态筛选，复用现有任务编辑器转卡。CLI 为 `TodoStore` 提供 Git 实现。 |
 | Task | 解析、编辑卡片，提取交接摘要，筛选清单，校验引用，建卡与移动任务，检查材料引用。归档使用同一卡片格式。 |
 | Repo | 登记外部资源，定位映射，选择要求的副本。缺少任务指定副本时停止。克隆、工作树与历史操作交给 Git。 |
 
@@ -68,6 +67,10 @@ crates/kit-core/src/
 
 现有文件无法表达独立身份、引用或协作边界时再评估新实体。重复操作确需协调校验或原子写入时再增加管理命令。线性扫描直接反映当前文件，只有测到瓶颈并定义好失效、排除和隐私规则后才考虑索引。类型数量少时保留显式调度。
 
-## 待办存储与恢复
+## 工作区关系与待办交接
 
-[路由](../crates/kit-core/src/routing.rs)仅在显式查询时沿核验通过的关联查找。按 ID 同步的关系图可补充缺少检出的节点。CLI 向[核心交接操作](../crates/kit-core/src/todo/sync.rs)提供隔离的 [Git 快照](../crates/wk-cli/src/todo/git.rs)。每次推送以前次读到的分支头为父提交，分叉时须重新读取。推送前记录本机待同步意图，丢失回执时用匹配的远端记录确认。转卡复用工作区锁和现有建卡逻辑。重试按来源 ID 找到已创建的卡。即使重启也能从活动或归档卡判断是否等待回写完成。
+[关系树](../crates/kit-core/src/workspace/tree.rs)仅在显式查询时沿身份核验通过的有向关联展开。每个节点使用自己的共享标记和本机映射。默认三跳，最多八跳，最多展开 256 条边。达到限制时标注截断。职责和仓库登记供调用方选择。
+
+[交接操作](../crates/kit-core/src/todo/sync.rs)接受显式的 [Git 存储](../crates/wk-cli/src/todo/git.rs)。每次共享操作使用临时目录和独立索引，只暂存指定待办。源工作区和目标工作区都能按 ID 发现记录。同步只替换有变化的已发布记录和移除已删除的缓存，保留未发布草稿。
+
+转卡复用工作区写锁和本机建卡流程。原卡的来源 ID 用于追溯。接手、完成和删除由用户协调。若建卡成功但发布失败，CLI 提醒检查已有卡并单独更新待办。

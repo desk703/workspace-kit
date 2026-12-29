@@ -121,7 +121,7 @@ Agent A → 记录目标和授权 → 推进工作并更新任务卡 → Agent B
 | `wk` | 我在哪里？当前任务的目标和权限是什么？ |
 | `wk find` | 有哪些领域、Skill 和 Tool 可以使用？ |
 | [`wk <类型>`](docs/usage.zh-CN.md#类型规范) | 创建或调整工作区对象时，有哪些建议和示例可以参考？ |
-| [`wk todo`](docs/usage.zh-CN.md#跨工作区待办) | 如何发布待办、让其他 Agent 认领并回写结果？ |
+| [`wk todo`](docs/usage.zh-CN.md#跨工作区待办) | 如何发布待办、让其他 Agent 转为本机任务并回写结果？ |
 | `wk task` | 如何创建、推进和接续任务？ |
 | `wk repo` | 相关源码和任务专用工作副本在哪里？ |
 | `wk workspace` | 如何建立工作区、关联其他工作区？ |

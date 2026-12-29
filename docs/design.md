@@ -10,12 +10,12 @@ An agent chooses a command by intent. To learn how to write a Skill, use `wk ski
 
 | Type and responsibility | Type command | Management operations to keep | Rationale |
 | --- | --- | --- | --- |
-| Workspace sets the collaboration boundary | `wk workspace` | `init`, `list`, `link`, `unlink`, `route` | Initialization and linking require checks on workspace identity, paths and local mappings |
+| Workspace sets the collaboration boundary | `wk workspace` | `init`, `list`, `link`, `unlink` | Initialization and linking require checks on workspace identity, paths and local mappings |
 | Context holds shared knowledge | `wk context` | None | Agents read and edit documents by path without registering each one |
 | Domain provides specialist decision criteria | `wk domain` | None | The domain guide organizes rules and evidence in ordinary files |
 | Skill describes a reusable workflow | `wk skill` | None | Maintain a standard package directly. The host controls loading and activation |
 | Tool explains a standalone operation | `wk tool` | None | Keep instructions with the tool. Use its native command with permission |
-| Todo captures a need | `wk todo` | `new`, `list`, `show`, `publish`, `claim`, `promote`, `release`, `dismiss`, `sync` | Coordinate claims and bind one task across clones |
+| Todo captures a need | `wk todo` | `new`, `list`, `show`, `publish`, `sync`, `promote`, `update`, `remove` | Hand off work across environments while keeping tasks local |
 | Task records delivery and handoff | `wk task` | `list`, `show`, `new`, `update`, `archive`, `restore` | Protect revisions, references and whole-directory moves |
 | Repo identifies external source code | `wk repo` | `list`, `add`, `remove`, `path`, `status` | Workspace and task settings determine the correct checkout for edits |
 
@@ -39,7 +39,7 @@ The following paths and queries work today. Unless specified, the last column su
 
 | Type | Identity and primary files | How to find instances | Verifiable constraints |
 | --- | --- | --- | --- |
-| Workspace | Physical root and ID in `workspace-kit.json`, root `AGENTS.md` | `wk` locates the workspace. `wk workspace list` lists direct links | The minimal marker has `schemaVersion`, `id` and `name`. Check the root guide, linked identities and mappings |
+| Workspace | Physical root and ID in `workspace-kit.json`, root `AGENTS.md` | `wk` locates the workspace. `wk workspace list` lists direct links. Add `--tree` for nested links | The minimal marker has `schemaVersion`, `id` and `name`. Check the root guide, linked identities and mappings |
 | Context | The workspace’s `context/` collection, with documents referenced by relative path | Follow the root guide, optional `context/AGENTS.md` or document references | A real directory is required. Documents need no individual ID or description |
 | Domain | `domains/<id>/AGENTS.md` | `wk find --kind domain` or a task’s primary and related domains | Directory ID, entry file, `description` and domain references from tasks |
 | Skill | `skills/<id>/SKILL.md` and package resources | `wk find --kind skill` or a domain guide | Standard YAML, name and description. Domain association is optional (D3) |
@@ -88,13 +88,13 @@ To avoid duplicate navigation and routing rules, remove `wk guide` and its topic
 
 For example, when registering `proofcount`, a missing `tools/proofcount/AGENTS.md` causes a `discovery.guide` error. A missing description causes a `discovery.description` warning and leaves the entry discoverable by ID. Even when both checks pass, permission to document the tool ends after writing and checking the instructions. Leave installation and execution for separate approval.
 
+## D7 · Separate discovery from delivery
+
+Agents choose a workspace using the responsibilities and repository keys in `wk workspace list --tree`. A Todo records a request, progress and outcome. A task cites the Todo by source ID. Shared records remain readable and editable after the original environment is gone. People coordinate handoff. Git publishes and syncs selected Todo data. Only explicit sharing operations and edits to published records contact the store.
+
 ## When to reconsider
 
-Keep IDs D1–D6. Record new evidence and alternatives under the relevant decision when scope, mistakes or discovery quality change. The following evaluation plan has no four-group results yet. Run it only for changes to code affecting agent behavior and only after explicit user approval for that evaluation under the [development policy](development.md#how-to-verify).
+Keep IDs D1–D7. Record new evidence and alternatives under the relevant decision when scope, mistakes or discovery quality change. The following evaluation plan has no four-group results yet. Run it only for changes to code affecting agent behavior and only after explicit user approval for that evaluation under the [development policy](development.md#how-to-verify).
 
 - **Discovery quality.** [PD-06](../tests/agent-cases.md) adds 50 formatting skills to the primary domain. In the Chinese fixture, “分母” matches both relevant entries while “比例” matches neither. Fix the candidates and relevant items. Record recall and precision at K, rank of the first relevant item and output length. Evaluate descriptions, aliases and ranking separately. Include tasks that depend on several capabilities from the same domain.
 - **Context cost.** Pair current and target CLIs with both current and shorter root instructions for four groups. Hold the requests, model and settings constant. Change one CLI behavior per comparison. Compare completion, evidence quality and authorization violations first. Among successful in-scope runs, compare input tokens, calls, irrelevant reads and error recovery. Separate host-provided context, previews and deliberate reads. Character counts measure output length only.
-
-## D7 · Separate discovery from delivery
-
-A Todo can be proposed in one workspace, claimed in another and completed with a private task. Independent identity, concurrent claims and cross-clone references justify a dedicated type. Routing is an explicit read-only query. Publication sends selected facts through an explicitly configured store. Review the one-primary-task rule if a real handoff needs multiple independent owners.

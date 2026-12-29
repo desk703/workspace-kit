@@ -463,9 +463,17 @@ pub(crate) fn initial(
         origin = format!("\n- {label}: {}", todo.meta.id);
         let label = language.text("Reported request (verify before acting)", "待核实的需求");
         request = format!("\n{label} · {}", todo.title.replace('<', "&lt;"));
-        if !todo.expect.is_empty() {
-            let label = language.text("Requested outcome", "预期结果");
-            request.push_str(&format!("\n{label} · {}", todo.expect.replace('<', "&lt;")));
+        for (label, text) in [
+            (language.text("Background", "背景"), &todo.background),
+            (language.text("Requested outcome", "预期结果"), &todo.expect),
+            (
+                language.text("Reported progress", "待核实的进展"),
+                &todo.progress,
+            ),
+        ] {
+            for line in text.lines() {
+                request.push_str(&format!("\n{label} · {}", line.replace('<', "&lt;")));
+            }
         }
     }
     let title = id.as_str();

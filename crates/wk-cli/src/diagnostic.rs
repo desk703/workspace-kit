@@ -8,7 +8,12 @@ impl Options {
     /// current-task lookup. Never re-open the workspace to format a failure.
     pub(super) fn diagnostic(&self, error: &Error) -> String {
         let zh = self.lang.chinese();
-        let id = self.id.as_deref().filter(|s| !s.is_empty());
+        let id = if self.command == Command::TodoPromote {
+            self.task.as_deref()
+        } else {
+            self.id.as_deref()
+        }
+        .filter(|s| !s.is_empty());
         if self.command == Command::Check
             && zh
             && let Error::At { path, source } = error
