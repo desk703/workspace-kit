@@ -137,3 +137,9 @@ description: 核对问卷统计口径及引用来源。
 本机数据布局由工具决定。Git 忽略不提供访问控制。删除、更改跟踪或处理敏感数据前先确认。授权后用 `wk check --git --json` 复查。
 
 **维护顺序。** 先对齐检查条件、正反例和诊断级别，再改实现、示例和 Rust 回归用例。已有规则明确时直接修复偏差并补用例。执行回归须遵守[开发指南的授权规则](development.zh-CN.md#怎样验证)。
+
+## Todo 与工作区路由
+
+- 可选的根文件 `workspace-routing.json` 必须是普通 UTF-8 JSON 对象，最多 64 KiB。`workspaceId` 必须匹配当前工作区。可选 `description` 是单行文字，`topics` 为非空单行关键词数组，`owns` 为 `owner/repo` 数组。不接受未知字段。错误报 `workspace.routing`。例如 `{"workspaceId":"studio","topics":["排版"],"owns":["example/layout"]}` 仅适用于 studio。改正 ID 与字段后复查。排除项不读取。
+- 从 Todo 创建的任务使用可选的 `Source Todo` / `来源待办` 卡头字段。值须为合法 ID，格式错误报 `task.card`。同一来源在活动和归档区只能绑定一张可见卡，重复报 `task.reference`。核实绑定后保留正确的来源。普通任务无需此字段。
+- 默认检查不扫描 `local/todo/` 或访问共享存储。Todo 命令单独检查本机记录、共享文件身份、状态、修订和绑定。共享文件按 `<workspaceId>/todo/<id>.md` 寻址，普通 UTF-8 文件，最多 64 KiB。缺少目标检出时可使用明确同步的目录快照，不能据此取得执行权。

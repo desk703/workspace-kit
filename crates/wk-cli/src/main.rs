@@ -16,6 +16,7 @@ use kit_core::{
 };
 mod management;
 mod query;
+mod todo;
 mod update;
 use serde_json::json;
 use std::{
@@ -56,6 +57,16 @@ enum Command {
     Update,
     Archive,
     Restore,
+    Route,
+    TodoNew,
+    TodoList,
+    TodoShow,
+    TodoPublish,
+    TodoClaim,
+    TodoPromote,
+    TodoRelease,
+    TodoDismiss,
+    TodoSync,
 }
 
 impl Command {
@@ -71,6 +82,13 @@ impl Command {
                 | Self::Update
                 | Self::Archive
                 | Self::Restore
+                | Self::TodoNew
+                | Self::TodoPublish
+                | Self::TodoClaim
+                | Self::TodoPromote
+                | Self::TodoRelease
+                | Self::TodoDismiss
+                | Self::TodoSync
         )
     }
 }
@@ -95,6 +113,7 @@ struct Options {
     filter: Filter,
     find_kind: Option<CapabilityKind>,
     edits: Change,
+    todo: todo::TodoOptions,
     expected: Option<String>,
     dry_run: bool,
     handoff: bool,
@@ -226,6 +245,8 @@ impl Options {
                     .map_err(|e| Error::Initialized(Box::new(e)));
             }
             Command::View => return out.start(ws.view()?),
+            Command::Route => return self.route(&out),
+            command if command.todo() => return self.todo(&out, language()),
             Command::Find => {
                 return Ok(
                     out.find(ws.find(self.find_kind, self.filter.query.as_deref().unwrap_or(""))?)
@@ -331,7 +352,7 @@ fn main() -> ExitCode {
     match deliver(
         io::stdout().lock(),
         &result,
-        writes && !initialized && !registered,
+        writes && !initialized && !registered && !opts.command.todo(),
         lang,
     ) {
         Ok(()) => exit,
@@ -340,6 +361,11 @@ fn main() -> ExitCode {
                 lang.text(
                     "Registration committed. Read the workspace again before retrying. ",
                     "登记已写入，请先重新读取工作区再决定是否重试。",
+                )
+            } else if writes && opts.command.todo() {
+                lang.text(
+                    "Check the local Todo and remote receipt before retrying. ",
+                    "重试前请核对本机待办和远端回执。",
                 )
             } else if initialized {
                 lang.text(

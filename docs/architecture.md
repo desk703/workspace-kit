@@ -13,6 +13,8 @@ crates/kit-core/src/
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
+  todo/           mod.rs, record.rs, cache.rs, sync.rs
+  routing.rs
   task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
@@ -20,7 +22,7 @@ crates/kit-core/src/
   files.rs        files/{unix,windows}.rs         error.rs         language.rs
 ```
 
-Each of the seven directories also owns `spec.md` and `spec.zh-CN.md`. These are the [authoring instructions](usage.md#type-specifications). [spec.rs](../crates/wk-cli/src/spec.rs) embeds the same Markdown for both output formats. A bare type command returns before workspace discovery, even with a root option. Help describes syntax. [Workspace conventions](workspace.md) define what Kit checks. The client contract defines the wire format. Root and task AGENTS files explain when to consult the original material.
+Each of the eight directories also owns `spec.md` and `spec.zh-CN.md`. These are the [authoring instructions](usage.md#type-specifications). [spec.rs](../crates/wk-cli/src/spec.rs) embeds the same Markdown for both output formats. A bare type command returns before workspace discovery, even with a root option. Help describes syntax. [Workspace conventions](workspace.md) define what Kit checks. The client contract defines the wire format. Root and task AGENTS files explain when to consult the original material.
 
 | Owner | Responsibility and dependencies |
 | --- | --- |
@@ -29,10 +31,11 @@ Each of the seven directories also owns `spec.md` and `spec.zh-CN.md`. These are
 | Domain | Enumerate directory IDs and AGENTS entries, provide directory lookup and longest whole-prefix matching. |
 | Skill | Recognize Agent Skills packages, parse YAML and infer an optional domain. The host loads the original package. |
 | Tool | Enforce its own shared or domain naming rule. Reuse the small AGENTS description reader with Domain. |
+| Todo | Track the target and claim, stage local intent, verify task bindings and reconcile shared records. The CLI provides a Git implementation of `TodoStore`. |
 | Task | Parse and edit cards, summarize handoff, filter inventories, validate references, create and move tasks, check material links. Archive uses the same card format. |
 | Repo | Register external resources, locate mappings and select the required checkout. An unavailable task copy stops resolution. Git owns cloning, worktrees and history. |
 
-The first six are collaboration entities. Repo identifies an external dependency. Local isolates machine data at workspace and task scope. A capability is a discovery result for three types. No common object lifecycle is imposed on documents, packages and tasks.
+The first seven are collaboration entities. Repo identifies an external dependency. Local isolates machine data at workspace and task scope. A capability is a discovery result for three types. No common object lifecycle is imposed on documents, packages and tasks.
 
 ## From a directory to a result
 
@@ -64,3 +67,7 @@ Put evidence in Context or Domain, reusable procedures in Skill and single opera
 For a new rule, agree on the bilingual check rules first. Implement it with the owning type, reuse its parser or lookup in queries and writes, map diagnostics and localized advice, and update the two specifications, examples and coverage for missing, malformed, valid and protected inputs. Keep partial results useful and reject writes whose preconditions cannot be established. Follow [verification permissions](development.md) separately.
 
 Revisit the entity set only when independent identity, references or collaboration boundaries cannot be expressed with existing files. Add a management verb when a repeated operation needs coordinated validation or atomic writes. Linear scans keep data current without an index. Consider indexing only after measuring a bottleneck and defining invalidation, exclusion and privacy behavior. Keep type dispatch explicit while the set is small.
+
+## Todo storage and recovery
+
+[Routing](../crates/kit-core/src/routing.rs) follows verified links only on request. A synchronized ID graph can supplement missing checkouts. The CLI supplies an isolated [Git snapshot](../crates/wk-cli/src/todo/git.rs) to [core handoff operations](../crates/kit-core/src/todo/sync.rs). Each push has the observed head as its parent. A divergent update requires a fresh read. The private cache records pending intent before push. A matching remote record confirms a lost receipt. Promotion uses the workspace lock and the existing card publisher. The source ID lets retries locate an already published card. Pending completion is derived from the active or archived card, including after restart.

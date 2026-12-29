@@ -2,7 +2,7 @@
 
 [简体中文](design.zh-CN.md) · [Core concepts](../README.md#core-concepts) · [Current layout and commands](usage.md) · [Workspace conventions](workspace.md) · [Architecture](architecture.md) · [JSON v2](client.md)
 
-**The six core entities are Workspace, Context, Domain, Skill, Tool and Task. Repo is a registered external resource.** All seven types have a command that explains their conventions. Only Workspace, Task and Repo need management commands.
+**The seven core entities are Workspace, Context, Domain, Skill, Tool, Todo and Task. Repo is a registered external resource.** All eight types have a command that explains their conventions. Workspace, Todo, Task and Repo need management commands.
 
 ## D1 · Which types need commands
 
@@ -10,11 +10,12 @@ An agent chooses a command by intent. To learn how to write a Skill, use `wk ski
 
 | Type and responsibility | Type command | Management operations to keep | Rationale |
 | --- | --- | --- | --- |
-| Workspace sets the collaboration boundary | `wk workspace` | `init`, `list`, `link`, `unlink` | Initialization and linking require checks on workspace identity, paths and local mappings |
+| Workspace sets the collaboration boundary | `wk workspace` | `init`, `list`, `link`, `unlink`, `route` | Initialization and linking require checks on workspace identity, paths and local mappings |
 | Context holds shared knowledge | `wk context` | None | Agents read and edit documents by path without registering each one |
 | Domain provides specialist decision criteria | `wk domain` | None | The domain guide organizes rules and evidence in ordinary files |
 | Skill describes a reusable workflow | `wk skill` | None | Maintain a standard package directly. The host controls loading and activation |
 | Tool explains a standalone operation | `wk tool` | None | Keep instructions with the tool. Use its native command with permission |
+| Todo captures a need | `wk todo` | `new`, `list`, `show`, `publish`, `claim`, `promote`, `release`, `dismiss`, `sync` | Coordinate claims and bind one task across clones |
 | Task records delivery and handoff | `wk task` | `list`, `show`, `new`, `update`, `archive`, `restore` | Protect revisions, references and whole-directory moves |
 | Repo identifies external source code | `wk repo` | `list`, `add`, `remove`, `path`, `status` | Workspace and task settings determine the correct checkout for edits |
 
@@ -43,6 +44,7 @@ The following paths and queries work today. Unless specified, the last column su
 | Domain | `domains/<id>/AGENTS.md` | `wk find --kind domain` or a task’s primary and related domains | Directory ID, entry file, `description` and domain references from tasks |
 | Skill | `skills/<id>/SKILL.md` and package resources | `wk find --kind skill` or a domain guide | Standard YAML, name and description. Domain association is optional (D3) |
 | Tool | `tools/<id>/AGENTS.md` | `wk find --kind tool` or a reference from a Skill | Entry, description and domain prefix. Confirm dependencies, risks and permission to execute separately |
+| Todo | Stable ID and target workspace ID | `wk todo list`, `wk todo show ID` | Private records checked on use. Task source references checked offline |
 | Task | `task/<id>/TASK.md` holds facts. Adjacent `AGENTS.md` gives handoff instructions | `wk` identifies the current task, `wk task list` selects candidates, `wk task show <id>` reads the card | IDs are unique across active and archived tasks. Check headers, parent chains, domains and repository references. Updates support revision guards |
 | Repo | A registered name maps to `owner/repo`. Checkouts use `repos/<name>/`, local mappings or `task/<id>/repos/<name>/` | `wk repo list` lists registrations. `wk repo path <name>` locates a copy | Check declarations and mappings. With permission to invoke Git, verify checkouts via `wk repo status` or `wk check --git` |
 
@@ -92,3 +94,7 @@ Keep IDs D1–D6. Record new evidence and alternatives under the relevant decisi
 
 - **Discovery quality.** [PD-06](../tests/agent-cases.md) adds 50 formatting skills to the primary domain. In the Chinese fixture, “分母” matches both relevant entries while “比例” matches neither. Fix the candidates and relevant items. Record recall and precision at K, rank of the first relevant item and output length. Evaluate descriptions, aliases and ranking separately. Include tasks that depend on several capabilities from the same domain.
 - **Context cost.** Pair current and target CLIs with both current and shorter root instructions for four groups. Hold the requests, model and settings constant. Change one CLI behavior per comparison. Compare completion, evidence quality and authorization violations first. Among successful in-scope runs, compare input tokens, calls, irrelevant reads and error recovery. Separate host-provided context, previews and deliberate reads. Character counts measure output length only.
+
+## D7 · Separate discovery from delivery
+
+A Todo can be proposed in one workspace, claimed in another and completed with a private task. Independent identity, concurrent claims and cross-clone references justify a dedicated type. Routing is an explicit read-only query. Publication sends selected facts through an explicitly configured store. Review the one-primary-task rule if a real handoff needs multiple independent owners.

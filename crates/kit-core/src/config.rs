@@ -59,7 +59,7 @@ fn location(value: &str) -> bool {
     !value.trim().is_empty() && !value.contains(['\0', '\n', '\r'])
 }
 
-fn repository(value: &str) -> bool {
+pub(crate) fn repository(value: &str) -> bool {
     let Some((owner, name)) = value.split_once('/') else {
         return false;
     };

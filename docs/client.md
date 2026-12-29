@@ -16,7 +16,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo"]
+    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo", "wk todo"]
   }
 }
 ```
@@ -24,7 +24,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | Command | result |
 | --- | --- |
 | wk, workspace init | scope, location, rules, entries, commands. Optional task, goal, authorization, current, revision, repositories and warnings |
-| workspace / context / domain / skill / tool / task / repo | id, title and body. The body contains one complete Markdown page including its heading |
+| workspace / context / domain / skill / tool / task / repo / todo | id, title and body. The body contains one complete Markdown page including its heading |
 | find | Array of capabilities with kind (domain, skill or tool), id, path and optional domain and description. Domain entries and shared capabilities omit domain |
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
 | task new/archive/restore | Task object |
@@ -45,7 +45,7 @@ Exit 0 indicates success. Exit 2 indicates usage errors. Other failures normally
 
 ### Type specifications
 
-Startup includes seven standalone type commands in `result.commands`. For example, `wk task --lang en --json` returns only schemaVersion, version and result. The result has id (task), title and body. A valid `--root` causes no workspace access. Standalone Guide and template queries and their JSON have been removed. Unsupported commands exit 2. Never execute examples automatically.
+Startup includes eight standalone type commands in `result.commands`. For example, `wk task --lang en --json` returns only schemaVersion, version and result. The result has id (task), title and body. A valid `--root` causes no workspace access. Standalone Guide and template queries and their JSON have been removed. Unsupported commands exit 2. Never execute examples automatically.
 
 ## Rust clients
 
@@ -101,3 +101,9 @@ Build the argument vector in order, with global flags, the command, its position
 - Empty `authorization` in startup or handoff means unconfirmed. Duplicate, fenced or overlong sections (over 1600 characters) are withheld with a warning. Indented examples, mixed or multiline comments and blockquotes can also make authorization unreliable. Read `task.path`. Treat `related` links as hints. Use `task.parentId` for the parent relationship.
 - A partial `task list` adds `incomplete: true`, `warnings`, `validCount` and `invalidCount` to the envelope. Counts cover visible entries before filtering. Excluded items count toward neither total. Missing entry files, bad states, duplicate active/archive IDs and invalid parent chains can make the result partial.
 - Startup and `repo list` return unverified or unavailable. Unsafe selection leaves path empty and fails `repo path`. Status can return clean, modified or unavailable. Check state even when a path is present.
+
+## Todo and route results
+
+`workspace route` returns `candidates` (workspaceId, description, via, score, reasons, optional root), `recommended` (null if undecided), `incomplete`, `warnings` and optional `catalogSyncedAt`. Times are Unix seconds. Check identity and freshness before using a candidate.
+
+`todo list` and `todo sync --pull` return arrays. Other Todo operations return a record with id, workspaceId (target), title, expect, status, version, revision, syncState, heldHere, lastSyncedAt and optional repos, claimId, owner, taskRef, taskStatus, result, evidence and pending. Publication preview returns store, branch, path, body and revision. Keep the envelope workspaceId separate from the destination. Use the current revision for `--if-match`. States are open, claimed, linked, done and dismissed. Sync states are local, synced, pending and conflict. Inspect pending intent before retrying. Task objects may have sourceTodo. Rust clients should account for this field, `Error::Todo`, `CheckIssue::Routing` and `CheckIssue::DuplicateTodo`.

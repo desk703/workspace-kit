@@ -8,6 +8,8 @@ ID 和 Kind 均匹配 `^[a-z0-9][a-z0-9_-]{0,79}$`。工作区规范要求任务
 
 ## 建议
 
+可选来源待办字段在两区合计唯一。获准后用 `wk todo promote` 绑定任务。完成时用 `wk todo show ID` 核对同步状态。
+
 获准后用 `wk task new review --kind prd` 建卡。默认 general，分类无需登记，`wk task list --kind prd` 按分类筛选。统一生成计划中的 TASK.md 与 AGENTS.md，默认无执行权限。只在子卡声明父任务，不能继承权限或形成环。主领域和关联领域须存在，任务副本须列入已登记仓库。写明目标、范围与授权、进展、证据和下一步。
 
 业务知识放 Context 或 Domain，显式选择 Skill 和 Tool。按授权在任务 AGENTS.md 记录局部步骤。按需创建 docs/、test/、output/。个人资料放 local/，独立检出放 repos/，都不提交。旧工作区的额外指引、附件和目录不再自动补充。归档用 archive，恢复用 restore，先迁出副本并解除要求。

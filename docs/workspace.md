@@ -137,3 +137,9 @@ Only an explicit `wk check run NAME` runs the configured argument list in the ve
 Tools own their local data layout. Git ignore rules provide no access control. Confirm before deletion, tracking changes or handling sensitive data. Once authorized, repeat `wk check --git --json`.
 
 **Maintenance.** Agree on conditions, positive and negative examples and severity before changing the implementation, examples and Rust regression cases. If an existing rule is clear, fix the deviation and add coverage. Follow the [approval policy](development.md#how-to-verify) before running regression.
+
+## Todos and workspace routing
+
+- Optional root file `workspace-routing.json` must be a regular UTF-8 JSON object of at most 64 KiB. Its `workspaceId` must match the workspace. Optional `description` is a single line, `topics` is an array of nonempty single-line keywords and `owns` is an array of `owner/repo` names. Unknown fields fail. Errors report `workspace.routing`. For example, `{"workspaceId":"studio","topics":["layout"],"owns":["example/layout"]}` only fits studio. Correct the ID and fields, then recheck. Excluded files are skipped.
+- Tasks promoted from a Todo have an optional `Source Todo` / `来源待办` header. An invalid ID produces `task.card`. A source can bind to only one visible card across both task areas. Duplicates produce `task.reference`. Verify the binding before retaining the correct source. Ordinary tasks need no such field.
+- Default checks do not scan `local/todo/` or access shared storage. Todo operations separately check local records, shared file identities, state, revision and binding. Shared records are regular UTF-8 files of at most 64 KiB at `<workspaceId>/todo/<id>.md`. An explicitly synchronized directory snapshot can locate absent checkouts. It grants no execution rights.

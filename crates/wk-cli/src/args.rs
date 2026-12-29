@@ -149,6 +149,19 @@ impl Options {
                     ("workspace", Some("unlink")) => Command::Unlink,
                     ("workspace", Some("init")) => Command::Init,
                     ("workspace", Some("list")) => Command::Links,
+                    ("workspace", Some("route")) => {
+                        self.filter.query = positional(args);
+                        Command::Route
+                    }
+                    ("todo", Some("new")) => Command::TodoNew,
+                    ("todo", Some("list")) => Command::TodoList,
+                    ("todo", Some("show")) => Command::TodoShow,
+                    ("todo", Some("publish")) => Command::TodoPublish,
+                    ("todo", Some("claim")) => Command::TodoClaim,
+                    ("todo", Some("promote")) => Command::TodoPromote,
+                    ("todo", Some("release")) => Command::TodoRelease,
+                    ("todo", Some("dismiss")) => Command::TodoDismiss,
+                    ("todo", Some("sync")) => Command::TodoSync,
                     ("task", Some("list")) => Command::List,
                     ("task", Some("show")) => Command::Show,
                     ("task", Some("new")) => Command::New,
@@ -178,6 +191,12 @@ impl Options {
                 | Command::Update
                 | Command::Archive
                 | Command::Restore
+                | Command::TodoShow
+                | Command::TodoClaim
+                | Command::TodoPublish
+                | Command::TodoRelease
+                | Command::TodoDismiss
+                | Command::TodoPromote
         ) {
             self.id = positional(args);
             if matches!(self.command, Command::Link | Command::RepoAdd) {
@@ -253,7 +272,41 @@ impl Options {
                 }
                 "--major" if self.command == Command::Upgrade => self.major = boolean()?,
                 "--git" if self.command == Command::Check => self.git = boolean()?,
-                "--task" if self.command.checkout() => {
+                "--repo" if self.command == Command::Route => self.todo.repo = Some(value()?),
+                "--max-depth" if self.command == Command::Route => {
+                    self.todo.depth = Some(
+                        value()?
+                            .parse::<usize>()
+                            .ok()
+                            .filter(|n| *n <= 8)
+                            .ok_or("--max-depth 0..8")?,
+                    )
+                }
+                "--target" if self.command == Command::TodoNew => {
+                    if replace_constraint(&mut self.todo.target, value()?) {
+                        return Err("conflicting --target".into());
+                    }
+                }
+                "--title" if self.command == Command::TodoNew => self.todo.title = Some(value()?),
+                "--expect" if self.command == Command::TodoNew => self.todo.expect = value()?,
+                "--reason" if self.command == Command::TodoDismiss => {
+                    self.todo.reason = Some(value()?)
+                }
+                "--result" if self.command == Command::TodoSync => {
+                    self.todo.result = Some(value()?)
+                }
+                "--evidence" if self.command == Command::TodoSync => {
+                    self.todo.evidence = Some(value()?)
+                }
+                "--pull" if self.command == Command::TodoSync => {
+                    enable_guard(&mut self.todo.pull, boolean()?, name, l)?
+                }
+                "--push" if self.command == Command::TodoSync => {
+                    if replace_constraint(&mut self.id, value()?) {
+                        return Err("conflicting --push".into());
+                    }
+                }
+                "--task" if self.command.checkout() || self.command == Command::TodoPromote => {
                     let v = value()?;
                     if v.is_empty() {
                         return Err(l.text("--task cannot be empty", "--task 不能为空").into());
@@ -302,18 +355,23 @@ impl Options {
                 "--query" if self.command == Command::List => self.filter.query = Some(value()?),
                 "--domain" if self.command == Command::List => self.filter.domain = Some(value()?),
                 "--status" if self.command == Command::List => self.status = Some(value()?),
-                "--dry-run" if self.command == Command::Update => {
+                "--status" if self.command == Command::TodoList => self.status = Some(value()?),
+                "--dry-run" if matches!(self.command, Command::Update | Command::TodoPublish) => {
                     enable_guard(&mut self.dry_run, boolean()?, "--dry-run", l)?
                 }
                 "--status" if self.command == Command::Update => self.status = Some(value()?),
-                "--owner" if metadata => self.edits.owner = Some(value()?),
+                "--owner" if metadata || self.command == Command::TodoClaim => {
+                    self.edits.owner = Some(value()?)
+                }
                 "--parent" if metadata => self.edits.parent = Some(value()?),
                 "--domain" if metadata => self.edits.domain = Some(value()?),
                 "--related" if metadata => self.edits.related = Some(value()?),
-                "--repos" if metadata => self.edits.repositories = Some(value()?),
+                "--repos" if metadata || self.command == Command::TodoNew => {
+                    self.edits.repositories = Some(value()?)
+                }
                 "--task-copies" if metadata => self.edits.task_copies = Some(value()?),
                 "--next" if self.command == Command::Update => self.edits.next = Some(value()?),
-                "--if-match" if self.command == Command::Update => {
+                "--if-match" if self.command == Command::Update || self.command.todo_guarded() => {
                     if replace_constraint(&mut self.expected, value()?) {
                         return Err(l
                             .text(
@@ -370,6 +428,9 @@ impl Options {
                         .into());
                 }
             };
+        }
+        if self.command.todo() {
+            return self.validate_todo();
         }
         if self.command == Command::Upgrade
             && (self.root.is_some()

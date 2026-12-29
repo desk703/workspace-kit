@@ -72,6 +72,7 @@ impl Language {
             return error.to_string();
         }
         match error {
+            Error::Todo(issue) => issue.message(true),
             Error::Outside => "当前目录不属于工作区。可用 wk workspace init 初始化",
             Error::Registration(issue) => {
                 use kit_core::RegistrationIssue::*;

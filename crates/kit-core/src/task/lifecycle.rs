@@ -144,43 +144,54 @@ impl TaskEditor<'_> {
         if edits.status.is_some() || edits.next.is_some() {
             return Err(Error::InvalidChange);
         }
+        self.0
+            .with_write_lock(|lock| self.create_locked(id, kind, lang, edits, None, lock))
+    }
+
+    pub(crate) fn create_locked(
+        &self,
+        id: &TaskId,
+        kind: &str,
+        lang: Language,
+        edits: &Change,
+        source: Option<&crate::todo::Todo>,
+        lock: &crate::Lock,
+    ) -> Result<Task> {
         let ws = self.0;
-        ws.with_write_lock(|lock| {
-            ws.ensure_vacant("task", id)?;
-            ws.ensure_vacant("archive", id)?;
-            let body = card::initial(id, kind, lang, edits)?;
-            if body.len() > CARD_LIMIT {
-                return Err(Error::TooLarge);
-            }
-            let task = Task::parse(id, &body)?;
-            ws.validate_references(&task)?;
-            for path in ["TASK.md", "AGENTS.md"] {
-                ws.config.allow(path)?;
-            }
-            let stage = format!(".wk-{:016x}", RandomState::new().hash_one(id));
-            ws.config.allow(&stage)?;
-            ws.with_area("task", |parent| {
-                parent.with_new_dir(&stage, 0o700, |dir| {
-                    Staging::with(dir, |pending| {
-                        pending.write("TASK.md", &body)?;
-                        pending.write("AGENTS.md", instructions(lang))?;
-                        // Check both literal exclusions and the names on the target volume.
-                        for name in ["TASK.md", "AGENTS.md"] {
-                            dir.allow_entry(name, &ws.config)?;
-                        }
-                        ws.checked_config()?;
-                        parent.same_directory(&ws.directory("task")?)?;
-                        dir.same_directory(&parent.child(&stage)?)?;
-                        ws.ensure_vacant("archive", id)?;
-                        ws.validate_references(&task)?;
-                        lock.check()?;
-                        pending.check()?;
-                        parent.rename_new(&stage, parent, id.as_str())
-                    })
+        ws.ensure_vacant("task", id)?;
+        ws.ensure_vacant("archive", id)?;
+        let body = card::initial(id, kind, lang, edits, source)?;
+        if body.len() > CARD_LIMIT {
+            return Err(Error::TooLarge);
+        }
+        let task = Task::parse(id, &body)?;
+        ws.validate_references(&task)?;
+        for path in ["TASK.md", "AGENTS.md"] {
+            ws.config.allow(path)?;
+        }
+        let stage = format!(".wk-{:016x}", RandomState::new().hash_one(id));
+        ws.config.allow(&stage)?;
+        ws.with_area("task", |parent| {
+            parent.with_new_dir(&stage, 0o700, |dir| {
+                Staging::with(dir, |pending| {
+                    pending.write("TASK.md", &body)?;
+                    pending.write("AGENTS.md", instructions(lang))?;
+                    // Check both literal exclusions and the names on the target volume.
+                    for name in ["TASK.md", "AGENTS.md"] {
+                        dir.allow_entry(name, &ws.config)?;
+                    }
+                    ws.checked_config()?;
+                    parent.same_directory(&ws.directory("task")?)?;
+                    dir.same_directory(&parent.child(&stage)?)?;
+                    ws.ensure_vacant("archive", id)?;
+                    ws.validate_references(&task)?;
+                    lock.check()?;
+                    pending.check()?;
+                    parent.rename_new(&stage, parent, id.as_str())
                 })
-            })?;
-            Ok(task)
-        })
+            })
+        })?;
+        Ok(task)
     }
 
     /// Move an entire active directory into the archive without changing its card.

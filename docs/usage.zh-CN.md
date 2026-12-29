@@ -85,7 +85,7 @@ Skill 说明做法，Tool 提供独立操作，Task 记录本次交付与进度�
 
 不带子命令即可离线阅读，支持 `--lang zh` 和 `--json`，工作区外也可用，不扫描实例。下列链接是程序内嵌的权威编写说明。检查判据以[检查规范](workspace.zh-CN.md)为准。
 
-[`wk workspace`](../crates/kit-core/src/workspace/spec.zh-CN.md) · [`wk context`](../crates/kit-core/src/context/spec.zh-CN.md) · [`wk domain`](../crates/kit-core/src/domain/spec.zh-CN.md) · [`wk skill`](../crates/kit-core/src/skill/spec.zh-CN.md) · [`wk tool`](../crates/kit-core/src/tool/spec.zh-CN.md) · [`wk task`](../crates/kit-core/src/task/spec.zh-CN.md) · [`wk repo`](../crates/kit-core/src/repo/spec.zh-CN.md)
+[`wk workspace`](../crates/kit-core/src/workspace/spec.zh-CN.md) · [`wk context`](../crates/kit-core/src/context/spec.zh-CN.md) · [`wk domain`](../crates/kit-core/src/domain/spec.zh-CN.md) · [`wk skill`](../crates/kit-core/src/skill/spec.zh-CN.md) · [`wk tool`](../crates/kit-core/src/tool/spec.zh-CN.md) · [`wk task`](../crates/kit-core/src/task/spec.zh-CN.md) · [`wk repo`](../crates/kit-core/src/repo/spec.zh-CN.md) · [`wk todo`](../crates/kit-core/src/todo/spec.zh-CN.md)
 
 接入已有工具时，先用 `wk find --kind tool` 查重。阅读工具指引，获准后编写入口，再用 `wk check --json` 和 `wk find` 验证。登记用法、安装程序和实际执行分别核对授权。
 
@@ -135,3 +135,63 @@ wk task update verify --status active --next "核对原始材料" --dry-run
 - 用 `wk update --check [--json]` 查询。开发构建离线回答。指定工作区根、显式关闭 `--check` 或同时要求查询和跨主版本升级均为用法错误。仅查询支持 JSON。
 - 用户明确要求后才运行 `wk update`。程序校验官方压缩包的 SHA-256、内容和版本，仅替换当前程序。跨主版本须先查看发行说明并获同意，再加 `--major`。不允许降级。安装目录只读时手动安装。
 - 校验可检测下载损坏，无法识别压缩包与校验清单被同时替换的情况。
+
+## 跨工作区待办
+
+先用 `wk todo` 读[待办规范](../crates/kit-core/src/todo/spec.zh-CN.md)。Todo 保存要解决的问题和预期结果。发布、认领、授权建卡和执行是独立决定。新建草稿、查看清单、预览和查找归属均可离线完成。
+
+### 找到负责的工作区
+
+在工作区根可选建 `workspace-routing.json`。例子见[应用组](../examples/organization/app-workspace/workspace-routing.json)。`owns` 明确声明负责的仓库，`topics` 写用户会说的关键词。登记一个仓库只表示可以引用它。
+
+```sh
+wk workspace route "调整客户端字号" --repo orchard/client --json
+wk workspace route "排版" --max-depth 2
+```
+
+从当前工作区沿已核验的有向关联查找，默认三跳，最多八跳。遇到环会去重。按明确负责的仓库、关键词、仓库登记、领域、工作区 ID 和职责简介匹配。路径长度只辅助排序。检查 `via`、`reasons` 与 `warnings`，同分、无匹配、重复副本或查询不完整时不会推荐。命令不写入，也不自动选中目标。原来的 `wk workspace list` 仍只列直接关联。
+
+### 从发现到回写
+
+在两台机器上将环境变量 `WK_TODO_STORE` 设为同一受信任的私有 Git 仓库，例如 `https://github.com/ORG/private-inbox.git`。也可用本机裸仓库的绝对路径。授权由本机 Git 管理，不在 URL 里放凭据。仓库可以为空。首次发布会建立独立分支 `wk-todos`。只向该分支写共享记录，现有代码分支及工作树不参与。共享仓库内所有有读取权限的人都能读取全部历史，各工作区的目录不构成权限隔离。不同信任范围用不同仓库。
+
+以下示例使用[果园工作室](../examples/organization/README.md)的私有副本。每次调用请将 ID、REV、CLAIM_REV 和 TASK_REV 换成相应输出中的值。每一步需有对应授权。
+
+```sh
+# 协调方在 company-root 发现问题。省略 --target 时归当前工作区
+wk todo new --target orchard-app --title "调整客户端字号" --expect "大字号下完整显示标题" --repos client --json
+wk todo publish ID --dry-run --json
+wk todo publish ID --if-match REV
+
+# 接手方在 app-workspace 读取并认领。先核对需求和本工作区指引
+wk todo sync --pull
+wk todo list --status open
+wk todo show ID --json
+wk todo claim ID --owner editor --if-match REV --json
+wk todo promote ID --task title-size --if-match CLAIM_REV
+wk task show title-size
+
+# 获准执行并完成验收后，将详细证据写在原卡。只共享审阅过的结果
+wk task update title-size --status done --dry-run --json
+wk task update title-size --status done --if-match TASK_REV
+wk todo sync --push ID --result "大字号验收通过" --evidence "review-12"
+
+# 协调方回到 company-root
+wk todo sync --pull
+wk todo show ID
+```
+
+- `new` 在 `local/todo/` 下写本机草稿。用目标工作区的仓库登记键。发布只发送预览中的 Markdown。共享文件位于 `<目标工作区 ID>/todo/<待办 ID>.md`。工作区名称、来源路径、任务卡和附件不会自动上传。
+- `claim` 在共享端竞争认领。只有获胜的本机副本能转卡或在建卡前 `wk todo release ID --if-match REV`。不再处理的开放待办用 `wk todo dismiss ID --reason TEXT --if-match REV`。负责人是显示名称，不能代替访问控制。
+- `promote` 创建 `planned` 任务，目标段载入待核实的需求，授权段留空。先核对用户指令和原卡。转卡中断时检查两端并用同一任务 ID 恢复。禁止复制 `local/` 到其他副本。临时云端副本销毁前先完成回写或安排交接。
+- `task update` 不联网。完成后本机待办显示 `pending`。仅 `sync --push ID` 复核活动或归档卡并回写完成，结果与证据都是可选单行文字。命令失败或回执丢失时先用 `sync --pull`、`show ID` 核对。仍有未送达结果时可重试 `sync --push ID`。期间原卡发生变化时，先复核再重新提供审阅过的 `--result` 或 `--evidence`。遇到冲突应检查共享记录、本机意图与任务绑定，不强推。
+
+### 没有目标检出时
+
+管理员可在共享分支根维护可选 `routes.json`，只列允许发现的有向关系和职责。以下例子允许文案组经协调方找到应用组。记录不提供文件系统路径或凭据。
+
+```json
+{"workspaces":[{"workspaceId":"orchard"},{"workspaceId":"orchard-app","owns":["orchard/client"]}],"links":{"orchard-content":["orchard"],"orchard":["orchard-app"]}}
+```
+
+`wk todo sync --pull` 同时刷新该目录的本机快照。随后 `wk workspace route` 可离线读取与当前存储匹配的快照，返回没有本机根的候选。检查同步时间和收件目标。向快照中的目标首次发布时会复核共享目录。目录已变化时，草稿留在本机，请拉取后重新核对归属。已知目标 ID 也可直接投递，无需配置目录或检出对端。真正转卡仍在目标工作区内完成。

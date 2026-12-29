@@ -23,6 +23,10 @@ pub struct Finding {
 /// key. An inaccessible reference never supplies the target's contents.
 #[derive(Debug)]
 pub enum CheckIssue {
+    /// An optional routing profile is invalid.
+    Routing(Error),
+    /// Multiple visible tasks refer to one Todo.
+    DuplicateTodo,
     /// A required workspace entry could not be verified.
     Structure(Error),
     /// A guidance file is empty.
@@ -87,6 +91,8 @@ impl CheckIssue {
     pub fn code(&self) -> &'static str {
         use CheckIssue::*;
         match self {
+            Routing(_) => "workspace.routing",
+            DuplicateTodo => "task.reference",
             Structure(_) => "structure.invalid",
             EmptyGuide => "guide.empty",
             DiscoveryDirectory(_) => "discovery.directory",
@@ -157,6 +163,7 @@ impl Workspace {
         self.checked_config()?;
         let mut report = Validation::default();
         self.check_workspace(&mut report);
+        self.check_routing(&mut report);
         self.check_context(&mut report);
         self.check_registry(&mut report);
         self.check_catalog(&mut report);

@@ -12,6 +12,37 @@ const USAGE: &[(Command, &str)] = &[
     (Find, "wk find [QUERY] [--kind domain|skill|tool]"),
     (Init, "wk workspace init [--name NAME] [--id ID]"),
     (Links, "wk workspace list"),
+    (
+        Route,
+        "wk workspace route [QUERY] [--repo OWNER/REPO] [--max-depth N]",
+    ),
+    (
+        TodoNew,
+        "wk todo new --title TEXT [--target ID] [--expect TEXT] [--repos NAMES]",
+    ),
+    (
+        TodoList,
+        "wk todo list [--status open|claimed|linked|done|dismissed]",
+    ),
+    (TodoShow, "wk todo show ID"),
+    (
+        TodoPublish,
+        "wk todo publish ID (--dry-run | --if-match REV)",
+    ),
+    (TodoClaim, "wk todo claim ID [--owner NAME] --if-match REV"),
+    (
+        TodoPromote,
+        "wk todo promote ID --task TASK_ID --if-match REV",
+    ),
+    (TodoRelease, "wk todo release ID --if-match REV"),
+    (
+        TodoDismiss,
+        "wk todo dismiss ID --reason TEXT --if-match REV",
+    ),
+    (
+        TodoSync,
+        "wk todo sync (--pull | --push ID [--result TEXT] [--evidence TEXT])",
+    ),
     (Link, "wk workspace link NAME PATH"),
     (Unlink, "wk workspace unlink NAME"),
     (
@@ -94,6 +125,46 @@ fn guidance(command: Command, lang: Language) -> &'static str {
             "若要写入选项文本，请用 --owner=--dry-run 或 --next=--help。写入时拒绝冲突的 --root 或 --if-match，已开启的 --dry-run 或 --help 不能在同一命令中关闭。",
         ),
         Spec(_) => "",
+        Route => l(
+            "Rank reachable workspaces offline. Inspect ties and warnings. Default depth 3, maximum 8.",
+            "离线查询归属，核对并列候选和警告。默认三跳，最多八跳。",
+        ),
+        TodoNew => l(
+            "Create a private draft for the chosen workspace (default current). Use target repository keys.",
+            "保存本机草稿，默认归当前工作区。仓库名使用目标工作区的登记键。",
+        ),
+        TodoList => l(
+            "List local drafts and cached records without fetching.",
+            "离线列出本机草稿和缓存记录。",
+        ),
+        TodoShow => l(
+            "Inspect the local record, revision and sync state.",
+            "查看本机记录、版本和同步状态。",
+        ),
+        TodoPublish => l(
+            "Preview the destination and payload offline. Publish only with approval.",
+            "离线预览目标与正文，获准后才发布。",
+        ),
+        TodoClaim => l(
+            "Claim the shared Todo for this clone. This grants no task or execution permission.",
+            "在共享端为本机副本认领，不授予建卡或执行权限。",
+        ),
+        TodoPromote => l(
+            "With approval, create one planned task and publish the binding.",
+            "获准后创建一张计划中的任务卡，回写绑定。",
+        ),
+        TodoRelease => l(
+            "Release a claim before creating a task.",
+            "建卡前可解除本机认领。",
+        ),
+        TodoDismiss => l(
+            "Close an open Todo with a shareable reason.",
+            "关闭未认领的待办，写明可共享的原因。",
+        ),
+        TodoSync => l(
+            "Refresh the inbox or confirm a completed binding. Send only approved text to WK_TODO_STORE.",
+            "拉取收件箱或回写已完成任务。仅将获准的文本发送至 WK_TODO_STORE。",
+        ),
         Version => l(
             "Show the installed version offline.",
             "离线显示已安装版本。",

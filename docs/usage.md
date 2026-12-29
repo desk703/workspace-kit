@@ -87,7 +87,7 @@ In the [editorial workspace](../examples/team-en), `wk find percentage` returns 
 
 Run the type command alone for offline reading, including outside a workspace. Both `--lang en` and `--json` work without scanning instances. The following pages are the authoring sources embedded in the CLI. The [workspace specification](workspace.md) defines check criteria.
 
-[`wk workspace`](../crates/kit-core/src/workspace/spec.md) · [`wk context`](../crates/kit-core/src/context/spec.md) · [`wk domain`](../crates/kit-core/src/domain/spec.md) · [`wk skill`](../crates/kit-core/src/skill/spec.md) · [`wk tool`](../crates/kit-core/src/tool/spec.md) · [`wk task`](../crates/kit-core/src/task/spec.md) · [`wk repo`](../crates/kit-core/src/repo/spec.md)
+[`wk workspace`](../crates/kit-core/src/workspace/spec.md) · [`wk context`](../crates/kit-core/src/context/spec.md) · [`wk domain`](../crates/kit-core/src/domain/spec.md) · [`wk skill`](../crates/kit-core/src/skill/spec.md) · [`wk tool`](../crates/kit-core/src/tool/spec.md) · [`wk task`](../crates/kit-core/src/task/spec.md) · [`wk repo`](../crates/kit-core/src/repo/spec.md) · [`wk todo`](../crates/kit-core/src/todo/spec.md)
 
 Before adding an existing tool, check `wk find --kind tool` for overlap. Read the tool guide, create an authorized entry and verify it with `wk check --json` and `wk find`. Check permissions separately for documenting, installing and running the tool.
 
@@ -137,3 +137,63 @@ Register a repository with `wk repo add api example/api`. For an isolated checko
 - Query with `wk update --check [--json]`. A development build answers offline. A workspace root, an explicit false `--check`, or a combined check and major upgrade is a usage error. JSON is available only for the query.
 - Run `wk update` only on request. It checks the official archive's SHA-256, contents and version before replacing only the executable. Major upgrades require approval after reviewing release notes and the `--major` flag. Downgrades are blocked. Install manually in read-only locations.
 - A checksum detects corruption. An attacker replacing both the archive and the checksum could escape detection.
+
+## Cross-workspace Todos
+
+Use `wk todo` to read the [Todo conventions](../crates/kit-core/src/todo/spec.md). A Todo captures a need and expected outcome. Publication, claiming, approval to create a task and execution are separate decisions. Drafts, lists, previews and routing work offline.
+
+### Find the responsible workspace
+
+An optional `workspace-routing.json` at the root describes responsibilities. See the [app example](../examples/organization/app-workspace/workspace-routing.json). Use `owns` to declare repository responsibility and `topics` for likely keywords. Repository registration alone indicates a reference.
+
+```sh
+wk workspace route "Adjust client type size" --repo orchard/client --json
+wk workspace route "layout" --max-depth 2
+```
+
+Start here and follow verified directed links for three hops by default, at most eight. Cycles are deduplicated. Matching considers explicit ownership, topics, registrations, domains, workspace ID and description. Distance helps sort results. Inspect `via`, `reasons` and `warnings`. Ties, no matches, duplicate clones and incomplete searches withhold the recommendation. Routing never writes or implicitly selects a target. `wk workspace list` still lists direct links only.
+
+### From discovery to completion
+
+Set `WK_TODO_STORE` on both machines to the same trusted private Git repository, for example `https://github.com/ORG/private-inbox.git`. An absolute local bare repository path also works. Use Git credentials outside the URL. The repository may be empty. First publication creates a dedicated `wk-todos` branch. Only that branch receives shared records. Existing code branches and worktrees stay untouched. Repository readers can see the entire history across all folders. Separate trust groups require separate repositories.
+
+Use private copies of the [Orchard example](../examples/organization/README.md). Substitute the ID, REV, CLAIM_REV and TASK_REV returned by the relevant operations. Confirm authorization for each step.
+
+```sh
+# Coordinator in company-root. Omitting --target selects this workspace
+wk todo new --target orchard-app --title "Adjust client type size" --expect "Show full title at large sizes" --repos client --json
+wk todo publish ID --dry-run --json
+wk todo publish ID --if-match REV
+
+# Recipient in app-workspace. Review the request and local guidance first
+wk todo sync --pull
+wk todo list --status open
+wk todo show ID --json
+wk todo claim ID --owner editor --if-match REV --json
+wk todo promote ID --task title-size --if-match CLAIM_REV
+wk task show title-size
+
+# After authorized work and acceptance, keep details on the card and share approved results
+wk task update title-size --status done --dry-run --json
+wk task update title-size --status done --if-match TASK_REV
+wk todo sync --push ID --result "Large type accepted" --evidence "review-12"
+
+# Back in company-root
+wk todo sync --pull
+wk todo show ID
+```
+
+- `new` writes a private draft in `local/todo/`. Use repository keys from the target. Publication sends only the previewed Markdown to `<target workspace ID>/todo/<todo ID>.md`. Workspace names, origin paths, cards and attachments stay private by default.
+- `claim` competes for a shared record. Only the winning clone can promote it or use `wk todo release ID --if-match REV` before creating the task. Use `wk todo dismiss ID --reason TEXT --if-match REV` for an open item that needs no action. Owner names are display labels. Access is controlled by the store.
+- `promote` creates a `planned` task with the incoming request in the Goal and blank authorization. Check the user instructions and original card. After interrupted promotion inspect both sides and resume with the same task ID. Keep `local/` private to each clone. Confirm delivery or arrange handoff before discarding a temporary cloud checkout.
+- `task update` stays offline. Completion appears as `pending` locally. Only `sync --push ID` rechecks the active or archived card and delivers completion, optionally with single-line result and evidence. After failure or a lost receipt inspect `sync --pull` and `show ID` first. Retry `sync --push ID` for undelivered results. If the card changed since the attempt, review it and supply the approved `--result` or `--evidence` again. On conflict inspect the shared record, local intent and binding. Never force-push.
+
+### Without a target checkout
+
+An administrator can maintain an optional `routes.json` at the shared branch root with allowed directed edges and responsibilities. This example lets the content team find the app team through the coordinator. Records contain no filesystem paths or credentials.
+
+```json
+{"workspaces":[{"workspaceId":"orchard"},{"workspaceId":"orchard-app","owns":["orchard/client"]}],"links":{"orchard-content":["orchard"],"orchard":["orchard-app"]}}
+```
+
+`wk todo sync --pull` refreshes this directory snapshot. Then `wk workspace route` can consult the matching store snapshot offline and return candidates without local roots. Review freshness and destination. First publication to a cached catalog target rechecks the catalog. If it changed, the draft stays local. Pull and review the destination again. A known target ID also works without a catalog or checkout. Promotion still happens inside the target workspace.

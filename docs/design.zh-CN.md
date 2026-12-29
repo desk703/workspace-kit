@@ -2,7 +2,7 @@
 
 [English](design.md) · [核心概念](../README.zh-CN.md#核心概念) · [当前目录与命令](usage.zh-CN.md) · [工作区规范](workspace.zh-CN.md) · [技术架构](architecture.zh-CN.md) · [JSON v2](client.zh-CN.md)
 
-**六个核心实体是 Workspace、Context、Domain、Skill、Tool 和 Task。Repo 是工作区登记的外部资源。** 七种类型都有独立的规范入口。只有 Workspace、Task 和 Repo 需要管理命令。
+**七个核心实体是 Workspace、Context、Domain、Skill、Tool、Todo 和 Task。Repo 是工作区登记的外部资源。** 八种类型都有独立的规范入口。Workspace、Todo、Task 和 Repo 需要管理命令。
 
 ## D1 · 哪些类型需要命令
 
@@ -10,11 +10,12 @@
 
 | 类型与职责 | 规范入口 | 保留的管理操作 | 为什么 |
 | --- | --- | --- | --- |
-| Workspace 界定协作范围 | `wk workspace` | `init`、`list`、`link`、`unlink` | 初始化和关联要核对工作区身份、路径与本机映射 |
+| Workspace 界定协作范围 | `wk workspace` | `init`、`list`、`link`、`unlink`、`route` | 初始化和关联要核对工作区身份、路径与本机映射 |
 | Context 保存跨领域约定 | `wk context` | 无 | 共享资料按路径阅读和维护，单篇文档无需登记 |
 | Domain 提供专业判断依据 | `wk domain` | 无 | 领域入口组织规则和证据，按需读写文件即可 |
 | Skill 描述可复用流程 | `wk skill` | 无 | 直接维护标准技能包，加载和激活由宿主决定 |
 | Tool 说明可独立使用的操作 | `wk tool` | 无 | 使用说明随工具维护，执行沿用工具原生命令和授权 |
+| Todo 记录待处理事项 | `wk todo` | `new`、`list`、`show`、`publish`、`claim`、`promote`、`release`、`dismiss`、`sync` | 跨副本协调认领和唯一任务绑定 |
 | Task 记录交付和交接 | `wk task` | `list`、`show`、`new`、`update`、`archive`、`restore` | 需要保护并发修订、引用和整目录移动 |
 | Repo 指向外部源码 | `wk repo` | `list`、`add`、`remove`、`path`、`status` | 需要结合工作区和任务选对副本，防止改错仓库 |
 
@@ -43,6 +44,7 @@
 | Domain | `domains/<id>/AGENTS.md` | `wk find --kind domain`，或沿任务主领域、关联领域进入 | 目录 ID、入口、`description` 和任务中的领域引用 |
 | Skill | `skills/<id>/SKILL.md` 及所附资源 | `wk find --kind skill`，或沿领域指引进入 | 标准 YAML、名称和简介，领域关联可选，见 D3 |
 | Tool | `tools/<id>/AGENTS.md` | `wk find --kind tool`，或沿 Skill 的引用进入 | 检查入口、简介和领域前缀。依赖、风险和执行权限另行确认 |
+| Todo | 稳定 ID 和目标工作区 ID | `wk todo list`、`wk todo show ID` | 使用时检查私有记录，离线检查任务来源引用 |
 | Task | `task/<id>/TASK.md` 记事实，同目录 `AGENTS.md` 写接手步骤 | `wk` 定位当前任务，`wk task list` 选卡，`wk task show <id>` 读原卡 | 活动和归档 ID 唯一，检查卡头、父链、领域和仓库引用。更新时可用修订保护 |
 | Repo | 登记名映射到 `owner/repo`，副本在 `repos/<name>/`、本机映射或 `task/<id>/repos/<name>/` | `wk repo list` 查登记，`wk repo path <name>` 定位 | 核对声明与映射。获准调用 Git 后用 `wk repo status` 或 `wk check --git` 核验检出 |
 
@@ -92,3 +94,7 @@
 
 - **发现质量。** [PD-06](../tests/agent-cases.md) 在主领域增加 50 个排版技能。中文示例里“分母”能命中两项相关入口，“比例”却都匹配不到。固定候选和预期相关项，记录前 K 项召回率、精确率、首个相关项排名和输出长度。分别考察简介、别名和排序，也覆盖主要依赖同一领域多项能力的任务。
 - **上下文成本。** 现行与目标 CLI 分别配现行与精简根指引，共四组。固定请求、模型和参数，每轮只改变一项 CLI 行为。先比较完成率、证据正确性和越权行为，再在成功且合规的样本中比较输入 Token、调用次数、无关读取和错误恢复。区分宿主注入、命令预览和主动阅读，不能用字符数代替 Token。
+
+## D7 · 区分发现与交付
+
+一个工作区提出的待办可以由另一个工作区认领，使用私有任务完成。独立身份、并发认领和跨副本引用需要专用类型。路由是显式只读查询。发布只向明确配置的存储发送选定的事实。出现需要多方独立交付的实际场景时再评估每条待办绑定一个主任务的约定。

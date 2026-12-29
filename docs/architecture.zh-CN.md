@@ -13,6 +13,8 @@ crates/kit-core/src/
   domain/         mod.rs
   skill/          mod.rs
   tool/           mod.rs
+  todo/           mod.rs, record.rs, cache.rs, sync.rs
+  routing.rs
   task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
@@ -20,7 +22,7 @@ crates/kit-core/src/
   files.rs        files/{unix,windows}.rs         error.rs         language.rs
 ```
 
-七个目录各自维护 `spec.md` 和 `spec.zh-CN.md`，作为[编写规范](usage.zh-CN.md#类型规范)。[spec.rs](../crates/wk-cli/src/spec.rs) 编译时嵌入原文，文本和 JSON 共用。即便指定根目录，裸类型命令也在定位工作区之前返回。帮助说明语法，[工作区规范](workspace.zh-CN.md)定义检查依据，客户端契约定义传输格式。根目录和任务的 AGENTS 文件说明何时查阅原文。
+八个目录各自维护 `spec.md` 和 `spec.zh-CN.md`，作为[编写规范](usage.zh-CN.md#类型规范)。[spec.rs](../crates/wk-cli/src/spec.rs) 编译时嵌入原文，文本和 JSON 共用。即便指定根目录，裸类型命令也在定位工作区之前返回。帮助说明语法，[工作区规范](workspace.zh-CN.md)定义检查依据，客户端契约定义传输格式。根目录和任务的 AGENTS 文件说明何时查阅原文。
 
 | 归属 | 职责和依赖 |
 | --- | --- |
@@ -29,10 +31,11 @@ crates/kit-core/src/
 | Domain | 枚举目录 ID 与 AGENTS 入口，提供目录查询和最长完整前缀匹配。 |
 | Skill | 识别标准 Agent Skills 包，解析 YAML，推断可选领域关联。宿主加载原包。 |
 | Tool | 独立维护公共和领域命名规则，与 Domain 复用精简的 AGENTS 简介读取逻辑。 |
+| Todo | 保存目标和认领关系，记录本机待同步内容，核对任务绑定，协调共享记录。CLI 为 `TodoStore` 提供 Git 实现。 |
 | Task | 解析、编辑卡片，提取交接摘要，筛选清单，校验引用，建卡与移动任务，检查材料引用。归档使用同一卡片格式。 |
 | Repo | 登记外部资源，定位映射，选择要求的副本。缺少任务指定副本时停止。克隆、工作树与历史操作交给 Git。 |
 
-前六类是协作实体，Repo 标识外部依赖。Local 在工作区和任务两级隔离本机数据。Capability 表示其中三类的发现结果。文档、标准包与任务保留各自的生命周期。
+前七类是协作实体，Repo 标识外部依赖。Local 在工作区和任务两级隔离本机数据。Capability 表示其中三类的发现结果。文档、标准包与任务保留各自的生命周期。
 
 ## 从目录到查询结果
 
@@ -64,3 +67,7 @@ crates/kit-core/src/
 新增规则先对齐双语检查规范，再由对应类型实现，查询和写入复用其解析或定位方法。映射诊断和双语建议，更新双语类型规范、示例与用例，覆盖缺失、损坏、有效及受保护的输入。查询保留可用部分，写入无法确认前置条件时拒绝。验证授权另按[开发指南](development.zh-CN.md)处理。
 
 现有文件无法表达独立身份、引用或协作边界时再评估新实体。重复操作确需协调校验或原子写入时再增加管理命令。线性扫描直接反映当前文件，只有测到瓶颈并定义好失效、排除和隐私规则后才考虑索引。类型数量少时保留显式调度。
+
+## 待办存储与恢复
+
+[路由](../crates/kit-core/src/routing.rs)仅在显式查询时沿核验通过的关联查找。按 ID 同步的关系图可补充缺少检出的节点。CLI 向[核心交接操作](../crates/kit-core/src/todo/sync.rs)提供隔离的 [Git 快照](../crates/wk-cli/src/todo/git.rs)。每次推送以前次读到的分支头为父提交，分叉时须重新读取。推送前记录本机待同步意图，丢失回执时用匹配的远端记录确认。转卡复用工作区锁和现有建卡逻辑。重试按来源 ID 找到已创建的卡。即使重启也能从活动或归档卡判断是否等待回写完成。

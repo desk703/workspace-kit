@@ -16,7 +16,7 @@
     "location": ".",
     "rules": ["AGENTS.md"],
     "entries": ["context/"],
-    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo"]
+    "commands": ["wk task list", "wk repo list", "wk workspace list", "wk check", "wk check list", "wk find", "wk workspace", "wk context", "wk domain", "wk skill", "wk tool", "wk task", "wk repo", "wk todo"]
   }
 }
 ```
@@ -24,7 +24,7 @@
 | 命令 | result |
 | --- | --- |
 | wk、workspace init | scope、location、rules、entries、commands。按需提供 task、goal、authorization、current、revision、repositories 和 warnings |
-| workspace / context / domain / skill / tool / task / repo | id、title、body。body 为单个类型的 Markdown 全文，含标题 |
+| workspace / context / domain / skill / tool / task / repo / todo | id、title、body。body 为单个类型的 Markdown 全文，含标题 |
 | find | 能力数组。每项包含 kind（domain、skill 或 tool）、id、path，可选 domain 和 description。领域本身及公共能力省略 domain |
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
 | task new/archive/restore | 任务对象 |
@@ -45,7 +45,7 @@
 
 ### 类型规范
 
-启动的 `result.commands` 列出七个独立类型命令。例 `wk task --lang zh --json` 只返回 schemaVersion、version 和 result，结果键为 id（task）、title、body。有效的 `--root` 不触发访问。已移除独立 Guide 和模板查询的 JSON 及命令。旧命令按不支持的命令退出 2。不要自动执行示例。
+启动的 `result.commands` 列出八个独立类型命令。例 `wk task --lang zh --json` 只返回 schemaVersion、version 和 result，结果键为 id（task）、title、body。有效的 `--root` 不触发访问。已移除独立 Guide 和模板查询的 JSON 及命令。旧命令按不支持的命令退出 2。不要自动执行示例。
 
 ## Rust 调用方
 
@@ -101,3 +101,9 @@ fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
 - 启动和交接中的 `authorization` 为空时授权尚未确认。段落重复、含代码围栏或超过 1600 个字符时省略该段内容并警告。缩进示例、注释和正文混排、跨行注释或引用块也会使授权不可靠。按 `task.path` 回原卡核对。`related` 中的链接仅供发现，父任务关系以 `task.parentId` 为准。
 - `task list` 结果不完整时信封提供 `incomplete: true`、`warnings`、`validCount` 和 `invalidCount`。计数针对筛选前的可见范围。受保护条目不计入有效或异常数量。缺少双入口、状态非法、活动与归档 ID 冲突、父链失效等都会造成清单缺口。
 - `repo list` 和启动视图中的 `state` 为 unverified 或 unavailable。不可安全定位时 path 为空，`repo path` 失败。status 可返回 clean、modified 或 unavailable。即使有路径也要先读状态。
+
+## 待办与路由结果
+
+`workspace route` 返回 `candidates`（workspaceId、description、via、score、reasons、可选 root）、`recommended`（未确定时为 null）、`incomplete`、`warnings` 和可选 `catalogSyncedAt`。时间为 Unix 秒。使用候选前核对身份和时效。
+
+`todo list` 和 `todo sync --pull` 返回数组。其他待办操作返回记录，含 id、workspaceId（目标）、title、expect、status、version、revision、syncState、heldHere、lastSyncedAt，可选 repos、claimId、owner、taskRef、taskStatus、result、evidence 和 pending。发布预览返回 store、branch、path、body 和 revision。区分信封中的当前工作区 ID 与目标 ID。将当前修订传入 `--if-match`。状态为 open、claimed、linked、done、dismissed，同步状态为 local、synced、pending、conflict。重试前核对待发送内容。任务对象可带 sourceTodo。Rust 调用方需适配该字段、`Error::Todo`、`CheckIssue::Routing` 和 `CheckIssue::DuplicateTodo`。
