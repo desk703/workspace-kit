@@ -82,6 +82,8 @@ pub enum Error {
     Config(ConfigIssue),
     /// A card is missing required metadata or cannot be parsed.
     InvalidCard,
+    /// A task version record cannot be read or safely created.
+    Versions(crate::VersionIssue),
     /// Invalid card header with a diagnostic for the offending field.
     Header(String),
     /// The input or proposed output exceeds the permitted size.
@@ -159,6 +161,7 @@ impl fmt::Display for Error {
             Self::Initialized(source) => return write!(f, "Workspace initialized. Reopen it before proceeding. {source}"),
             Self::Config(issue) => return issue.fmt(f),
             Self::InvalidCard => "expected title, status and kind",
+            Self::Versions(issue) => return f.write_str(&issue.message(false)),
             Self::Header(message) => message,
             Self::TooLarge | Self::InvalidEncoding => "expected UTF-8 within 16 MiB",
             Self::NotDirectory => "expected a directory, not a link or file",

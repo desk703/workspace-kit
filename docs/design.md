@@ -16,7 +16,7 @@ An agent chooses a command by intent. To learn how to write a Skill, use `wk ski
 | Skill describes a reusable workflow | `wk skill` | None | Maintain a standard package directly. The host controls loading and activation |
 | Tool explains a standalone operation | `wk tool` | None | Keep instructions with the tool. Use its native command with permission |
 | Todo captures a need | `wk todo` | `new`, `list`, `show`, `promote`, `update`, `remove` | Record a request and progress in one local file. Create a task only with approval |
-| Task records delivery and handoff | `wk task` | `list`, `show`, `new`, `update`, `archive`, `restore` | Protect revisions, references and whole-directory moves |
+| Task records delivery and handoff | `wk task` | `list`, `show`, `new`, `update`, `snapshot`, `archive`, `restore` | Protect revisions, references and whole-directory moves |
 | Repo identifies external source code | `wk repo` | `list`, `add`, `remove`, `path`, `status` | Workspace and task settings determine the correct checkout for edits |
 
 **Guidance is read-only, offline and available outside a workspace.** With no subcommand, `wk <type>` explains how to use, create and find that type. It neither enumerates instances nor triggers actions. Add a management verb when it protects cross-file relationships, enforces a write condition or demonstrably prevents common errors. Reuse verbs and flags for comparable operations.
@@ -72,7 +72,7 @@ Read standard YAML. Use the longest known prefix for optional domain association
 
 A repository can have a shared checkout, local mapping and task-specific worktree. The task card selects the required copy. Stop if that copy is missing. Never substitute a shared checkout. `path` only locates a copy. See the [user guide](usage.md#repositories-and-checks) for the scope of `status`.
 
-Keep registration, reference protection and checkout resolution. Use Git directly to clone, create worktrees, compare, commit and push. Revisit this boundary when a new cross-repository constraint requires Kit support.
+Keep registration, reference protection and checkout resolution. Use Git directly to clone, create worktrees, compare, commit and push. A handoff can depend on several repositories. Branches advance independently, so a card alone cannot identify each checkout's exact commit. The explicit `wk task snapshot` records those commits together in an optional `versions.json`. Any unreliable checkout leaves the prior record intact. Use `wk repo status` to compare locally. Participants verify remote availability separately and retain control of remotes and branches. Active and archived tasks share the same boundaries.
 
 ## D5 · Remove templates and keep Kind for classification
 

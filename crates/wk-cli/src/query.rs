@@ -336,6 +336,10 @@ impl Output<'_> {
                 }
             }
         }
+        if let Some(expected) = &row.expected {
+            v["expected"] = json!(expected);
+            v["comparison"] = json!(row.comparison());
+        }
         if row.task_copy {
             v["taskCopy"] = json!(true);
         }
@@ -348,7 +352,7 @@ impl Output<'_> {
         let state = self.repo_state(row, true);
         let empty = kit_core::GitStatus::default();
         let status = row.status.as_ref().unwrap_or(&empty);
-        format!(
+        let mut line = format!(
             "{} {} {} {state} {} {} {} {} {}",
             row.name,
             row.id,
@@ -358,7 +362,26 @@ impl Output<'_> {
             status.upstream,
             status.difference,
             self.repo_warning(row)
-        )
+        );
+        if let Some(expected) = &row.expected
+            && let Some(comparison) = row.comparison()
+        {
+            use kit_core::VersionComparison::*;
+            let (en, zh) = match comparison {
+                Matched => ("matched", "一致"),
+                Different => ("different", "不同"),
+                Modified => ("modified", "有改动"),
+                Missing => ("missing", "缺失"),
+                Unavailable => ("unavailable", "不可用"),
+            };
+            line.push_str(&format!(
+                "  {} {} ({})",
+                self.lang.text("Expected", "预期"),
+                expected.commit,
+                self.lang.text(en, zh)
+            ));
+        }
+        line
     }
 }
 pub(super) fn repo_reason(

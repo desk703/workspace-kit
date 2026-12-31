@@ -36,10 +36,10 @@ cargo build --release --locked -p wk-cli
 
 - `Workspace::init` 选择已有目录，不向上搜索。保留本机材料、指引和忽略文件，检查本机设置，最后发布共享标记。初始化者共用 `.wk-write.lock`。失败时只清理本次创建且身份未变的对象，保留已被成功初始化采用的材料。
 - `wk` 在任务内只读当前卡。`wk find` 搜索可见入口，领域和工具读前 4096 字节，Skill 按需解析 YAML 文件头（上限 1 MiB）。启动页只读入选的至多六份简介。`task list` 可组合筛选，计数在筛选前计算。`task show --handoff` 的授权摘要需回原卡核实。
-- `workspace.task_editor()` 提供 `create`、`preview`、`update`、`archive`、`restore`。`Workspace::preview` 和 `update` 共用上述校验。`Change` 的可选字段区分省略与显式清空。预览不取锁，用原修订提交后重新读取。归档卡只读，恢复后才能修改。
+- `workspace.task_editor()` 提供 `create`、`preview`、`update`、`snapshot`、`archive`、`restore`。`Workspace::preview` 和 `update` 共用上述校验。`Change` 的可选字段区分省略与显式清空。预览不取锁，用原修订提交后重新读取。归档卡只读，恢复后才能修改。
 - 新建时核对活动和归档区、分类、引用和父链，在目标卷的私有暂存目录复核名称冲突。仅写任务卡和接手指引。整目录移动拒绝链接、未迁出的仓库、Git 管理目录、其他工作区和受保护条目。不会通过跨卷复制删除来完成移动。
 - 按实际名称和请求名称逐级核对排除规则。Linux 在有排除项时需要本进程的 `/proc/self/fd`。Windows 拒绝重解析点，移动使用禁止覆盖目标、禁止跨卷复制的 `MoveFileExW`。
-- `workspace link/unlink` 和 `repo add/remove` 只改共享配置。移除前检查本机映射、活动任务、归档任务中的引用。`repo path` 尊重任务指定副本。`repo status` 和 `check --git` 显式调用 Git。
+- `workspace link/unlink` 和 `repo add/remove` 只改共享配置。移除前检查本机映射、活动任务、归档任务中的引用。`repo path` 尊重任务指定副本。`task snapshot`、`repo status` 和 `check --git` 显式调用本机 Git。
 - `wk check` 按[检查规范](workspace.zh-CN.md)离线读取结构和声明，检查材料链接时不读附件正文。警告退出 0，发现错误时仍输出报告并退出 1。`check list` 只列说明，审阅后才可用 `check run NAME` 在工作区根执行指定程序并透传参数、输出和退出状态。
 
 写命令中 `--owner --dry-run` 缺少值。字面值写为 `--owner=--dry-run` 或 `--next=--lang=zh`。冲突的根、冲突的条件版本，以及启用后又取消预览或帮助，在访问工作区前退出 2。单独使用 `--dry-run=false` 会提交。锁冲突、清理失败、中断或写入后标准输出失败时，先核实原卡、两端目录和锁的归属，勿自动重试。
@@ -64,6 +64,10 @@ cargo xtask verify --regression
 检查退出码与每次覆盖的 `tests/.runs/latest.json`。核对测试输入摘要、指定候选的 SHA-256、失败、跳过、观察项及差异。用例覆盖七个示例、双进程竞写、Git 工作树、克隆隔离和组织间交接。所有写入仅用虚构临时副本，升级用离线模拟。规则变更先对齐中英文规范。获准比对时保留输入、依据和两版结果。
 
 获准进行[独立验收](../tests/agent-cases.md)时，每个选定场景使用不继承开发对话的新会话，只提供运行条件和用户请求。主 Agent 核对实际读取、文件差异和结论，分别记录用例编号、结果和未验证项。
+
+### 跨机交接专项验收
+
+获准仅验证交接时可用 `cargo test --locked -p wk-cli --test queries -- 'checkouts::handoff::'`。这组[用例](../crates/wk-cli/tests/queries/handoff.rs)在示例临时副本中用本机 Git 创建两个工作区副本及两个代码仓。核对预览无写入、首个基线保留、指定副本选择、改动和缺失时保留旧版本、接手比对、归档恢复与本机隔离。另有损坏文件、锁冲突及路径保护用例。它不访问真实远端。涉及 Agent 如何解读记录时，另见 [PD-09](../tests/agent-cases.md)。
 
 ## 打包与发布
 

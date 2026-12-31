@@ -1,6 +1,9 @@
 //! Real local Git fixtures. Never use the caller's checkout or a remote.
 use super::*;
 
+#[path = "handoff.rs"]
+mod handoff;
+
 fn local(exe: impl AsRef<std::ffi::OsStr>, cwd: &Path) -> Command {
     let mut c = Command::new(exe);
     c.current_dir(cwd)

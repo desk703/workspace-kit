@@ -14,7 +14,7 @@ crates/kit-core/src/
   skill/          mod.rs
   tool/           mod.rs
   todo/           mod.rs, record.rs
-  task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
+  task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, versions.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
   config.rs       registration.rs                 git.rs
@@ -55,6 +55,7 @@ The referring type owns the constraint. Task checks repository keys against Repo
 
 - **Create.** `TaskEditor::create` acquires the workspace write lock and checks both task areas. `card::initial` uses the language, validated kind and explicit fields to produce a planned card. It grants no execution authority. Kind never selects a path or workflow. The editor reparses the card, validates references and exclusions, and stages TASK.md and AGENTS.md privately in the destination area. Before a no-replace rename it rechecks directory identity, configuration, archive vacancy, references, lock and staged entries. Failure cleanup only removes owned entries.
 - **Update.** Preview and update share `plan`. Compare the optional expected revision against the original bytes, edit, enforce card and header limits, reparse and validate references. Preview returns the input revision without reserving it. Update holds `.wk-write.lock` and `.wk-update.lock`, checks the original bytes and mode again and atomically replaces the active card. Success returns the new revision. On conflict or an uncertain cleanup result, reread before retrying.
+- **Version records.** [versions.rs](../crates/kit-core/src/task/versions.rs) uses Repo checkout selection. Explicit snapshots inspect local Git. A preview writes nothing. Writers hold the workspace lock, stage in the task directory and recheck commits, modifications, the card revision, previous file and directory identity before publishing one file. Git can still change in another process. Handoff summaries and default checks read only the version record. Repository status compares actual commits separately.
 - **Archive and restore.** Check the whole source directory, including protected paths, links and Git stores. Reject declared task copies and occupied destinations. Move the directory without rewriting the card or copying across volumes. Existing instructions, attachments and revisions move with it.
 
 [files.rs](../crates/kit-core/src/files.rs) centralizes bounded reads, exclusive files, staging and cleanup. Platform code handles identity, aliases, links or reparse points and rename semantics. Locks coordinate cooperating writers. Direct filesystem edits can bypass them. Review the original card and authorization even after a successful check.

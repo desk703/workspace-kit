@@ -10,4 +10,6 @@ Context 放共同约定，Domain 提供专业依据，Skill 说明流程，Tool 
 
 咨询、讨论和审阅保持只读。创建任务或子任务、运行外部工具、扩大范围前须有明确授权。获准推进后将决定、证据和下一步写回原卡。
 
-workspace-kit.local.json、local/、task/*/local/ 和检出目录留在本机，提交前检查忽略规则。获准后用 wk check --git 核对隔离。删除、改变跟踪或处理敏感数据前先确认。
+通过 Git 共享活动或归档任务前先审阅文件。二进制附件和私人输入留在 local/，工作副本留在 repos/。获准后用 wk task snapshot ID 记录无本机改动的仓库版本。接手时用 wk task show ID --handoff 对照原卡，获准后用 wk repo status --task ID 比对。保留本机修改，另行核实远端能否取到提交。
+
+workspace-kit.local.json 留在本机。获准后用 wk check --git 核对隔离。删除、改变跟踪或处理敏感数据前先确认。

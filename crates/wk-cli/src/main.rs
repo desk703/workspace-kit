@@ -55,6 +55,7 @@ enum Command {
     Show,
     New,
     Update,
+    Snapshot,
     Archive,
     Restore,
     TodoNew,
@@ -76,6 +77,7 @@ impl Command {
                 | Self::Init
                 | Self::New
                 | Self::Update
+                | Self::Snapshot
                 | Self::Archive
                 | Self::Restore
                 | Self::TodoNew
@@ -277,6 +279,10 @@ impl Options {
             }
             Command::Archive => return Ok(out.task(editor.archive(&id)?)),
             Command::Restore => return Ok(out.task(editor.restore(&id)?)),
+            Command::Snapshot => {
+                let expected = self.expected.as_deref().map(Revision::parse).transpose()?;
+                return Ok(out.snapshot(editor.snapshot(&id, expected.as_ref(), self.dry_run)?));
+            }
             Command::Update => {
                 let edits = Change {
                     status: self.status.as_deref().map(Status::parse).transpose()?,

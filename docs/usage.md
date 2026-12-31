@@ -34,6 +34,7 @@ tools/<id>/AGENTS.md                Operation, requirements and risks
 todo/<id>.md                        One local Markdown file per Todo
 task/<id>/AGENTS.md                 Instructions for taking over this task
 task/<id>/TASK.md                   Goal, authorization, status, evidence and next step
+task/<id>/versions.json             Optional repository identities, baselines and handoff revisions
 archive/<id>/                       Archived task folder, restore before updating
 
 repos/<name>/                       Default checkout
@@ -153,6 +154,16 @@ Try a handoff. Ask the first session to record on the export card that the goal 
 
 Archive with `wk task archive verify`, find it with `wk task list --archived` and restore with `wk task restore verify`. Before moving a task, relocate checkouts through Git and clear requirements with `--task-copies ""`. Kit checks hidden paths too. Nested workspaces, links, Git metadata (including bare repositories and separate Git directories) or unverifiable contents can block a move. Check `git worktree list` and `git status` before retrying.
 
+### Continue on another machine
+
+Use the same workspace and task IDs. For text-only work, share the reviewed card, guide and necessary materials. Version records are optional. The following assumes an active `export` task with registered repositories and permission to inspect local Git and write the record.
+
+1. **Record progress.** Update TASK.md with scope, decisions, outstanding checks and the next step. Use Git in the code repositories and separately verify that the next person can obtain the commits. Uncommitted work, local-only commits and caches do not travel with the card.
+2. **Record versions.** Preview with `wk task snapshot export --dry-run --json`, then run `wk task snapshot export --if-match REV` with the preview's `result.revision`. The ID is optional inside the task. This reads local Git without contacting a remote or changing the checkout. Each repository's first snapshot sets its baseline. Take one before editing to preserve a starting point. Refreshes retain the base for each unchanged key and identity. Uncommitted changes (including untracked files and changes in checked-out submodules), missing copies, unborn branches and identity mismatches stop the write and preserve the previous file.
+3. **Share.** Review `git status --short --untracked-files=all`. Select the approved card, guide, version record, required parent cards and text materials. Review the staged changes before committing and pushing with Git. Keep attachments, databases, raw logs and private inputs in `local/`. Record retrieval instructions or missing prerequisites without credentials or machine paths.
+4. **Resume.** Preserve existing edits before obtaining the workspace revision through Git. Read `wk task show export --handoff` and the original card. With permission compare using `wk repo status --task export`. Branches can advance, so use the full commit IDs. If a copy is missing, prepare the required checkout with Git when authorized and compare again. Preserve both sides of any conflict.
+5. **Archive and restore.** The record moves with the directory. Read it offline with `wk task show export --archived --handoff`. Include the removal and addition together in a single commit for each move. Git does not relocate ignored material on other machines. If local files remain at the old path, verify ownership and obtain permission to relocate them before resolving a task directory collision. Never clean them up automatically.
+
 ## Repositories and checks
 
 Register a repository with `wk repo add api example/api`. For an isolated checkout, run `wk task update export --repos api --task-copies api` and prepare the [required copy](workspace.md#sharing-and-isolation) separately. This command records the requirement only.
@@ -164,7 +175,7 @@ Register a repository with `wk repo add api example/api`. For an isolated checko
 ## Sharing an existing workspace
 
 1. Verify identity and repository registrations. Use `wk workspace link notes ../notes` to link an initialized workspace and `wk workspace unlink notes` to remove the reference. A link imports no tasks, capabilities or permissions.
-2. For local-only tasks ignore `/task/` and `/archive/`. Share both `AGENTS.md` and `TASK.md` plus required parent cards for shared tasks. Exclude private material and checkouts. Verify with `git check-ignore -v` and `git ls-files`. Ignore rules do not untrack existing files.
+2. Existing ignore files are preserved. Before sharing, inventory old tasks and replace blanket exclusions with the same [local boundaries](../examples/minimal/.gitignore) in both areas. For local-only tasks ignore `/task/` and `/archive/`. Share both `AGENTS.md` and `TASK.md` plus required parent cards for shared tasks. Exclude private material and checkouts. Verify with `git check-ignore -v` and `git ls-files`. Ignore rules do not untrack existing files.
 3. Update scripts for [JSON v2](client.md), run `wk check` in a fresh checkout and try a handoff.
 
 ## Versions and upgrades

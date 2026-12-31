@@ -1,4 +1,4 @@
-//! Git is only used by explicit checkout status and isolation requests.
+//! Explicit local status, version snapshots and isolation checks. No network operations.
 use crate::files::FileType;
 use crate::{
     CheckIssue as Issue, Directory, GitStatus, Repository, RepositoryWarning as Warning, Result,
@@ -80,22 +80,39 @@ impl Workspace {
         name: Option<&str>,
         task: Option<&TaskId>,
     ) -> Result<Vec<Repository>> {
-        let mut rows = self.checkouts(name, task)?;
-        self.inspect_rows(&mut rows);
+        self.checked_config()?;
+        let card = task
+            .map(|id| self.card("task", id).map(|(t, _)| t))
+            .transpose()?;
+        let mut rows = self.resolve(name, card.as_ref())?;
+        if let Some(card) = card.as_ref()
+            && let Some(mut versions) = self.read_versions(card)?
+        {
+            for row in &mut rows {
+                row.expected = versions.repositories.remove(&row.name);
+            }
+        }
+        let compare_versions = rows.iter().any(|row| row.expected.is_some());
+        self.inspect_rows(&mut rows, compare_versions);
         self.checked_config()?;
         Ok(rows)
     }
-    fn inspect_rows(&self, rows: &mut [Repository]) {
+    pub(crate) fn inspect_rows(&self, rows: &mut [Repository], include_submodules: bool) {
         for row in rows {
             if let Some(path) = &row.path {
-                match self.git_status(path, &row.id) {
+                match self.git_status(path, &row.id, include_submodules) {
                     Ok(status) => row.status = Some(status),
                     Err(warning) => row.warning = Some(warning),
                 }
             }
         }
     }
-    fn git_status(&self, path: &Path, id: &str) -> std::result::Result<GitStatus, Warning> {
+    fn git_status(
+        &self,
+        path: &Path,
+        id: &str,
+        include_submodules: bool,
+    ) -> std::result::Result<GitStatus, Warning> {
         if !path.join(".git").try_exists().unwrap_or(false) {
             return Err(Warning::MissingCheckout);
         }
@@ -122,7 +139,11 @@ impl Workspace {
                 "--porcelain=v2",
                 "--branch",
                 "--untracked-files=normal",
-                "--ignore-submodules=all",
+                if include_submodules {
+                    "--ignore-submodules=none"
+                } else {
+                    "--ignore-submodules=all"
+                },
             ],
         )
         .ok_or(Warning::Status)?;
@@ -152,7 +173,7 @@ impl Workspace {
         task: Option<&Task>,
     ) -> Result<()> {
         let mut rows = self.resolve(None, task)?;
-        self.inspect_rows(&mut rows);
+        self.inspect_rows(&mut rows, false);
         for row in rows {
             if let Some(warning) = row.warning {
                 let path = if row.declared.is_empty() {

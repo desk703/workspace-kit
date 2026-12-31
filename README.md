@@ -108,7 +108,7 @@ Agent A → Record goal and scope → Work and update the card → Agent B resum
 
 1. Record the goal, scope and next step when creating a task. The working directory selects the current task so two sessions can work independently.
 2. After authorized work, write decisions, evidence, results and remaining work back to the same card. The next person or agent runs `wk` in the task directory and checks the card before continuing.
-3. Share selected tasks, deliverables, knowledge and capabilities through Git. Each clone can map personal paths in `workspace-kit.local.json` and keep runtime data in `local/`.
+3. Share selected tasks, archives, text materials, knowledge and capabilities through Git. For code, use `wk task snapshot <id>` with permission to record commits and `wk repo status --task <id>` to [compare on another machine](docs/usage.md#continue-on-another-machine). Each clone can map personal paths in `workspace-kit.local.json` and keep runtime data in `local/`.
 
 The [cross-team example](examples/organization) follows a delivery across four workspaces. Each team confirms its own permissions.
 
