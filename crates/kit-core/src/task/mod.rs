@@ -4,12 +4,14 @@ mod inventory;
 mod lifecycle;
 mod materials;
 mod summary;
+mod versions;
 use crate::{CheckIssue, Directory, Error, Lock, Result, Validation, Workspace};
 pub use card::{Change, Revision, Status, Task, TaskId};
 pub use inventory::{Filter, Inventory, ReferenceIssue, TaskArea};
 pub use lifecycle::TaskEditor;
 use std::collections::{HashMap, HashSet};
 pub use summary::{Summary, Warning};
+pub use versions::{RepositoryVersion, Snapshot, VersionIssue, Versions};
 
 pub(crate) const TASK_LOCK: &str = ".wk-update.lock";
 const CARD_LIMIT: usize = 16 << 20;
@@ -215,6 +217,11 @@ impl Workspace {
                     Err(error) => report.add(path, CheckIssue::Card(error)),
                     Ok((task, body)) => {
                         self.check_materials(report, &base, &body);
+                        if let Err(e) = self.read_versions(&task)
+                            && !matches!(e, Error::Excluded)
+                        {
+                            report.add(format!("{base}/versions.json"), CheckIssue::Versions(e));
+                        }
                         if let Err(problem) = self.check_references(&task, &mut parents) {
                             report.add(path, CheckIssue::Reference(problem));
                         } else if area == "task" && git && !task.repositories.is_empty() {

@@ -34,6 +34,7 @@ tools/<id>/AGENTS.md                独立操作的用法、依赖和风险
 todo/<id>.md                        本地待办，一条一个文件
 task/<id>/AGENTS.md                 如何接手这项工作
 task/<id>/TASK.md                   目标、授权、状态、证据和下一步
+task/<id>/versions.json             可选的仓库标识、基线和交接版本
 archive/<id>/                       归档后的任务目录，恢复后才能更新
 
 repos/<name>/                       默认工作副本
@@ -151,6 +152,16 @@ wk task update verify --status active --next "核对原始材料" --dry-run
 
 用 `wk task archive verify` 归档，`wk task list --archived` 查找，`wk task restore verify` 恢复。移动前通过 Git 妥善迁出工作副本，再用 `--task-copies ""` 清除要求。Kit 也检查隐藏路径。嵌套工作区、链接、Git 管理信息（含裸仓库和独立管理目录）或无法核对的内容可阻止移动。先查 `git worktree list` 和 `git status` 再重试。
 
+### 跨机器接续
+
+沿用同一个工作区 ID 和任务 ID。纯文本工作只需共享经过审阅的任务卡、接手指引及必要材料。版本记录可选。以下步骤假设活动任务 `export` 已关联登记仓库，且获准核验本机 Git 和写入版本记录。
+
+1. **记录进展。** 把授权边界、决定、待验证项和下一步写回 TASK.md。各仓库的工作由原生 Git 保存，另行确认接手方能获取提交。不要把未提交的改动、仅存在本机的提交或缓存当作已共享成果。
+2. **记录版本。** 用 `wk task snapshot export --dry-run --json` 预览，核实输出后用 `wk task snapshot export --if-match REV` 写入。将 REV 换成预览的 `result.revision`。任务目录中可省略 ID。只读本机 Git，不访问远端或更改工作树。每个仓库首次记录的提交作为基线，需要开工基线时在修改前记录一次。后续保留同一登记键和身份的基线。未提交改动（含未跟踪文件及已检出子模块改动）、缺少指定副本、没有提交或身份不符时停止，保留旧文件。
+3. **交出。** 先审阅 `git status --short --untracked-files=all`，按授权选择卡片、指引、版本文件、必要父卡和文本材料。核对暂存差异后，用 Git 提交并推送工作区。附件、数据库、原始日志和私人输入放入 `local/`。卡上说明缺失条件或取回方式，不写凭据和本机绝对路径。
+4. **接手。** 保护现有修改后通过 Git 获取相应工作区版本。读 `wk task show export --handoff` 和原卡。获准后用 `wk repo status --task export` 比对版本。分支可能前移，以完整提交号为准。缺少副本时按授权用 Git 准备指定版本，再次比对。遇到本机修改或冲突先保留双方工作。
+5. **归档和恢复。** 版本记录随目录移动，归档后可用 `wk task show export --archived --handoff` 离线查看。归档或恢复时在同一次提交中核对旧路径移除和新路径加入。Git 不会搬动其他机器的忽略文件。若原目录仍有本机材料，先核对归属并获准安置，再处理同名目录冲突。不要自动清理。
+
 ## 仓库和检查
 
 用 `wk repo add api example/api` 登记仓库。需要独立副本时，执行 `wk task update export --repos api --task-copies api` 记录要求，另行准备[指定副本](workspace.zh-CN.md#共享与隔离)。
@@ -162,7 +173,7 @@ wk task update verify --status active --next "核对原始材料" --dry-run
 ## 共享已有工作区
 
 1. 核对身份和仓库。`wk workspace link notes ../notes` 登记另一个已初始化的工作区，`wk workspace unlink notes` 只解除关联。关联不会导入对方的任务、能力或权限。
-2. 任务仅留本机时忽略 `/task/` 和 `/archive/`。共享时同时提交 `AGENTS.md`、`TASK.md` 和必要父卡，排除私人材料和检出。用 `git check-ignore -v`、`git ls-files` 核实范围。忽略规则不会取消已有跟踪。
+2. 现有工作区不会自动调整。需要共享时，先盘点旧任务，参照[忽略规则](../examples/minimal/.gitignore)将整区忽略调整为两区一致的本机隔离。任务仅留本机时忽略 `/task/` 和 `/archive/`。共享时同时提交 `AGENTS.md`、`TASK.md` 和必要父卡，排除私人材料和检出。用 `git check-ignore -v`、`git ls-files` 核实范围。忽略规则不会取消已有跟踪。
 3. 按 [JSON v2](client.zh-CN.md) 更新脚本，在干净检出执行 `wk check` 并试做交接。
 
 ## 版本与升级

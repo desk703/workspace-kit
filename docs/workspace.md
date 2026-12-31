@@ -115,11 +115,21 @@ Required fields are Status/当前状态 and Kind/类型. Optional fields are Nex
 
 **Handoff.** Prefer level-two headings Goal, Scope and authorization, and Current work. Omitting a section does not fail structural checks. Read the original card if permission is missing or ambiguous. Ask if still unclear. Creating tasks or children requires explicit approval. Archived cards are read-only. Prefer `--if-match` to prevent lost updates to active cards.
 
+### Optional versions.json
+
+Both active and archived tasks may keep a version record beside TASK.md. Absence preserves existing behavior. The default offline `wk check` reports `task.versions` errors for visible records that are unreadable, malformed or inconsistent with the card or registry. Check the card and registry first. If the repository set changed, preview and refresh the active task. Review damaged records manually.
+
+- Require a regular UTF-8 JSON file up to 64 KiB with `schemaVersion` 1. The keys of `repositories` must match the nonempty repository list on the task. Reject duplicate keys and unknown fields.
+- Each `id` matches the registered `owner/repo`. Both `base` and `commit` are full lowercase hexadecimal Git object IDs of the same length (40 or 64 digits, nonzero). Optional `branch` is a nonempty branch name without a leading slash, spaces, colons, backslashes or control characters. Omit it for detached HEAD.
+- Validation does not check remotes, object availability or the currently checked out revision. With permission, compare local checkouts with `wk repo status --task ID`. A difference does not invalidate other tasks or historical archives.
+
 ### Creating a task
 
 `wk task new ID` creates only a planned TASK.md and handoff instructions in AGENTS.md. It grants no execution authority. The optional `--kind` classification ID defaults to `general` and needs no registration. Use `wk task list --kind prd` for an exact match. All classifications share the same files and behavior. Add materials separately with permission. An existing `templates/` is ordinary user data, outside checks and registration.
 
 ## Sharing and isolation
+
+Active and archived tasks share the same boundaries. New workspaces let Git track cards, handoff guides, version records and selected text materials. Keep binary attachments, caches and machine-specific evidence in the corresponding `local/` directory. Default ignore rules also filter common attachments. Validation checks only the local paths below. It neither inspects attachment contents nor publishes files. Existing ignore rules are preserved.
 
 Registration replaces only the shared configuration, preserving permissions, checks and exclusions. Resolve a peer from the workspace root. Store a relative path and a different workspace ID. Read only the peer’s shared marker. Remove its local mapping before unlinking. Removing a repository registration requires a complete inventory of active cards, archives and local mappings. Stop if any reference remains or inspection is incomplete. Registration never creates, moves or deletes a checkout.
 

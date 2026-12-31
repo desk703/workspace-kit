@@ -9,10 +9,14 @@ use std::path::Path;
 const STAGE: &str = ".wk-init.json";
 const GUIDE_STAGE: &str = ".wk-init-guide";
 const IGNORE_STAGE: &str = ".wk-init-ignore";
-const IGNORE: &str = "/workspace-kit.local.json\n/local/\n/repos/\n/task/*/local/\n/task/*/repos/\n/archive/*/local/\n/archive/*/repos/\n";
+const IGNORE: &str = include_str!("ignore.txt");
 
 pub(crate) fn local_patterns() -> impl Iterator<Item = &'static str> {
-    IGNORE.lines().map(|s| s.trim_start_matches('/'))
+    // Only the first block defines mandatory boundaries checked by wk check --git.
+    IGNORE
+        .lines()
+        .take_while(|s| !s.is_empty())
+        .map(|s| s.trim_start_matches('/'))
 }
 
 fn guide(language: Language) -> &'static str {

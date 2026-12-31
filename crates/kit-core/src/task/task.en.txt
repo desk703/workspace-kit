@@ -4,4 +4,6 @@ Run wk from this task. Read TASK.md for goal, authorization, current work and ne
 
 docs/ for review, repos/ for isolated checkouts, test/ for verification, output/ for deliverables, local/ for private inputs and evidence. Create as needed.
 
+Review task and archive files before sharing them through Git. Keep binary attachments and private inputs in local/ and checkouts in repos/. With permission use wk task snapshot ID to record clean commits. At handoff compare wk task show ID --handoff with the card, then use wk repo status --task ID when authorized. Preserve local edits and verify remote availability separately.
+
 When a task cites a Todo, review the request and local permissions. Updating or archiving a task leaves the Todo unchanged. With approval, record the local outcome with wk todo update ID --status done --result TEXT.

@@ -31,6 +31,7 @@ Pass `--json` to a command. Decode the envelope before processing result. Requir
 | workspace list/link/unlink | Link array with name, id, declared, mapped, located, state and optional path |
 | task new/archive/restore | Task object |
 | task list | Array of task objects |
+| task snapshot | path, revision, dryRun and versions |
 | task show/update | task and revision. Full reads and previews include body. Handoff summaries can include header, goal, authorization, current, sections, related, handoff and warnings |
 | repo add/remove | Name → owner/repo map |
 | repo path, version | String |
@@ -89,11 +90,33 @@ If initialization succeeded but the subsequent read, lock release or output fail
 
 **Rejection before a write.** `--owner --dry-run` lacks a value and exits 2 before accessing the workspace. Conflicting nonempty roots or revisions, clearing an earlier nonempty constraint, or disabling an enabled preview or help flag also cause exit 2. Identical repeats and ordinary field overrides are allowed. Read-only `task list --query --help` still searches for the literal term.
 
-**Output failure.** If a successful create, update commit, archive or restore cannot write or flush stdout, the CLI exits 1. Stderr states that the change was committed and includes the I/O cause. JSON may be partial. Reread the actual location and revision using the same root and ID before deciding what to do. Never retry automatically. Queries, previews and help do not claim a commit on delivery failure.
+**Output failure.** If a successful create, update commit, snapshot, archive or restore cannot write or flush stdout, the CLI exits 1. Stderr states that the change was committed and includes the I/O cause. JSON may be partial. Reread the actual location and revision using the same root and ID before deciding what to do. Never retry automatically. Queries, previews and help do not claim a commit on delivery failure.
 
 Build the argument vector in order, with global flags, the command, its positional argument and command flags. A `--` ends the current flag set. Later flags cannot restart command selection. Explicit roots collapse parent segments before resolving remaining links. Verify the physical `root` in both preview and commit responses. Creation checks both files and exclusions on the destination volume. Conflicts with reserved output slots, cross-filesystem moves and moves involving update locks, nested checkouts or Git administrative data exit 1. Do not retry with a case variant.
 
 **Language selection.** `--lang zh` and `--lang en` work both before and after `task list` without changing the JSON schema.
+
+### Version records and comparisons
+
+`task snapshot [ID]` returns a workspace-relative path, the card revision, the preview flag and the proposed or saved `result.versions`. The file contains only the version object below. These sample IDs are fictional. `--if-match` compares only the TASK.md revision. It does not reserve the previewed Git state. The write rechecks the checkouts. The optional `result.versions` in `task show --handoff` is present only with a record, including in the archive. Invalid records fail handoff and comparison. Plain `task show` can still read the card.
+
+```json
+{
+  "schemaVersion": 1,
+  "repositories": {
+    "client": {
+      "id": "orchard/client",
+      "base": "1111111111111111111111111111111111111111",
+      "commit": "2222222222222222222222222222222222222222",
+      "branch": "feature/resize"
+    }
+  }
+}
+```
+
+For a task with a record, each `repo status` row adds `expected` (the corresponding repository version object) and `comparison`. The existing `state` retains its meaning. A dirty checkout takes precedence as `modified`. Otherwise compare commits for `matched` or `different`. An absent copy is `missing`. Unverifiable identity or status gives `unavailable`. Inspect each row even on successful exit. Both fields are absent without a record.
+
+Rust callers can use `TaskEditor::snapshot`, `Workspace::versions_for` and `Repository::comparison`. Supply `expected` in Repository literals and handle `Error::Versions` and `CheckIssue::Versions` in exhaustive matches.
 
 ## Reading results safely
 

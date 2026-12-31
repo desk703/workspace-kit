@@ -13,7 +13,7 @@ fn instructions(language: Language) -> &'static str {
 }
 
 /// Explicit entry point for v2 task operations including registered repositories.
-pub struct TaskEditor<'a>(&'a Workspace);
+pub struct TaskEditor<'a>(pub(super) &'a Workspace);
 
 impl Workspace {
     /// Borrow an editor for creation, revision-checked updates, archiving and restoration.

@@ -31,6 +31,7 @@
 | workspace list/link/unlink | 关联数组，含 name、id、declared、mapped、located、state 和可选 path |
 | task new/archive/restore | 任务对象 |
 | task list | 任务对象数组 |
+| task snapshot | path、revision、dryRun、versions |
 | task show/update | task、revision。完整读取和预览带 body。交接摘要按需返回 header、goal、authorization、current、sections、related、handoff、warnings |
 | repo add/remove | 名称到 owner/repo 的映射 |
 | repo path、version | 字符串 |
@@ -89,11 +90,33 @@ fn create_review(ws: &Workspace) -> Result<Task, kit_core::Error> {
 
 **写入前的拒绝条件。**  `--owner --dry-run`  缺少值，在访问工作区之前退出 2。写入时重复指定不同的非空根或修订、给出非空值后再清空、先开启再关闭预览或帮助也会退出 2。同值重复和普通字段覆盖仍可用。只读的 `task list --query --help` 保留搜索含义。
 
-**输出失败。** 建卡、更新提交、归档或恢复成功后，标准输出写入或刷新失败仍退出 1。标准错误会注明已写入及 I/O 原因。客户端可能只收到部分 JSON。请按原根和 ID 重新读取实际位置及修订，再决定下一步。切勿直接重试。查询、预览和帮助输出失败不会宣称已提交。
+**输出失败。** 建卡、更新提交、快照写入、归档或恢复成功后，标准输出写入或刷新失败仍退出 1。标准错误会注明已写入及 I/O 原因。客户端可能只收到部分 JSON。请按原根和 ID 重新读取实际位置及修订，再决定下一步。切勿直接重试。查询、预览和帮助输出失败不会宣称已提交。
 
 客户端应将全局参数、命令、位置参数和命令选项分开组装。`--` 终止当前组选项，后续不能通过另一组选项重新选择写命令。明确根先按文本折叠父级段，再解析剩余链接。请在预览与提交时都核对返回的物理 `root`。建卡在目标卷核对两个输出及排除项。保留位置别名冲突、跨文件系统移动或移动时遇到更新锁、嵌套仓库和 Git 管理目录会退出 1，不能通过改写大小写重试。
 
 **语言选项。** `--lang zh` 和 `--lang en` 可置于 `task list` 前后。JSON 结构保持不变。
+
+### 版本记录与比对
+
+`task snapshot [ID]` 返回工作区相对路径、原卡修订、预览标记和拟写入或已写入的 `result.versions`。文件中只保存下方的版本对象。这里的提交号为示例。`--if-match` 仅比较 TASK.md 修订，不锁定预览时的 Git 版本。正式写入重新核验工作副本。读取 `task show --handoff` 时，已有记录才返回 `result.versions`，归档同样适用。无效记录会导致交接或比对失败，普通 `task show` 仍可读原卡。
+
+```json
+{
+  "schemaVersion": 1,
+  "repositories": {
+    "client": {
+      "id": "orchard/client",
+      "base": "1111111111111111111111111111111111111111",
+      "commit": "2222222222222222222222222222222222222222",
+      "branch": "feature/resize"
+    }
+  }
+}
+```
+
+`repo status` 在任务有记录时为每行增加 `expected`（对应仓库的版本对象）和 `comparison`。原有 `state` 含义不变。可用副本有改动时优先返回 `modified`，否则按提交号返回 `matched` 或 `different`。副本缺失为 `missing`，身份或状态无法核验为 `unavailable`。命令成功仅表示返回了结果，调用方应逐项判断。无记录则省略这两个字段。
+
+Rust 调用方使用 `TaskEditor::snapshot`、`Workspace::versions_for`、`Repository::comparison`。构造 Repository 时补充 `expected`，穷举错误和诊断时处理 `Error::Versions` 与 `CheckIssue::Versions`。
 
 ## 判断结果能否使用
 

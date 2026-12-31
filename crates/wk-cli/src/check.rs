@@ -38,7 +38,9 @@ impl Output<'_> {
         use CheckIssue::*;
         let l = |en, zh| self.lang.text(en, zh);
         match issue {
-            Structure(e) | TaskStructure(e) | DiscoveryGuide(e) | Card(e) => self.lang.error(e),
+            Structure(e) | TaskStructure(e) | DiscoveryGuide(e) | Card(e) | Versions(e) => {
+                self.lang.error(e)
+            }
             DiscoveryDirectory(issue) | TaskDirectory(issue) => self.issue(issue, false),
             Repository(w) => self.repository_diagnostic(Some(w), path),
             Git => l(
@@ -171,6 +173,10 @@ impl Output<'_> {
             Card(_) => l(
                 "Check the task header and required fields.",
                 "核对任务卡头和必需字段。",
+            ),
+            Versions(_) => l(
+                "Check versions.json against the card and registry. Preview a refresh with wk task snapshot ID --dry-run.",
+                "对照原卡和登记核对 versions.json。用 wk task snapshot ID --dry-run 预览更新。",
             ),
             Reference(_) => l(
                 "Verify parent, domain and repository references against this workspace.",

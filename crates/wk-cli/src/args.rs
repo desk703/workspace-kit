@@ -159,6 +159,7 @@ impl Options {
                     ("task", Some("show")) => Command::Show,
                     ("task", Some("new")) => Command::New,
                     ("task", Some("update")) => Command::Update,
+                    ("task", Some("snapshot")) => Command::Snapshot,
                     ("task", Some("archive")) => Command::Archive,
                     ("task", Some("restore")) => Command::Restore,
                     (_, Some(sub)) => {
@@ -182,6 +183,7 @@ impl Options {
                 | Command::Show
                 | Command::New
                 | Command::Update
+                | Command::Snapshot
                 | Command::Archive
                 | Command::Restore
                 | Command::TodoShow
@@ -348,7 +350,7 @@ impl Options {
                 "--status" if matches!(self.command, Command::TodoList | Command::TodoUpdate) => {
                     self.status = Some(value()?)
                 }
-                "--dry-run" if self.command == Command::Update => {
+                "--dry-run" if matches!(self.command, Command::Update | Command::Snapshot) => {
                     enable_guard(&mut self.dry_run, boolean()?, "--dry-run", l)?
                 }
                 "--status" if self.command == Command::Update => self.status = Some(value()?),
@@ -361,7 +363,7 @@ impl Options {
                 }
                 "--task-copies" if metadata => self.edits.task_copies = Some(value()?),
                 "--next" if self.command == Command::Update => self.edits.next = Some(value()?),
-                "--if-match" if self.command == Command::Update => {
+                "--if-match" if matches!(self.command, Command::Update | Command::Snapshot) => {
                     if replace_constraint(&mut self.expected, value()?) {
                         return Err(l
                             .text(

@@ -10,6 +10,8 @@ Unregistered local mappings or task references are errors. Task Copies must be a
 
 Inspect registrations with `wk repo list` and locate a checkout with `wk repo path api`. Shared checkouts default to repos/api/. Confirm identity, branch and permissions. With permission use add or remove for registration. Use Git for cloning, worktrees, comparison, commits and pushes. Keep checkouts out of workspace commits.
 
+When the task has versions.json, `wk repo status --task review` reports checkout state and commit comparison separately. Investigate modifications, missing copies, identity problems or different commits. Use the full commit ID. Branches are hints. The command never switches checkouts or verifies remote availability.
+
 ## Example
 
 Declare an already registered api in the task/review/TASK.md header. Registration requires permission for `wk repo add api example/api`.

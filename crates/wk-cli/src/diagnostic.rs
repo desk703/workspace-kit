@@ -46,7 +46,9 @@ impl Options {
                     format!("openat {lock}: file exists")
                 }
             }
-            (Error::Busy(lock), Some(id)) if self.command == Command::Update => {
+            (Error::Busy(lock), Some(id))
+                if matches!(self.command, Command::Update | Command::Snapshot) =>
+            {
                 if zh {
                     format!("任务锁 task/{id}/{lock} 已存在，请检查是否有其他进程正在写入")
                 } else {
@@ -78,6 +80,7 @@ impl Language {
         }
         match error {
             Error::Todo(issue) => issue.message(true),
+            Error::Versions(issue) => return issue.message(true),
             Error::Outside => "当前目录不属于工作区。可用 wk workspace init 初始化",
             Error::Registration(issue) => {
                 use kit_core::RegistrationIssue::*;

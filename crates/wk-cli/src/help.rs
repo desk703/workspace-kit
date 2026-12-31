@@ -42,6 +42,10 @@ const USAGE: &[(Command, &str)] = &[
         Update,
         "wk task update [ID] [--owner NAME] [--parent ID] [--domain ID] [--related IDS] [--repos NAMES] [--task-copies NAMES] [--next TEXT] [--status STATE] [--if-match REV] [--dry-run]",
     ),
+    (
+        Snapshot,
+        "wk task snapshot [ID] [--if-match REV] [--dry-run]",
+    ),
     (Archive, "wk task archive ID"),
     (Restore, "wk task restore ID"),
     (RepoAdd, "wk repo add NAME OWNER/REPO"),
@@ -190,8 +194,8 @@ fn guidance(command: Command, lang: Language) -> &'static str {
             "定位选定副本。任务要求的副本不可用时停止。",
         ),
         RepoStatus => l(
-            "Use local Git to inspect the selected checkouts.",
-            "使用本机 Git 核验选定副本。",
+            "Use local Git to inspect checkouts and compare recorded task commits when available.",
+            "使用本机 Git 核验副本。任务有版本记录时，对比预期提交。",
         ),
         List => l(
             "Filter visible tasks. Combine filters to narrow the list.",
@@ -208,6 +212,10 @@ fn guidance(command: Command, lang: Language) -> &'static str {
         Update => l(
             "Preview with --dry-run and commit with --if-match REV. Conflicting revisions are rejected. Use --next=--help for literal text. An enabled --dry-run cannot be disabled.",
             "先用 --dry-run 预览，再带 --if-match REV 提交。拒绝冲突的修订值。用 --next=--help 写入选项文本。已启用的 --dry-run 不能关闭。",
+        ),
+        Snapshot => l(
+            "Record clean local repository commits in versions.json for this active task. Never contacts a remote.",
+            "将活动任务各仓库的干净提交记录到 versions.json。只读本机 Git，不访问远端。",
         ),
         Archive => l(
             "Move the whole task into the archive. Clear required checkouts first.",
@@ -363,6 +371,18 @@ fn append_options(text: &mut String, command: Command, lang: Language) {
             );
             option("--query", "Match ID or title", "匹配 ID 或标题");
             option("--status", "Filter by task status", "按任务状态筛选");
+        }
+        Snapshot => {
+            option(
+                "--if-match",
+                "Require the original task card revision",
+                "预期的任务卡版本",
+            );
+            option(
+                "--dry-run",
+                "Preview the version record without writing",
+                "预览版本记录，不写入文件",
+            );
         }
         New | Update => {
             option("--owner", "Task owner", "任务负责人");

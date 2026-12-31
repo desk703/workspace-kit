@@ -40,15 +40,15 @@ pub use error::{ConfigIssue, Error};
 use files::{Directory, ExclusiveFile as Lock};
 pub use language::Language;
 pub use registration::RegistrationIssue;
-pub use repo::{GitStatus, Repository, RepositoryWarning};
+pub use repo::{GitStatus, Repository, RepositoryWarning, VersionComparison};
 pub use scan::Issue;
 #[cfg(test)]
 use std::path::{Path, PathBuf};
 #[cfg(test)]
 use task::TASK_LOCK;
 pub use task::{
-    Change, Detail, Filter, Inventory, ReferenceIssue, Revision, Status, Summary, Task, TaskArea,
-    TaskEditor, TaskId, Warning,
+    Change, Detail, Filter, Inventory, ReferenceIssue, RepositoryVersion, Revision, Snapshot,
+    Status, Summary, Task, TaskArea, TaskEditor, TaskId, VersionIssue, Versions, Warning,
 };
 pub use validation::{CheckIssue, Finding, Validation};
 pub use view::View;

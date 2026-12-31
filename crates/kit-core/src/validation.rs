@@ -58,6 +58,8 @@ pub enum CheckIssue {
     Card(Error),
     /// A task dependency could not be validated.
     Reference(ReferenceIssue),
+    /// An optional version record is invalid or stale.
+    Versions(Error),
     /// A material reference in the task card needs review.
     Material,
     /// A registered repository could not be resolved.
@@ -98,6 +100,7 @@ impl CheckIssue {
             TaskDirectory(_) | Duplicate(_) | TaskStructure(_) | Checkout(_) => "task.structure",
             Card(_) => "task.card",
             Reference(_) => "task.reference",
+            Versions(_) => "task.versions",
             Material => "task.material",
             Repository(_) => "repository.unavailable",
             Git | GitRegistration => "local.git",

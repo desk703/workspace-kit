@@ -200,6 +200,7 @@ fn bilingual_help_limits_syntax_to_the_selected_command_even_with_invalid_settin
         "task list",
         "task show",
         "task update",
+        "task snapshot",
         "task archive",
         "task restore",
         "repo add",
@@ -251,7 +252,7 @@ fn bilingual_help_limits_syntax_to_the_selected_command_even_with_invalid_settin
             assert!(!page.contains("wk guide") && !page.contains("templates"));
             match op {
                 "check run" => assert!(page.contains(permission) && !page.contains("--git")),
-                "task update" => assert!(
+                "task update" | "task snapshot" => assert!(
                     page.contains("--dry-run")
                         && page.contains("--if-match")
                         && !page.contains("--kind")

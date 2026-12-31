@@ -56,12 +56,41 @@ pub struct Repository {
     pub warning: Option<RepositoryWarning>,
     /// Populated by [`Workspace::repository_status`] for a verified checkout.
     pub status: Option<GitStatus>,
+    /// Present only for explicit task status when a version record exists.
+    pub expected: Option<crate::RepositoryVersion>,
+}
+
+/// An explicit comparison of a local checkout with a task's recorded commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VersionComparison {
+    Matched,
+    Different,
+    Modified,
+    Missing,
+    Unavailable,
+}
+
+impl Repository {
+    /// Compare against the recorded commit. A dirty tree never counts as a match.
+    pub fn comparison(&self) -> Option<VersionComparison> {
+        use RepositoryWarning::{MissingCheckout, MissingCopy, MissingGit};
+        use VersionComparison::*;
+        let expected = self.expected.as_ref()?;
+        Some(match (&self.status, &self.warning) {
+            (_, Some(MissingCheckout | MissingCopy | MissingGit)) => Missing,
+            (_, Some(_)) | (None, _) => Unavailable,
+            (Some(head), _) if head.modified => Modified,
+            (Some(head), _) if head.commit == expected.commit => Matched,
+            _ => Different,
+        })
+    }
 }
 
 /// Local Git snapshot from an explicit status request. No remotes are fetched.
 #[derive(Debug, Default)]
 pub struct GitStatus {
-    /// Git reported changes or untracked files, ignoring submodules.
+    /// Git reported changes or untracked files. Snapshot comparisons include submodule changes.
     pub modified: bool,
     /// Branch name or the detached HEAD indicator.
     pub branch: String,
@@ -312,6 +341,7 @@ impl Workspace {
                 path: None,
                 warning: layout.clone(),
                 status: None,
+                expected: None,
             };
             if row.warning.is_none() {
                 match self.repository_path(&mut row, &task_dir) {

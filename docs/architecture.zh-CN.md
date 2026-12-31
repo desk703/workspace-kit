@@ -14,7 +14,7 @@ crates/kit-core/src/
   skill/          mod.rs
   tool/           mod.rs
   todo/           mod.rs, record.rs
-  task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, task.*.txt
+  task/           mod.rs, card.rs, summary.rs, inventory.rs, lifecycle.rs, materials.rs, versions.rs, task.*.txt
   repo/           mod.rs
   scan.rs         discovery.rs   view.rs          validation.rs
   config.rs       registration.rs                 git.rs
@@ -55,6 +55,7 @@ crates/kit-core/src/
 
 - **建卡。** `TaskEditor::create` 取得工作区写锁，核实两个任务区的 ID 都可用。`card::initial` 根据语言、已校验的分类和显式字段生成 planned 卡，默认没有执行权限。分类不选择路径或流程。编辑器重新解析卡片、校验引用与排除项，在目标区域私有暂存 TASK.md 和 AGENTS.md。发布前复核目录身份、配置、归档区占用、引用、锁及暂存内容，通过禁止覆盖的重命名发布。失败时只清理自己创建的条目。
 - **更新。** 预览与更新共用 `plan`。按原始字节核对可选的预期修订，编辑并限制卡片与卡头大小，重新解析并校验引用。预览返回输入修订，不预留写入权。更新持有 `.wk-write.lock` 和 `.wk-update.lock`，再次核对原文和文件权限后原子替换活动卡。成功返回新修订。冲突或清理结果不确定时先重读再决定是否重试。
+- **版本记录。** [versions.rs](../crates/kit-core/src/task/versions.rs) 复用 Repo 选副本的规则。显式快照读取本机 Git，预览不落盘。写入时持工作区锁并在任务目录暂存，发布前复核各仓提交、改动状态、原卡修订、原版本文件和目录身份。文件一次性发布。Git 仍可在另一个进程中变化。交接摘要和默认检查只读版本文件，仓库状态查询单独比对实际提交。
 - **归档与恢复。** 检查整个源目录，包括受保护路径、链接和 Git 存储。声明任务副本或目标已占用时拒绝移动。整体移动目录，不重写卡片，不跨卷复制。既有指引、附件和修订一起保留。
 
 [files.rs](../crates/kit-core/src/files.rs) 集中处理限量读取、排他创建、暂存与清理。平台代码处理身份、别名、链接或重解析点及重命名语义。锁协调遵守协议的写入方。直接编辑文件可以绕过锁。即使检查通过，接手时仍要核对原卡和授权。

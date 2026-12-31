@@ -169,6 +169,46 @@ impl Output<'_> {
         lines.push(format!("{}  {specs}", l("Specifications", "类型规范")));
         Ok(format!("{}\n", lines.join("\n")))
     }
+    fn version_lines(&self, versions: &kit_core::Versions) -> Vec<String> {
+        let mut lines = vec![
+            self.lang
+                .text(
+                    "Recorded commits (remote availability unverified)",
+                    "记录的提交（未核验远端可用性）",
+                )
+                .into(),
+        ];
+        for (name, version) in &versions.repositories {
+            lines.push(format!(
+                "  {name}  {}  {}  {}  ({} {})",
+                version.id,
+                version.commit,
+                version.branch.as_deref().unwrap_or("HEAD"),
+                self.lang.text("base", "基线"),
+                version.base
+            ));
+        }
+        lines
+    }
+
+    pub(crate) fn snapshot(&self, record: kit_core::Snapshot) -> String {
+        if self.json {
+            return self.send(json!(record));
+        }
+        let action = if record.dry_run {
+            self.lang.text("Preview", "预览")
+        } else {
+            self.lang.text("Saved", "已保存")
+        };
+        format!(
+            "{action}  {}\n{}  {}\n{}\n",
+            record.path,
+            self.lang.text("Card revision", "原卡修订"),
+            record.revision.as_str(),
+            self.version_lines(&record.versions).join("\n")
+        )
+    }
+
     pub(crate) fn detail(&self, d: Detail, handoff: bool) -> Result<String, Error> {
         let mut result =
             json!({"schemaVersion":2,"root":self.ws.root(),"task":d.task,"revision":d.revision});
@@ -183,6 +223,7 @@ impl Output<'_> {
             }
             return Ok(self.send(result));
         }
+        let versions = self.ws.versions_for(&d.task)?;
         let mut summary = d.summary()?;
         if summary.current.is_empty() {
             summary.warnings.push(Warning::MissingCurrent);
@@ -220,10 +261,16 @@ impl Output<'_> {
             if !warnings.is_empty() {
                 result["warnings"] = json!(warnings);
             }
+            if let Some(versions) = versions {
+                result["versions"] = json!(versions);
+            }
             result["handoff"] = json!(handoff);
             return Ok(self.send(result));
         }
         let mut lines = self.task_lines(&d, Some(&summary), false);
+        if let Some(versions) = versions {
+            lines.extend(self.version_lines(&versions));
+        }
         lines.extend(summary.related);
         lines.extend(handoff.iter().map(|s| format!("- {s}")));
         lines.extend(warnings.iter().map(|w| format!("! {w}")));
